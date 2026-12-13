@@ -1,0 +1,253 @@
+# Official Cinco Paus v1.10 (1.91) Wand Abilities (IDs 0..=49)
+# Source: Captured verbatim from live CincoPaus.app v1.10 tooltips via Oracle state injection.
+# Every entry maps the exact `.monkeystate` integer `ability_id` to its official Portuguese text.
+
+[[ability]]
+id = 0
+name_pt = "Ataque"
+text_pt = "Bate os animais."
+
+[[ability]]
+id = 1
+name_pt = "O Fogo"
+text_pt = "Bate os animais adjacentes ao raio."
+
+[[ability]]
+id = 2
+name_pt = "Detritos"
+text_pt = "Bate os animais ao outro lado das paredes."
+
+[[ability]]
+id = 3
+name_pt = "Explosão"
+text_pt = "Bate todos perto do fim."
+
+[[ability]]
+id = 4
+name_pt = "Senha"
+text_pt = "Duplo-bate os inimigos se tu conhece isso."
+
+[[ability]]
+id = 5
+name_pt = "Coquetel de Camarão"
+text_pt = "Mata o Camarão para curar o Bruxo."
+
+[[ability]]
+id = 6
+name_pt = "Máscara"
+text_pt = "A Fantasma é tua amiga."
+
+[[ability]]
+id = 7
+name_pt = "Morte de Lagarto"
+text_pt = "Mata o Lagarto."
+
+[[ability]]
+id = 8
+name_pt = "Morte de Sapo"
+text_pt = "Mata o Sapo."
+
+[[ability]]
+id = 9
+name_pt = "Morte de Galo"
+text_pt = "Mata o Galo."
+
+[[ability]]
+id = 10
+name_pt = "Acabar"
+text_pt = "Mata os animais que não tem saúde completa."
+
+[[ability]]
+id = 11
+name_pt = "Golias"
+text_pt = "Mata os animais com mais saúde que o Bruxo."
+
+[[ability]]
+id = 12
+name_pt = "Ímpar e Par"
+text_pt = "Mata cada segundo animal que o raio encontra."
+
+[[ability]]
+id = 13
+name_pt = "Alvo Preciso"
+text_pt = "Mata um animal se o raio acaba lá."
+
+[[ability]]
+id = 14
+name_pt = "Sangue"
+text_pt = "Mata um animal onde alguém já morreu."
+
+[[ability]]
+id = 15
+name_pt = "Camarão Novo"
+text_pt = "Faz um Camarão."
+
+[[ability]]
+id = 16
+name_pt = "Curar da Terra"
+text_pt = "Toca fundo: Cura o Bruxo."
+
+[[ability]]
+id = 17
+name_pt = "Braço Direito Forte"
+text_pt = "Toca direita: Aumente seu próximo ataque."
+
+[[ability]]
+id = 18
+name_pt = "A Energia"
+text_pt = "Toca teto: Recarrega a varinha lá."
+
+[[ability]]
+id = 19
+name_pt = "Raiz Esquerda"
+text_pt = "Toca esquerda: Não moves até usar varinha."
+
+[[ability]]
+id = 20
+name_pt = "Teleporte"
+text_pt = "Teletransporte o Bruxo para o fim."
+
+[[ability]]
+id = 21
+name_pt = "Teleporte Outro"
+text_pt = "Mova coisas para outros lugares."
+
+[[ability]]
+id = 22
+name_pt = "Dormir"
+text_pt = "Impede os animais."
+
+[[ability]]
+id = 23
+name_pt = "Polimorfo"
+text_pt = "Muda as coisas para outros tipos."
+
+[[ability]]
+id = 24
+name_pt = "Duplicar"
+text_pt = "Copia as coisas."
+
+[[ability]]
+id = 25
+name_pt = "Esgotar"
+text_pt = "Remova as melhorias dos animais."
+
+[[ability]]
+id = 26
+name_pt = "O Tóxico"
+text_pt = "Bate um animal cada cinco ações."
+
+[[ability]]
+id = 27
+name_pt = "Urdidura do Tempo"
+text_pt = "Mova coisas para próxima zona."
+
+[[ability]]
+id = 28
+name_pt = "O Espelho"
+text_pt = "Mata um inimigo com o mesmo tipo."
+
+[[ability]]
+id = 29
+name_pt = "Adicional"
+text_pt = "Bate inimigo quando efeito anterior acontece."
+
+[[ability]]
+id = 30
+name_pt = "Construir"
+text_pt = "Cria uma parede se não separa."
+
+[[ability]]
+id = 31
+name_pt = "Demolição"
+text_pt = "Destrói a parede."
+
+[[ability]]
+id = 32
+name_pt = "A Saída"
+text_pt = "Mova a porta aqui."
+
+[[ability]]
+id = 33
+name_pt = "Os Espinhos"
+text_pt = "Faz espinhos em espaços sem paredes."
+
+[[ability]]
+id = 34
+name_pt = "Poupança"
+text_pt = "Essa varinha pode acomodar cargas adicionais."
+
+[[ability]]
+id = 35
+name_pt = "Coleção"
+text_pt = "Toma o tesouro."
+
+[[ability]]
+id = 36
+name_pt = "Tesouro Perdido"
+text_pt = "Se o raio não toca animais, faz tesouro."
+
+[[ability]]
+id = 37
+name_pt = "Tesouro Escondido"
+text_pt = "Com três paredes, faz tesouro."
+
+[[ability]]
+id = 38
+name_pt = "O Pilar"
+text_pt = "Faz tesouro atrás da parede isolada."
+
+[[ability]]
+id = 39
+name_pt = "Dourado"
+text_pt = "Quando um animal morre, faz tesouro."
+
+[[ability]]
+id = 40
+name_pt = "Penetração"
+text_pt = "O raio continua pela parede."
+
+[[ability]]
+id = 41
+name_pt = "Envolver"
+text_pt = "O raio continua do outro lado."
+
+[[ability]]
+id = 42
+name_pt = "Reflexão"
+text_pt = "O raio gira na esquina."
+
+[[ability]]
+id = 43
+name_pt = "Raio Curto"
+text_pt = "O raio termina quando toca um animal."
+
+[[ability]]
+id = 44
+name_pt = "Instante"
+text_pt = "Move de novo."
+
+[[ability]]
+id = 45
+name_pt = "Proteger"
+text_pt = "Reflete ataques na próxima ação."
+
+[[ability]]
+id = 46
+name_pt = "Identificar"
+text_pt = "Revela o efeito pela posição do Bruxo."
+
+[[ability]]
+id = 47
+name_pt = "Esquecer"
+text_pt = "Muda o efeito pela posição do Bruxo."
+
+[[ability]]
+id = 48
+name_pt = "Matar Caro"
+text_pt = "Gema: Matar inimigo com mais de uma saúde."
+
+[[ability]]
+id = 49
+name_pt = "O Terremoto"
+text_pt = "Bate todos animais se o raio toca o centro."

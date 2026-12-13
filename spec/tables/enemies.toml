@@ -1,0 +1,33 @@
+# Official Cinco Paus v1.10 (1.91) Enemy Archetypes (kind 0..=4)
+# Source: Captured verbatim from live CincoPaus.app v1.10 via Oracle state injection.
+# Note: Player (O Bruxo) has entity kind = -1 and max_hp = 5.
+
+[[enemy]]
+kind = 0
+name_pt = "O Camarão"
+max_hp = 1
+text_pt = "Um crustáceo, delicioso para comer."
+
+[[enemy]]
+kind = 1
+name_pt = "A Fantasma"
+max_hp = 1
+text_pt = "Uma alma maligna, foge quando ataca."
+
+[[enemy]]
+kind = 2
+name_pt = "O Lagarto"
+max_hp = 2
+text_pt = "Um réptil perigoso e feroz."
+
+[[enemy]]
+kind = 3
+name_pt = "O Sapo"
+max_hp = 3
+text_pt = "Um anfíbio grande, segue você."
+
+[[enemy]]
+kind = 4
+name_pt = "O Galo"
+max_hp = 4
+text_pt = "Um pássaro real, tem tesouro."

@@ -1,0 +1,23 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.so
+*.pyd
+dist/
+build/
+*.egg-info/
+
+# macOS & local artifacts
+.DS_Store
+*.plist
+spec/oracle_cases/screenshots/
+spec/oracle_cases/*_backup.*
+
+# Editors
+.vscode/
+.idea/
