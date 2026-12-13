@@ -27,6 +27,16 @@ pub enum Action {
     Move { dir: Dir },
     /// Fire `Wand` `wand` (`0..=4`, or `5` with *Varinha Pessoal*) in direction `dir`.
     Cast { wand: u8, dir: Dir },
+    /// Target board tile `(x, y)` with the front active `Artifact`.
+    UseArtifactTile { x: u8, y: u8 },
+    /// Target `Wand` `0..5` with `RechargeLantern`.
+    UseArtifactWand { wand: u8 },
+    /// Target owned `Artifact` slot `0..5` with `TrashRod` or `Trocar`.
+    UseArtifactSlot { slot: u8 },
+    /// Cast `PersonalWand` (`wands[5]`) in direction `dir`.
+    CastPersonalWand { dir: Dir },
+    /// Select option `choice` (`0..=2`) in an open modal.
+    ChooseModal { choice: u8 },
 }
 
 /// One reproducible ground-truth existence proof captured from `CincoPaus.app` v1.10 (`1.91`).

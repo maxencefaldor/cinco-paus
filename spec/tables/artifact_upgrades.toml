@@ -1,0 +1,664 @@
+# Official Cinco Paus v1.10 (1.91) Artifact Upgrades (IDs 0..=79)
+# Source: Captured verbatim from live CincoPaus.app v1.10 Secret Room ("Melhora um artefato:") via modal injection.
+# Every Artifact `a in 0..=9` owns exactly 8 upgrades with IDs `8*a .. 8*a + 7`.
+# Each owned Artifact slot in Section 5 can hold up to 4 upgrades (`fields[1..=4]`).
+
+# --- Artifact 0: Haruspex (0..=7) ---
+
+[[upgrade]]
+id = 0
+artifact = 0
+name_pt = "Embaralhar."
+text_pt = "Sempre primeiro."
+name_en = "Shuffle"
+text_en = "Always first."
+
+[[upgrade]]
+id = 1
+artifact = 0
+name_pt = "Tesouro Escondido."
+text_pt = "Com tres paredes, faz tesouro."
+name_en = "Hidden Treasure"
+text_en = "With three walls, makes treasure."
+
+[[upgrade]]
+id = 2
+artifact = 0
+name_pt = "Esquecer."
+text_pt = "Muda o efeito antes."
+name_en = "Forget"
+text_en = "Changes the effect beforehand."
+
+[[upgrade]]
+id = 3
+artifact = 0
+name_pt = "O Arquivo."
+text_pt = "Também identifica outras cópias."
+name_en = "The Archive"
+text_en = "Also identifies other copies."
+
+[[upgrade]]
+id = 4
+artifact = 0
+name_pt = "Alvo Preciso."
+text_pt = "Mata animal lá."
+name_en = "Exact Target"
+text_en = "Kills animal there."
+
+[[upgrade]]
+id = 5
+artifact = 0
+name_pt = "Abrir."
+text_pt = "Abre as obstruções."
+name_en = "Open"
+text_en = "Opens obstructions."
+
+[[upgrade]]
+id = 6
+artifact = 0
+name_pt = "O Terremoto."
+text_pt = "Se escolhe o centro, bate todos animais."
+name_en = "Earthquake"
+text_en = "If you choose the center, hits all animals."
+
+[[upgrade]]
+id = 7
+artifact = 0
+name_pt = "Curar."
+text_pt = "Cura o Bruxo."
+name_en = "Heal"
+text_en = "Heals the Wizard."
+
+# --- Artifact 1: Mão Longa / Long Hand (8..=15) ---
+
+[[upgrade]]
+id = 8
+artifact = 1
+name_pt = "Morte de Galo."
+text_pt = "Mata o Galo antes."
+name_en = "Rooster Death"
+text_en = "Kills the Rooster beforehand."
+
+[[upgrade]]
+id = 9
+artifact = 1
+name_pt = "Embriaguez."
+text_pt = "Poção cura todos."
+name_en = "Drunkenness"
+text_en = "Potion heals everyone."
+
+[[upgrade]]
+id = 10
+artifact = 1
+name_pt = "Estudo Profundo."
+text_pt = "Livro identifica uma varinha."
+name_en = "Deep Study"
+text_en = "Book identifies a wand."
+
+[[upgrade]]
+id = 11
+artifact = 1
+name_pt = "Gema Extra."
+text_pt = "Gema armazena uma mais."
+name_en = "Extra Gem"
+text_en = "Gem stores one more."
+
+[[upgrade]]
+id = 12
+artifact = 1
+name_pt = "Riquezas."
+text_pt = "Dá pontos duplos."
+name_en = "Riches"
+text_en = "Gives double points."
+
+[[upgrade]]
+id = 13
+artifact = 1
+name_pt = "A Chave."
+text_pt = "Armazena uma chave."
+name_en = "The Key"
+text_en = "Stores a key."
+
+[[upgrade]]
+id = 14
+artifact = 1
+name_pt = "Braço Forte."
+text_pt = "Aumente seu próximo ataque."
+name_en = "Strong Arm"
+text_en = "Strengthens your next attack."
+
+[[upgrade]]
+id = 15
+artifact = 1
+name_pt = "Trocar."
+text_pt = "Troca artefato, sem descartar."
+name_en = "Swap"
+text_en = "Swaps artifact, without discarding."
+
+# --- Artifact 2: Lampião Recarga / Recharge Lantern (16..=23) ---
+
+[[upgrade]]
+id = 16
+artifact = 2
+name_pt = "Poupança."
+text_pt = "Carrega duas vezes."
+name_en = "Savings"
+text_en = "Charges twice."
+
+[[upgrade]]
+id = 17
+artifact = 2
+name_pt = "A Energia."
+text_pt = "Recarrega uma varinha aleatória."
+name_en = "Energy"
+text_en = "Recharges a random wand."
+
+[[upgrade]]
+id = 18
+artifact = 2
+name_pt = "Identificar Caro."
+text_pt = "Gema: Identifica varinha carregada."
+name_en = "Expensive Identify"
+text_en = "Gem: Identifies charged wand."
+
+[[upgrade]]
+id = 19
+artifact = 2
+name_pt = "Embaralhar."
+text_pt = "Sempre penúltimo."
+name_en = "Shuffle"
+text_en = "Always second-to-last."
+
+[[upgrade]]
+id = 20
+artifact = 2
+name_pt = "Curar."
+text_pt = "Cura o Bruxo."
+name_en = "Heal"
+text_en = "Heals the Wizard."
+
+[[upgrade]]
+id = 21
+artifact = 2
+name_pt = "Braço Forte."
+text_pt = "Aumente seu próximo ataque."
+name_en = "Strong Arm"
+text_en = "Strengthens your next attack."
+
+[[upgrade]]
+id = 22
+artifact = 2
+name_pt = "Abrir."
+text_pt = "Abre as obstruções."
+name_en = "Open"
+text_en = "Opens obstructions."
+
+[[upgrade]]
+id = 23
+artifact = 2
+name_pt = "Instante."
+text_pt = "Move de novo."
+name_en = "Instant"
+text_en = "Move again."
+
+# --- Artifact 3: Esfera de Permutação / Permutation Sphere (24..=31) ---
+
+[[upgrade]]
+id = 24
+artifact = 3
+name_pt = "Curar."
+text_pt = "Cura o Bruxo."
+name_en = "Heal"
+text_en = "Heals the Wizard."
+
+[[upgrade]]
+id = 25
+artifact = 3
+name_pt = "Trocar."
+text_pt = "Troca artefato, sem descartar."
+name_en = "Swap"
+text_en = "Swaps artifact, without discarding."
+
+[[upgrade]]
+id = 26
+artifact = 3
+name_pt = "O Tóxico."
+text_pt = "Bate os cada cinco ações."
+name_en = "Toxic"
+text_en = "Hits them every five actions."
+
+[[upgrade]]
+id = 27
+artifact = 3
+name_pt = "O Espelho."
+text_pt = "Mata um inimigo com o mesmo tipo."
+name_en = "The Mirror"
+text_en = "Kills an enemy of the same type."
+
+[[upgrade]]
+id = 28
+artifact = 3
+name_pt = "A Energia."
+text_pt = "Recarrega uma varinha aleatória."
+name_en = "Energy"
+text_en = "Recharges a random wand."
+
+[[upgrade]]
+id = 29
+artifact = 3
+name_pt = "O Pilar."
+text_pt = "Faz tesouro atrás da parede isolada."
+name_en = "The Pillar"
+text_en = "Makes treasure behind an isolated wall."
+
+[[upgrade]]
+id = 30
+artifact = 3
+name_pt = "Braço Forte."
+text_pt = "Aumente seu próximo ataque."
+name_en = "Strong Arm"
+text_en = "Strengthens your next attack."
+
+[[upgrade]]
+id = 31
+artifact = 3
+name_pt = "Cobrir Caro."
+text_pt = "Gema: Ativa sem descartar."
+name_en = "Expensive Cover"
+text_en = "Gem: Activates without discarding."
+
+# --- Artifact 4: Estátua de Sapo / Frog Statue (32..=39) ---
+
+[[upgrade]]
+id = 32
+artifact = 4
+name_pt = "Braço Forte."
+text_pt = "Aumente seu próximo ataque."
+name_en = "Strong Arm"
+text_en = "Strengthens your next attack."
+
+[[upgrade]]
+id = 33
+artifact = 4
+name_pt = "Opção de Fantasma."
+text_pt = "Pode escolhe uma Fantasma."
+name_en = "Ghost Option"
+text_en = "Can choose a Ghost."
+
+[[upgrade]]
+id = 34
+artifact = 4
+name_pt = "Opção de Lagarto."
+text_pt = "Pode escolhe um Lagarto."
+name_en = "Lizard Option"
+text_en = "Can choose a Lizard."
+
+[[upgrade]]
+id = 35
+artifact = 4
+name_pt = "Galo Caro."
+text_pt = "Gema: Pode escolher um Galo."
+name_en = "Expensive Rooster"
+text_en = "Gem: Can choose a Rooster."
+
+[[upgrade]]
+id = 36
+artifact = 4
+name_pt = "O Espelho."
+text_pt = "Mata um inimigo com o mesmo tipo."
+name_en = "The Mirror"
+text_en = "Kills an enemy of the same type."
+
+[[upgrade]]
+id = 37
+artifact = 4
+name_pt = "Duplicar."
+text_pt = "Copia as coisas."
+name_en = "Duplicate"
+text_en = "Copies things."
+
+[[upgrade]]
+id = 38
+artifact = 4
+name_pt = "Urdidura do Tempo."
+text_pt = "Move coisas para próxima zona."
+name_en = "Time Warp"
+text_en = "Moves things to the next zone."
+
+[[upgrade]]
+id = 39
+artifact = 4
+name_pt = "A Energia."
+text_pt = "Recarrega uma varinha aleatória."
+name_en = "Energy"
+text_en = "Recharges a random wand."
+
+# --- Artifact 5: Espantalho / Scarecrow (40..=47) ---
+
+[[upgrade]]
+id = 40
+artifact = 5
+name_pt = "Ataca Camarão."
+text_pt = "O Espantalho ataca automaticamente."
+name_en = "Attacks Shrimp"
+text_en = "The Scarecrow attacks automatically."
+
+[[upgrade]]
+id = 41
+artifact = 5
+name_pt = "Ataca Lagarto."
+text_pt = "O Espantalho ataca automaticamente."
+name_en = "Attacks Lizard"
+text_en = "The Scarecrow attacks automatically."
+
+[[upgrade]]
+id = 42
+artifact = 5
+name_pt = "Ataca Sapo."
+text_pt = "O Espantalho ataca automaticamente."
+name_en = "Attacks Frog"
+text_en = "The Scarecrow attacks automatically."
+
+[[upgrade]]
+id = 43
+artifact = 5
+name_pt = "Ataca Galo."
+text_pt = "O Espantalho ataca automaticamente."
+name_en = "Attacks Rooster"
+text_en = "The Scarecrow attacks automatically."
+
+[[upgrade]]
+id = 44
+artifact = 5
+name_pt = "Urdidura do Tempo."
+text_pt = "Persegue para próxima zona."
+name_en = "Time Warp"
+text_en = "Follows to the next zone."
+
+[[upgrade]]
+id = 45
+artifact = 5
+name_pt = "Explosão."
+text_pt = "Bate próximos quando morre."
+name_en = "Explosion"
+text_en = "Hits nearby when it dies."
+
+[[upgrade]]
+id = 46
+artifact = 5
+name_pt = "Tesouro."
+text_pt = "Faz tesouro."
+name_en = "Treasure"
+text_en = "Makes treasure."
+
+[[upgrade]]
+id = 47
+artifact = 5
+name_pt = "Retaliação."
+text_pt = "Bate inimigos que usam varinhas."
+name_en = "Retaliation"
+text_en = "Hits enemies that use wands."
+
+# --- Artifact 6: Cogumelos / Mushrooms (48..=55) ---
+
+[[upgrade]]
+id = 48
+artifact = 6
+name_pt = "Condutividade."
+text_pt = "Conecta pela paredes."
+name_en = "Conductivity"
+text_en = "Connects through walls."
+
+[[upgrade]]
+id = 49
+artifact = 6
+name_pt = "Conectar Caro."
+text_pt = "Gema: opção entre inimigos."
+name_en = "Expensive Connect"
+text_en = "Gem: option between enemies."
+
+[[upgrade]]
+id = 50
+artifact = 6
+name_pt = "O Tóxico."
+text_pt = "Bate os cada cinco ações."
+name_en = "Toxic"
+text_en = "Hits them every five actions."
+
+[[upgrade]]
+id = 51
+artifact = 6
+name_pt = "Dormir."
+text_pt = "Impede os animais."
+name_en = "Sleep"
+text_en = "Immobilizes animals."
+
+[[upgrade]]
+id = 52
+artifact = 6
+name_pt = "A Energia."
+text_pt = "Recarrega uma varinha aleatória."
+name_en = "Energy"
+text_en = "Recharges a random wand."
+
+[[upgrade]]
+id = 53
+artifact = 6
+name_pt = "Tesouro de Cinco."
+text_pt = "Cinco animais: faz cinco tesouros."
+name_en = "Treasure of Five"
+text_en = "Five animals: makes five treasures."
+
+[[upgrade]]
+id = 54
+artifact = 6
+name_pt = "Curar."
+text_pt = "Cura amigos."
+name_en = "Heal"
+text_en = "Heals friends."
+
+[[upgrade]]
+id = 55
+artifact = 6
+name_pt = "Tesouro de Um."
+text_pt = "Um animal: faz dois tesouros."
+name_en = "Treasure of One"
+text_en = "One animal: makes two treasures."
+
+# --- Artifact 7: Casaco de Escape / Escape Cloak (56..=63) ---
+
+[[upgrade]]
+id = 56
+artifact = 7
+name_pt = "Amuleto."
+text_pt = "Ativa quando tem só um saúde."
+name_en = "Amulet"
+text_en = "Activates when you have only one health."
+
+[[upgrade]]
+id = 57
+artifact = 7
+name_pt = "A Energia."
+text_pt = "Recarrega uma varinha aleatória."
+name_en = "Energy"
+text_en = "Recharges a random wand."
+
+[[upgrade]]
+id = 58
+artifact = 7
+name_pt = "Trocar."
+text_pt = "Troca artefato, sem descartar."
+name_en = "Swap"
+text_en = "Swaps artifact, without discarding."
+
+[[upgrade]]
+id = 59
+artifact = 7
+name_pt = "A Saída."
+text_pt = "Mova a porta para o Bruxo."
+name_en = "The Exit"
+text_en = "Moves the door to the Wizard."
+
+[[upgrade]]
+id = 60
+artifact = 7
+name_pt = "Cobrir Caro."
+text_pt = "Gema: Ativa sem descartar."
+name_en = "Expensive Cover"
+text_en = "Gem: Activates without discarding."
+
+[[upgrade]]
+id = 61
+artifact = 7
+name_pt = "Dourado."
+text_pt = "Quando um animal morre, faz tesouro."
+name_en = "Golden"
+text_en = "When an animal dies, makes treasure."
+
+[[upgrade]]
+id = 62
+artifact = 7
+name_pt = "Curar."
+text_pt = "Cura o Bruxo."
+name_en = "Heal"
+text_en = "Heals the Wizard."
+
+[[upgrade]]
+id = 63
+artifact = 7
+name_pt = "Braço Forte."
+text_pt = "Aumente seu próximo ataque."
+name_en = "Strong Arm"
+text_en = "Strengthens your next attack."
+
+# --- Artifact 8: Varinha Pessoal / Personal Wand (64..=71) ---
+
+[[upgrade]]
+id = 64
+artifact = 8
+name_pt = "Identificar."
+text_pt = "Revela um efeito."
+name_en = "Identify"
+text_en = "Reveals an effect."
+
+[[upgrade]]
+id = 65
+artifact = 8
+name_pt = "Identificar."
+text_pt = "Revela um efeito."
+name_en = "Identify"
+text_en = "Reveals an effect."
+
+[[upgrade]]
+id = 66
+artifact = 8
+name_pt = "Identificar."
+text_pt = "Revela um efeito."
+name_en = "Identify"
+text_en = "Reveals an effect."
+
+[[upgrade]]
+id = 67
+artifact = 8
+name_pt = "Identificar."
+text_pt = "Revela um efeito."
+name_en = "Identify"
+text_en = "Reveals an effect."
+
+[[upgrade]]
+id = 68
+artifact = 8
+name_pt = "Poupança."
+text_pt = "Carrega mais um."
+name_en = "Savings"
+text_en = "Charges one more."
+
+[[upgrade]]
+id = 69
+artifact = 8
+name_pt = "Poupança."
+text_pt = "Carrega mais um."
+name_en = "Savings"
+text_en = "Charges one more."
+
+[[upgrade]]
+id = 70
+artifact = 8
+name_pt = "Poupança."
+text_pt = "Carrega mais um."
+name_en = "Savings"
+text_en = "Charges one more."
+
+[[upgrade]]
+id = 71
+artifact = 8
+name_pt = "Poupança."
+text_pt = "Carrega mais um."
+name_en = "Savings"
+text_en = "Charges one more."
+
+# --- Artifact 9: Bastão Lixo / Trash Rod (72..=79) ---
+
+[[upgrade]]
+id = 72
+artifact = 9
+name_pt = "Curar."
+text_pt = "Cura o Bruxo."
+name_en = "Heal"
+text_en = "Heals the Wizard."
+
+[[upgrade]]
+id = 73
+artifact = 9
+name_pt = "Esquecer."
+text_pt = "Muda o efeito pela posição do Bruxo."
+name_en = "Forget"
+text_en = "Changes the effect at the Wizard's position."
+
+[[upgrade]]
+id = 74
+artifact = 9
+name_pt = "A Saída."
+text_pt = "Mova a porta para o Bruxo."
+name_en = "The Exit"
+text_en = "Moves the door to the Wizard."
+
+[[upgrade]]
+id = 75
+artifact = 9
+name_pt = "Abrir."
+text_pt = "Abre as obstruções."
+name_en = "Open"
+text_en = "Opens obstructions."
+
+[[upgrade]]
+id = 76
+artifact = 9
+name_pt = "Braço Forte."
+text_pt = "Aumente seu próximo ataque."
+name_en = "Strong Arm"
+text_en = "Strengthens your next attack."
+
+[[upgrade]]
+id = 77
+artifact = 9
+name_pt = "Reciclar Caro."
+text_pt = "Gema: Reutilizar outro artefato."
+name_en = "Expensive Recycle"
+text_en = "Gem: Reuse another artifact."
+
+[[upgrade]]
+id = 78
+artifact = 9
+name_pt = "Instante."
+text_pt = "Move de novo."
+name_en = "Instant"
+text_en = "Move again."
+
+[[upgrade]]
+id = 79
+artifact = 9
+name_pt = "Embaralhar."
+text_pt = "Sempre último."
+name_en = "Shuffle"
+text_en = "Always last."

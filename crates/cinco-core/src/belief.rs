@@ -124,6 +124,7 @@ impl WandBelief {
             wrap: has_rev(Effect::Wrap),
             reflection: has_rev(Effect::Reflection),
             short_beam: has_rev(Effect::ShortBeam),
+            stop_mask: pre.beam_stop_mask(),
         };
         let wiz = pre.wizard().pos;
         let obs_beam = beam::trace(

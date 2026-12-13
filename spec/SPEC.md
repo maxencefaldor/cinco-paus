@@ -162,9 +162,40 @@ Known v1.10 official changes to lock as mandatory regression tests:
 
 ---
 
-## 7. Lazy Artifact Interface (10 Artifacts) & Board Items
+## 7. Milestone 2: `Artifact`s, `Artifact` Upgrades, `SecretDoor` & `Streak` `Animal` Upgrades
 
-- `[VERIFIED: oracle #009b, harvest]` All **10** official Artifacts (`id` `0..=9`) harvested verbatim from the live 5-gem selection screen in [`spec/tables/artifacts.toml`](tables/artifacts.toml).
-- `[VERIFIED: oracle #009b]` Section 7 (`artifact_deck`) holds a 2-int prefix followed by the shuffled permutation of `0..=9`; the 5-gem choice screen offers `artifact_deck[2]` and `artifact_deck[3]`.
-- `[VERIFIED: help harvest]` All **5** board items (`kind` `0..=4`) harvested verbatim in [`spec/tables/items.toml`](tables/items.toml), and general UI/Help prose in [`spec/tables/prose.toml`](tables/prose.toml).
-- `[OPEN]` Secret-room artifact upgrades & exact hook points (`OnTurnStart`, `OnBeamHit`, `OnEnemyKill`, `OnZoneEnter`, `OnActiveUse`) for Milestone 2.
+All Milestone-2 rules have been verified live against `CincoPaus.app` v1.10 (`1.91`) via Oracles `#056–#067` and locked as bit-for-bit existence proofs in [`spec/traces/milestone2.jsonl`](traces/milestone2.jsonl) (`26 / 26` passing exact 32-bit `Seed` parity alongside `356 / 356` Milestone-1 traces = **`382 / 382`**, total **`1,698 / 1,698` (100.000%)**).
+
+### 7.1 `.monkeystate` Milestone-2 Schema (`[VERIFIED: oracle #056–#067]`)
+- **Section 0 (`meta[20]`):** `meta[1]` = cumulative streak score; `meta[2]` = `streak` (games won `0..`).
+- **Section 1 (`GameSave`):**
+  - `active_artifacts: Vec<i32>` = ordered HUD queue of unused Section-5 slot indices (`0..5`). Only `active_artifacts[0]` is active in the bottom-left HUD tray.
+  - `modal: [i32; 4]` = `[offer_a, offer_b, upgrade_slot, modal_type]`:
+    - `[-1, -1, -1, 0]` — closed.
+    - `[art_a, art_b, -1, 0]` — 5-`Gem` *Escolha um artefato* choice modal.
+    - `[25, -1, -1, 0]` — 0-`Artifact` Secret Room (*Escolha tesouro*: `0` = *Duas Poções*, `1` = *Dois Livros*, `2` = *Duas Gemas*).
+    - `[slot_a, slot_b, -1, 1]` — Secret Room Step 1 (*Melhora um artefato*: pick which owned `Artifact` slot to upgrade).
+    - `[upg_a, upg_b, target_slot, 1]` — Secret Room Step 2 (*Melhora um artefato*: pick upgrade ID `upg_a` or `upg_b` for `target_slot`).
+  - `actor.extra[4]` = `drained` (`1` = `Effect 25` *Esgotar* drained or `Animal` `Wand` expended); `actor.extra[5]` = `ability_uses` (`ExtraWandCharge` 1st cast or `FirstStrikeDouble` 1st strike); `actor.extra[6]` = `rooted_wand` (`0..=4` Wizard wand or `50 + species` Animal wand).
+- **Section 5 (`artifacts[5]` × 8 ints):** `[art_id, upg0, upg1, upg2, upg3, r, g, b]` (`-1` when empty; up to 4 upgrades per `Artifact`).
+- **Section 6 (`extra_6[10]`):** 10 pre-rolled `Streak` `Animal` upgrades (`u in 0..=99`), where **`species = u % 5`** (`0..=4`) and **`kind = u / 5`** (`0..=9` = `Wand` upgrade, `10..=19` = Passive/Trait upgrade).
+- **Section 7 (`artifact_deck[12]`):** `[owned_count, total_upgrades_applied, perm[0..10]]`.
+
+### 7.2 10 `Artifact`s & 80 Upgrades (`[VERIFIED: oracle #057–#067]`)
+- All **10** `Artifact`s (`0..=9`) verbatim in [`spec/tables/artifacts.toml`](tables/artifacts.toml).
+- All **80** `Artifact` Upgrades (`0..=79`, exactly 8 per `Artifact`: `8 * art_id + k`) verbatim in [`spec/tables/artifact_upgrades.toml`](tables/artifact_upgrades.toml).
+- All **5** board `Item`s (`0..=4`) verbatim in [`spec/tables/items.toml`](tables/items.toml), and general UI/Help prose in [`spec/tables/prose.toml`](tables/prose.toml).
+- Key verified exact rules:
+  - **`Artifact::EscapeCloak` (`7`):** Passive trigger checked inside `step_animals` right after `Shuffle(order[..n])`; reflects `1` dmg onto every adjacent hostile in `order` order **without** calling `Shuffle(ai_dirs)` per enemy (`[VERIFIED: oracle #067]`). Triggers on `>= 2` adjacent hostiles, or `>= 1` at `hp == 1` with `56` (*Amuleto*). `60` (*Cobrir Caro*) spends `1` `Gem` instead of discarding. `61` (*Dourado*) drops a `Treasure` on kills.
+  - **`Artifact::Scarecrow` (`5`):** Spawns friendly decoy (`ActorKind::Scarecrow`, `kind = 5`, `hp = 5`). Upgraded with `40..=43` (*Ataca ...*), it shuffles `ai_dirs` (`4` draws) and draws `1` fake-Wizard melee `Rnd()` before `damage_animal` (`[VERIFIED: oracle #067]`).
+  - **`Artifact::Mushrooms` (`6`) + `55` (*Tesouro de Um*):** On a 1-`Animal` hit, produces **two** `Treasure`s (official v1.10 rule). Picks destination tiles before shimmer draws (`0` draws on center if free, `4`-neighbor shuffle on adjacent), popping `extra_deck` with center placed at `items[0]` (`[VERIFIED: oracle #067]`).
+  - **`Artifact::TrashRod` (`9`):** Restores any previously used owned slot (`slot < owned_count && !active.contains(slot)`) back into `active[0]`.
+  - **`Embaralhar` (`0`, `19`, `79`):** At the start of each `Game` in a `Streak`, pins `Haruspex` (`0`) first, `RechargeLantern` (`19`) second-to-last, and `TrashRod` (`79`) last, shuffling the rest in between (`[VERIFIED: oracle #066]`).
+  - **`SecretDoor` (`keys == 5`):** Hidden and impassable while `keys < 5`; stepping through spends `5` `Key`s, clears `secret_door`, regenerates the current `Zone` without incrementing `zone`, and opens the Secret Room modal.
+
+### 7.3 20 `Streak` `Animal` Upgrades & `Effect 25` (*Esgotar* / Drain) (`[VERIFIED: oracle #059–#067]`)
+- All **20** `Streak` `Animal` upgrades (`0..=9` castable `Wand`s, `10..=19` passive traits) verbatim in [`spec/tables/animal_upgrades.toml`](tables/animal_upgrades.toml).
+- **Exact unlock schedule:** `active_upgrades = ((streak + 1) / 5).min(10)` (`0` for `streak 0..=3`, `1` at `streak = 4` / Game 5, ..., `10` at `streak >= 49` / Game 50+).
+- **Exact `Animal` `Wand` timing:** Checked in `try_single_actor` **after** the adjacent melee check and its `4`-draw `Shuffle(ai_dirs)` (`[VERIFIED: oracle #065, #067]` 6/6 exact). Without `17` (*Mais carga de varinha*), sets `extra[4] = 1` on 1st cast; with `17`, sets `extra[5] = 1` on 1st cast and `extra[4] = 1` on 2nd cast.
+- **`Effect 25` (*Esgotar* / Drain):** Triggers on any non-drained `Animal` on the `Beam` with at least one active `Streak` upgrade, setting `extra[4] = 1` (`drained = true`) and revealing `Effect 25` (`[VERIFIED: oracle #059]`).
+- **Traits verified bit-for-bit:** `10` *GhostOnDeath* (spawns Ghost protected from later wand slots & skips spawn turn), `11` *PhaseWalls*, `13` *StopBeams* (stops `Beam` without triggering `ShortBeam`), `14` *WandPiercesWalls*, `15` *FirstStrikeDouble* (`extra[5]: 0 -> 1`), `16` *TeleportAfterAttack*, `17` *ExtraWandCharge*, `18` *Shy* (runs BFS, then refuses to step adjacent to `Wizard`), `19` *FollowNextZone* (carries forward via `warped_actors` on `exit_zone`).

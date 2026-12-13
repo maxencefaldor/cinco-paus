@@ -3,7 +3,10 @@
 //!
 //! All field and type names follow the strict one-name-per-concept glossary in `AGENTS.md`.
 
-use crate::{Animal, Artifact, Dir, Door, Effect, Item, MonkeyRng, Outcome, Pos, TILE_COUNT, WallKind};
+use crate::{
+    Animal, AnimalUpgrade, Artifact, Dir, Door, Effect, Item, MonkeyRng, Outcome, Pos, TILE_COUNT,
+    WallKind,
+};
 
 /// Maximum concurrent actors on a 5×5 `Zone` (1 `Wizard` + up to 24 `Animal`s).
 pub const MAX_ACTORS: usize = TILE_COUNT;
@@ -47,11 +50,13 @@ impl Wand {
     }
 }
 
-/// Actor archetype (`Wizard` or one of the 5 `Animal`s).
+/// Actor archetype (`Wizard`, one of the 5 `Animal`s, or `Scarecrow` fake `Wizard`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ActorKind {
     Wizard,
     Animal(Animal),
+    /// `kind = 5` (*Espantalho* — friendly decoy spawned by `Artifact::Scarecrow`).
+    Scarecrow,
 }
 
 impl ActorKind {
@@ -60,31 +65,35 @@ impl ActorKind {
     #[inline]
     pub const fn max_hp(self) -> u8 {
         match self {
-            Self::Wizard => WIZARD_MAX_HP,
+            Self::Wizard | Self::Scarecrow => WIZARD_MAX_HP,
             Self::Animal(a) => a.max_hp(),
         }
     }
 }
 
-/// Live entity on the `Zone` board (`Wizard` at index `0`, `Animal`s at `1..actor_len`).
+/// Live entity on the `Zone` board (`Wizard` at index `0`, `Animal`s / `Scarecrow` at `1..actor_len`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct Actor {
     pub kind: ActorKind,
     pub pos: Pos,
     pub hp: u8,
-    /// `extra[0] == 1` (*Dormir* / Sleep).
+    /// `extra[0] != 0` (*Dormir* / Sleep).
     pub asleep: bool,
-    /// `extra[1] == 0` (*O Tóxico* / Toxic).
+    /// `extra[1] >= 0` (*O Tóxico* / Toxic).
     pub poisoned: bool,
     /// `extra[2]` (`0..=4`, ticks damage and skips turn on `4 -> 0`).
     pub toxic_counter: u8,
-    /// `extra[3] == 1` (*Máscara* / friendly Ghost).
+    /// `extra[3] == 1` (*Máscara* / *Estátua de Sapo* / *Espantalho* friendly faction).
     pub friendly: bool,
+    /// `extra[4] != 0`: `Streak` upgrades drained (`Effect::Drain` `25`) or animal `Wand` expended.
+    pub drained: bool,
+    /// `extra[5]`: spent count for `ExtraWandCharge` (`17`) or `FirstStrikeDouble` (`15`).
+    pub ability_uses: u8,
     /// `true` when an anti-stall reinforcement Frog is standing in `entrance` off-board,
     /// waiting to step onto `pos = entrance.tile()` on the next turn.
     pub entering: bool,
-    /// `extra[6]` on `Wizard`: `-1` when free, or `0..=4` wand index when rooted (*Raiz Esquerda*).
+    /// `extra[6]` on `Wizard`: `-1` when free, or `0..=4` / `50..=54` when rooted (*Raiz Esquerda* / Animal Root).
     pub rooted_wand: i8,
 }
 
@@ -101,6 +110,8 @@ impl Actor {
             poisoned: false,
             toxic_counter: 0,
             friendly: false,
+            drained: false,
+            ability_uses: 0,
             entering: false,
             rooted_wand: -1,
         }
@@ -118,6 +129,27 @@ impl Actor {
             poisoned: false,
             toxic_counter: 0,
             friendly: false,
+            drained: false,
+            ability_uses: 0,
+            entering: false,
+            rooted_wand: -1,
+        }
+    }
+
+    /// Construct a fresh friendly `Scarecrow` decoy at `pos` (`5` HP, `friendly = true`).
+    #[must_use]
+    #[inline]
+    pub const fn scarecrow(pos: Pos) -> Self {
+        Self {
+            kind: ActorKind::Scarecrow,
+            pos,
+            hp: WIZARD_MAX_HP,
+            asleep: false,
+            poisoned: false,
+            toxic_counter: 0,
+            friendly: true,
+            drained: false,
+            ability_uses: 0,
             entering: false,
             rooted_wand: -1,
         }
@@ -147,12 +179,133 @@ pub struct Tile {
     pub blood: u8,
 }
 
-/// Reserved Milestone-2 `Artifact` state (lazy hooks wired into `GameState` from Day 1).
+/// One owned `Artifact` slot (Section 5: `Artifact` ID + up to 4 upgrade IDs in `0..=79`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OwnedArtifact {
+    pub kind: Option<Artifact>,
+    pub upgrades: [Option<u8>; 4],
+}
+
+impl OwnedArtifact {
+    /// Check whether this owned `Artifact` carries upgrade `upgrade_id` (`0..=79`).
+    #[must_use]
+    #[inline]
+    pub fn has_upgrade(&self, upgrade_id: u8) -> bool {
+        self.upgrades.contains(&Some(upgrade_id))
+    }
+
+    /// Count how many upgrades have been applied to this `Artifact` (`0..=4`).
+    #[must_use]
+    #[inline]
+    pub fn upgrade_count(&self) -> usize {
+        self.upgrades.iter().filter(|u| u.is_some()).count()
+    }
+
+    /// Append an upgrade ID if a free slot remains (`< 4`).
+    pub fn add_upgrade(&mut self, upgrade_id: u8) -> bool {
+        for slot in &mut self.upgrades {
+            if slot.is_none() {
+                *slot = Some(upgrade_id);
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// Complete Milestone-2 `Artifact` & modal state (zero-allocation, `Copy`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArtifactState {
-    pub owned: [Option<Artifact>; 5],
+    /// Section 5: up to 5 owned `Artifact`s and their Secret Room upgrades.
+    pub owned: [OwnedArtifact; 5],
+    /// Section 7[0]: number of owned `Artifact`s (`0..=5`).
+    pub owned_count: u8,
+    /// Section 7[2..12]: shuffled 10-`Artifact` offer deck.
     pub deck: [u8; 10],
+    /// Active (unused in this `Game`) Section-5 slot indices in HUD queue order.
+    pub active: [u8; 5],
+    /// Number of valid entries in `active` (`0..=5`).
+    pub active_len: u8,
+    /// Pending modal parameters `[offer_a, offer_b, upgrade_slot, modal_type]`.
+    /// `[-1, -1, -1, 0]` = closed.
+    pub modal: [i8; 4],
+    /// Cached 5-`Gem` `Artifact` offer (`Some((a, b))` when `modal = [a, b, -1, 0]` with `a < 10`).
     pub pending_offer: Option<(Artifact, Artifact)>,
+}
+
+impl Default for ArtifactState {
+    fn default() -> Self {
+        Self {
+            owned: [OwnedArtifact::default(); 5],
+            owned_count: 0,
+            deck: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+            active: [0; 5],
+            active_len: 0,
+            modal: [-1, -1, -1, 0],
+            pending_offer: None,
+        }
+    }
+}
+
+impl ArtifactState {
+    /// Active (unused) Section-5 slot indices slice.
+    #[must_use]
+    #[inline]
+    pub fn active_slots(&self) -> &[u8] {
+        &self.active[..self.active_len as usize]
+    }
+
+    /// Front active `Artifact` slot index and [`OwnedArtifact`], if any remain.
+    #[must_use]
+    #[inline]
+    pub fn front(&self) -> Option<(u8, OwnedArtifact)> {
+        if self.active_len == 0 {
+            return None;
+        }
+        let slot = self.active[0];
+        Some((slot, self.owned[slot as usize]))
+    }
+
+    /// True if any modal dialog is currently open.
+    #[must_use]
+    #[inline]
+    pub const fn modal_open(&self) -> bool {
+        self.modal[0] >= 0
+    }
+
+    /// Remove the front active `Artifact` (`active[0]`), shifting remaining slots forward.
+    #[inline]
+    pub fn pop_front(&mut self) -> Option<u8> {
+        if self.active_len == 0 {
+            return None;
+        }
+        let front = self.active[0];
+        let len = self.active_len as usize;
+        for i in 0..len - 1 {
+            self.active[i] = self.active[i + 1];
+        }
+        self.active_len -= 1;
+        Some(front)
+    }
+
+    /// Check whether owned slot `slot` carries `upgrade_id`.
+    #[must_use]
+    #[inline]
+    pub fn slot_has_upgrade(&self, slot: u8, upgrade_id: u8) -> bool {
+        (slot as usize) < 5 && self.owned[slot as usize].has_upgrade(upgrade_id)
+    }
+
+    /// Find the first owned slot index matching `kind`.
+    #[must_use]
+    #[inline]
+    pub fn find_owned(&self, kind: Artifact) -> Option<u8> {
+        for (i, slot) in self.owned.iter().enumerate().take(self.owned_count as usize) {
+            if slot.kind == Some(kind) {
+                return Some(i as u8);
+            }
+        }
+        None
+    }
 }
 
 /// Zero-cost event trace sink for executable pseudocode & debugging.
@@ -183,6 +336,10 @@ pub enum TraceEvent {
     AnimalDamaged { pos: Pos, damage: u8, killed: bool },
     AnimalMoved { from: Pos, to: Pos },
     AnimalAttacked { from: Pos, reflected: bool },
+    AnimalWandCast { from: Pos, upgrade: AnimalUpgrade },
+    ArtifactUsed { artifact: Artifact },
+    SecretDoorEntered,
+    ModalResolved { choice: u8 },
     ReinforcementSpawned { pos: Pos },
     ZoneEntered { zone: u8 },
 }
@@ -230,9 +387,13 @@ pub struct GameState {
     pub zone_deck_len: u8,
     /// Which `Zone` (`0..=4`) carries the `SecretDoor` (`tail`).
     pub secret_zone: u8,
-    /// Milestone-2 Streak flag (`true` unlocks `Effect::Drain`).
+    /// Milestone-2 Streak win count (`meta[2]`: active animal upgrades = `((streak + 1) / 5).min(10)`).
+    pub streak: u16,
+    /// Milestone-2 Section 6: 10 encoded `Streak` `Animal` upgrades (`kind * 5 + species`, `0..=99`).
+    pub animal_upgrades: [u8; 10],
+    /// Milestone-2 Streak flag (`true` unlocks `Effect::Drain` in wand sampling).
     pub has_upgraded_animals: bool,
-    /// Milestone-2 lazy `Artifact` state.
+    /// Milestone-2 `Artifact` & modal state.
     pub artifacts: ArtifactState,
     pub outcome: Outcome,
 }
@@ -342,6 +503,89 @@ impl GameState {
         self.items[len] = item;
         self.item_len += 1;
         true
+    }
+
+    /// Active `Streak` `Animal` upgrade count: `((streak + 1) / 5).min(10)` (`[VERIFIED: oracle #063b]`).
+    #[must_use]
+    #[inline]
+    pub const fn active_animal_upgrade_count(&self) -> usize {
+        let n = (self.streak as usize + 1) / 5;
+        if n > 10 { 10 } else { n }
+    }
+
+    /// Return the active `Wand` upgrade (`0..=9`) for `species`, if any.
+    #[must_use]
+    #[inline]
+    pub fn species_wand_upgrade(&self, species: Animal) -> Option<AnimalUpgrade> {
+        let count = self.active_animal_upgrade_count();
+        for &raw in &self.animal_upgrades[..count] {
+            if let Some((sp, kind)) = AnimalUpgrade::decode(raw)
+                && sp == species
+                && kind.is_wand()
+            {
+                return Some(kind);
+            }
+        }
+        None
+    }
+
+    /// Return the active passive/trait upgrade (`10..=19`) for `species`, if any.
+    #[must_use]
+    #[inline]
+    pub fn species_trait_upgrade(&self, species: Animal) -> Option<AnimalUpgrade> {
+        let count = self.active_animal_upgrade_count();
+        for &raw in &self.animal_upgrades[..count] {
+            if let Some((sp, kind)) = AnimalUpgrade::decode(raw)
+                && sp == species
+                && !kind.is_wand()
+            {
+                return Some(kind);
+            }
+        }
+        None
+    }
+
+    /// Check whether living actor `actor` currently has active trait `trait_kind` (not drained).
+    #[must_use]
+    #[inline]
+    pub fn actor_has_trait(&self, actor: &Actor, trait_kind: AnimalUpgrade) -> bool {
+        if actor.drained {
+            return false;
+        }
+        let ActorKind::Animal(species) = actor.kind else {
+            return false;
+        };
+        self.species_trait_upgrade(species) == Some(trait_kind)
+    }
+
+    /// Check whether `actor` currently carries any active `Streak` upgrade (not drained).
+    #[must_use]
+    #[inline]
+    pub fn actor_has_any_upgrade(&self, actor: &Actor) -> bool {
+        if actor.drained {
+            return false;
+        }
+        let ActorKind::Animal(species) = actor.kind else {
+            return false;
+        };
+        self.species_wand_upgrade(species).is_some()
+            || self.species_trait_upgrade(species).is_some()
+    }
+
+    /// Bitmask of tiles occupied by a non-drained `Animal` with Trait `13` (`StopBeams`).
+    #[must_use]
+    #[inline]
+    pub fn beam_stop_mask(&self) -> u32 {
+        if self.active_animal_upgrade_count() == 0 {
+            return 0;
+        }
+        let mut mask = 0u32;
+        for a in &self.actors[1..self.actor_len as usize] {
+            if !a.entering && self.actor_has_trait(a, AnimalUpgrade::StopBeams) {
+                mask |= 1u32 << a.pos.index();
+            }
+        }
+        mask
     }
 
     /// Pop the next `Treasure` from `extra_deck` (`deck_a`), refilling via

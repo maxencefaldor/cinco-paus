@@ -82,7 +82,10 @@ pub struct GameSave {
     pub items: Vec<ItemSave>,
     /// Floor `Item`s sent to the next `Zone` via `Effect 27` (*Urdidura do Tempo*).
     pub warped_items: Vec<ItemSave>,
-    pub post_items: [i32; 5],
+    /// Active `Artifact` slot indices (`0..5` into Section 5) currently available in the HUD tray.
+    pub active_artifacts: Vec<i32>,
+    /// Pending modal parameters `[offer_a, offer_b, upgrade_slot, modal_type]`.
+    pub modal: [i32; 4],
     pub deck_a: Vec<i32>,
     pub remaining_themes: Vec<i32>,
     pub tail: i32,
@@ -427,7 +430,8 @@ impl GameSave {
         let items = decode_items(&mut c, n_items)?;
         let warped_items = decode_items(&mut c, n_warped_items)?;
 
-        let post_items = c.next_array::<5>("post_items")?;
+        let active_artifacts = c.next_len_vec("active_artifacts")?;
+        let modal = c.next_array::<4>("modal")?;
         let deck_a = c.next_len_vec("deck_a")?;
         let remaining_themes = c.next_len_vec("remaining_themes")?;
         let tail = c.next_i32("tail")?;
@@ -455,7 +459,8 @@ impl GameSave {
             warped_actors,
             items,
             warped_items,
-            post_items,
+            active_artifacts,
+            modal,
             deck_a,
             remaining_themes,
             tail,
@@ -526,7 +531,9 @@ impl GameSave {
             push_i32(out, item.y);
         }
 
-        write_i32_slice(out, &self.post_items, true);
+        push_i32(out, self.active_artifacts.len() as i32);
+        write_i32_slice(out, &self.active_artifacts, true);
+        write_i32_slice(out, &self.modal, true);
         push_i32(out, self.deck_a.len() as i32);
         write_i32_slice(out, &self.deck_a, true);
         push_i32(out, self.remaining_themes.len() as i32);

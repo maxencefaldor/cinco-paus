@@ -67,12 +67,20 @@ func drag(_ p0: CGPoint, _ p1: CGPoint, steps: Int = 14, holdBeforeUpUs: UInt32 
     CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: p1, mouseButton: .left)?.post(tap: .cghidEventTap)
 }
 
-func tap(_ pt: CGPoint) {
-    CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
+func tap(_ pt: CGPoint, clickCount: Int64 = 1, holdUs: UInt32 = 40_000) {
+    if let mv = CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: pt, mouseButton: .left) {
+        mv.post(tap: .cghidEventTap)
+    }
     usleep(30_000)
-    CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
-    usleep(90_000)
-    CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
+    if let dn = CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: pt, mouseButton: .left) {
+        dn.setIntegerValueField(.mouseEventClickState, value: clickCount)
+        dn.post(tap: .cghidEventTap)
+    }
+    usleep(holdUs)
+    if let up = CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: pt, mouseButton: .left) {
+        up.setIntegerValueField(.mouseEventClickState, value: clickCount)
+        up.post(tap: .cghidEventTap)
+    }
 }
 
 func runCommand(_ arg: String) {
@@ -120,21 +128,72 @@ func runCommand(_ arg: String) {
         }
     case "tap":
         // tap:<x>:<y> (window-relative coordinates)
-        let coords = parts[1].split(separator: ":").compactMap { Double($0) }
-        guard coords.count == 2 || parts.count >= 3 else {
-            fputs("Invalid tap coords\n", stderr)
-            exit(2)
-        }
-        let tx = Double(parts[1]) ?? 295.0
-        let ty = Double(parts.count >= 3 ? parts[2] : "474.0") ?? 474.0
+        let sub = parts[1].split(separator: ":").map(String.init)
+        let tx = Double(sub.first ?? parts[1]) ?? 295.0
+        let ty = Double(parts.count >= 3 ? parts[2] : (sub.count >= 2 ? sub[1] : "474.0")) ?? 474.0
         tap(CGPoint(x: wx + tx, y: wy + ty))
         usleep(950_000)
+    case "dbltap":
+        // dbltap:<x>:<y> (fast double-tap)
+        let sub = parts[1].split(separator: ":").map(String.init)
+        let tx = Double(sub.first ?? parts[1]) ?? 295.0
+        let ty = Double(parts.count >= 3 ? parts[2] : (sub.count >= 2 ? sub[1] : "474.0")) ?? 474.0
+        let pt = CGPoint(x: wx + tx, y: wy + ty)
+        tap(pt, clickCount: 1, holdUs: 35_000)
+        usleep(100_000)
+        tap(pt, clickCount: 2, holdUs: 35_000)
+        usleep(1_200_000)
+    case "hold":
+        // hold:<x>:<y>:<ms>
+        let sub = parts.dropFirst().joined(separator: ":").split(separator: ":").map(String.init)
+        let tx = Double(sub[0]) ?? 295.0
+        let ty = Double(sub[1]) ?? 400.0
+        let ms = UInt32(sub.count >= 3 ? (Int(sub[2]) ?? 500) : 500)
+        let pt = CGPoint(x: wx + tx, y: wy + ty)
+        CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(30_000)
+        CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(ms * 1_000)
+        CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(950_000)
+    case "drag":
+        // drag:<x0>:<y0>:<x1>:<y1>
+        let sub = parts.dropFirst().joined(separator: ":").split(separator: ":").map(String.init)
+        guard sub.count >= 4,
+              let x0 = Double(sub[0]), let y0 = Double(sub[1]),
+              let x1 = Double(sub[2]), let y1 = Double(sub[3]) else {
+            fputs("Invalid drag coords\n", stderr)
+            exit(2)
+        }
+        drag(CGPoint(x: wx + x0, y: wy + y0), CGPoint(x: wx + x1, y: wy + y1), steps: 16, holdBeforeUpUs: 150_000)
+        usleep(1_200_000)
+    case "wait":
+        let ms = UInt32(Int(parts[1]) ?? 500)
+        usleep(ms * 1_000)
     case "shot":
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         p.arguments = ["-l", "\(bestWid)", "-o", "-x", parts[1]]
         try? p.run()
         p.waitUntilExit()
+    case "pressshot":
+        // pressshot:<x>:<y>:<path>
+        let sub = parts.dropFirst().joined(separator: ":").split(separator: ":", maxSplits: 2).map(String.init)
+        let tx = Double(sub[0]) ?? 120.0
+        let ty = Double(sub[1]) ?? 760.0
+        let path = sub[2]
+        let pt = CGPoint(x: wx + tx, y: wy + ty)
+        CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(30_000)
+        CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(300_000)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-l", "\(bestWid)", "-o", "-x", path]
+        try? p.run()
+        p.waitUntilExit()
+        CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(300_000)
     default:
         fputs("Unknown command: \(arg)\n", stderr)
         exit(2)

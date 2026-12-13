@@ -20,8 +20,9 @@
 //!        unblocked neighbor.
 
 use crate::beam::edge_wall;
-use crate::state::{ActorKind, GameState, MAX_ACTORS, Trace, TraceEvent};
-use crate::{Animal, Dir, Outcome, Pos, TILE_COUNT, WallKind};
+use crate::effect::sample_slot;
+use crate::state::{Actor, ActorKind, GameState, MAX_ACTORS, Trace, TraceEvent, WandSlot};
+use crate::{Animal, AnimalUpgrade, Artifact, Dir, Outcome, Pos, TILE_COUNT, WallKind};
 
 /// Splatter blood on `pos` (or a shuffled col-major clean orthogonal neighbor if `pos`
 /// already has blood), matching `[VERIFIED: oracle #046, #051b]` 4/4 bit-for-bit.
@@ -65,7 +66,10 @@ pub fn damage_animal<T: Trace>(
 ) -> bool {
     debug_assert!(idx > 0 && idx < state.actor_len as usize);
     let pos = state.actors[idx].pos;
-    let is_rooster = state.actors[idx].kind == ActorKind::Animal(Animal::Rooster);
+    let dying_actor = state.actors[idx];
+    let is_rooster = dying_actor.kind == ActorKind::Animal(Animal::Rooster);
+    let is_scarecrow = dying_actor.kind == ActorKind::Scarecrow;
+    let spawn_ghost = state.actor_has_trait(&dying_actor, AnimalUpgrade::GhostOnDeath);
 
     if wake_if_asleep && state.actors[idx].asleep {
         state.actors[idx].asleep = false;
@@ -103,6 +107,32 @@ pub fn damage_animal<T: Trace>(
         let _ = state.rng.next_f32();
         state.push_item(crate::state::FloorItem { kind, pos });
         state.extra_treasures_spawned += 1;
+    }
+
+    // Milestone-2 Trait `10` (*Fantasma quando morre*): spawns a Ghost on death (`[VERIFIED: oracle #064]`).
+    if spawn_ghost && state.actor_at(pos).is_none() {
+        state.push_actor(Actor::animal(Animal::Ghost, pos));
+    }
+
+    // Milestone-2 Scarecrow Upgrade `45` (*Explosão*): hits nearby actors on death.
+    if is_scarecrow
+        && state
+            .artifacts
+            .find_owned(Artifact::Scarecrow)
+            .is_some_and(|s| state.artifacts.slot_has_upgrade(s, 45))
+    {
+        let mut i = 1usize;
+        while i < state.actor_len as usize {
+            let p = state.actors[i].pos;
+            if !state.actors[i].entering
+                && p.x.abs_diff(pos.x) <= 1
+                && p.y.abs_diff(pos.y) <= 1
+                && damage_animal(state, i, 1, false, false, trace)
+            {
+                continue;
+            }
+            i += 1;
+        }
     }
     true
 }
@@ -211,6 +241,175 @@ enum ActResult {
     Trapped,
 }
 
+/// Edge passability for an actor (Trait `11` *Pode passar pelas paredes* ignores inner walls/locks).
+#[inline]
+fn can_step_edge(state: &GameState, phases: bool, pos: Pos, dir: Dir) -> bool {
+    if pos.step(dir).is_none() {
+        return false;
+    }
+    phases || edge_wall(&state.h_walls, &state.v_walls, pos, dir) == WallKind::Open
+}
+
+/// Check if an upgraded hostile `Animal` has a clear cardinal wand shot at the `Wizard`,
+/// returning `(dir, beam_tiles, beam_len)` if so.
+fn find_animal_wand_shot(
+    state: &GameState,
+    origin: Pos,
+    pierce_walls: bool,
+) -> Option<(Dir, [Pos; 5], usize)> {
+    let wiz = state.actors[0].pos;
+    let dir = if origin.y == wiz.y && origin.x != wiz.x {
+        if wiz.x > origin.x { Dir::East } else { Dir::West }
+    } else if origin.x == wiz.x && origin.y != wiz.y {
+        if wiz.y > origin.y { Dir::South } else { Dir::North }
+    } else {
+        return None;
+    };
+    let mut cur = origin;
+    let mut tiles = [origin; 5];
+    let mut len = 0usize;
+    while let Some(next) = cur.step(dir) {
+        if !pierce_walls && edge_wall(&state.h_walls, &state.v_walls, cur, dir) != WallKind::Open {
+            return None;
+        }
+        tiles[len] = next;
+        len += 1;
+        if next == wiz {
+            return Some((dir, tiles, len));
+        }
+        cur = next;
+    }
+    None
+}
+
+/// Execute an upgraded `Animal`'s castable `Wand` (`0..=9`, `[VERIFIED: oracle #064, #065, #066]`).
+#[allow(clippy::too_many_lines)]
+fn fire_animal_wand<T: Trace>(
+    state: &mut GameState,
+    idx: usize,
+    species: Animal,
+    wand_kind: AnimalUpgrade,
+    beam_tiles: &[Pos],
+    removed_slot: &mut Option<usize>,
+    trace: &mut T,
+) {
+    let origin = state.actors[idx].pos;
+    trace.on_event(TraceEvent::AnimalWandCast {
+        from: origin,
+        upgrade: wand_kind,
+    });
+
+    // Consume 1 animal wand charge: ExtraWandCharge (`17`) grants 2 uses (`extra[5]: 0->1`, then `extra[4]: 0->1`).
+    let has_extra = state.actor_has_trait(&state.actors[idx], AnimalUpgrade::ExtraWandCharge);
+    if has_extra && state.actors[idx].ability_uses == 0 {
+        state.actors[idx].ability_uses = 1;
+    } else {
+        state.actors[idx].drained = true;
+    }
+
+    match wand_kind {
+        AnimalUpgrade::WandAttack => {
+            if state.actors[0].hp > 1 {
+                state.actors[0].hp -= 1;
+            } else {
+                state.actors[0].hp = 0;
+                state.outcome = Outcome::Lost;
+            }
+        }
+        AnimalUpgrade::WandHeal => {
+            for &p in beam_tiles {
+                if let Some(a_idx) = state.actor_at(p)
+                    && a_idx > 0
+                    && !state.actors[a_idx].friendly
+                {
+                    state.actors[a_idx].hp =
+                        (state.actors[a_idx].hp + 1).min(state.actors[a_idx].kind.max_hp());
+                }
+            }
+        }
+        AnimalUpgrade::WandToxic => {
+            state.actors[0].poisoned = true;
+            state.actors[0].toxic_counter = 0;
+        }
+        AnimalUpgrade::WandShrimp => {
+            let occ = all_actor_mask(state);
+            let mut pool = [origin; TILE_COUNT];
+            let mut plen = 0usize;
+            for y in 0..5u8 {
+                for x in 0..5u8 {
+                    let p = Pos::new(x, y);
+                    if (occ & (1u32 << p.index())) == 0 {
+                        pool[plen] = p;
+                        plen += 1;
+                    }
+                }
+            }
+            if plen > 0 {
+                state.rng.shuffle(&mut pool[..plen]);
+                state.push_actor(Actor::animal(Animal::Shrimp, pool[0]));
+            }
+        }
+        AnimalUpgrade::WandSleep => {
+            state.actors[0].asleep = true;
+        }
+        AnimalUpgrade::WandForget => {
+            let wiz = state.actors[0].pos;
+            let (wx, wy) = (wiz.x as usize, wiz.y as usize);
+            let cur_slots = state.wands[wx].slots.map(|s| s.effect);
+            let next_eff = sample_slot(&mut state.rng, cur_slots, wy, state.has_upgraded_animals);
+            state.wands[wx].slots[wy] = WandSlot {
+                effect: next_eff,
+                revealed: false,
+            };
+        }
+        AnimalUpgrade::WandRoot => {
+            state.actors[0].rooted_wand = 50 + (species as i8);
+        }
+        AnimalUpgrade::WandTeleport => {
+            let occ = all_actor_mask(state);
+            let mut pool = [origin; TILE_COUNT];
+            let mut plen = 0usize;
+            for y in 0..5u8 {
+                for x in 0..5u8 {
+                    let p = Pos::new(x, y);
+                    if (occ & (1u32 << p.index())) == 0 {
+                        pool[plen] = p;
+                        plen += 1;
+                    }
+                }
+            }
+            if plen > 0 {
+                state.rng.shuffle(&mut pool[..plen]);
+                state.actors[0].pos = pool[0];
+            }
+        }
+        AnimalUpgrade::WandCollection => {
+            for &p in beam_tiles {
+                if let Some(it_idx) = state.item_at(p) {
+                    let _ = state.remove_item(it_idx);
+                }
+            }
+        }
+        AnimalUpgrade::WandDiscardArtifact => {
+            let _ = state.artifacts.pop_front();
+        }
+        _ => {}
+    }
+
+    // Scarecrow Upgrade `47` (*Retaliação*): if a friendly Scarecrow is alive on board, hit wand caster.
+    let has_scarecrow_retal = state
+        .actors()
+        .iter()
+        .any(|a| a.kind == ActorKind::Scarecrow)
+        && state
+            .artifacts
+            .find_owned(Artifact::Scarecrow)
+            .is_some_and(|s| state.artifacts.slot_has_upgrade(s, 47));
+    if has_scarecrow_retal && damage_animal(state, idx, 1, false, false, trace) {
+        *removed_slot = Some(idx);
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn try_single_actor<T: Trace>(
     state: &mut GameState,
@@ -234,6 +433,41 @@ fn try_single_actor<T: Trace>(
                 state.tiles[entry.index()].thorns = false;
                 if damage_animal(state, idx, 1, false, false, trace) {
                     *removed_slot = Some(idx);
+                }
+            }
+        }
+        return ActResult::Done;
+    }
+
+    // 0b. Friendly Scarecrow (`kind = 5`): stays put, auto-attacking adjacent Enemies if upgraded (`40..=43`).
+    if state.actors[idx].kind == ActorKind::Scarecrow {
+        if let Some(sc_slot) = state.artifacts.find_owned(Artifact::Scarecrow) {
+            let has_any_attack = (40..=43).any(|u| state.artifacts.slot_has_upgrade(sc_slot, u));
+            if has_any_attack {
+                let start = state.actors[idx].pos;
+                state.rng.shuffle(&mut state.ai_dirs);
+                for dir in state.ai_dirs {
+                    if edge_wall(&state.h_walls, &state.v_walls, start, dir) == WallKind::Open
+                        && let Some(next) = start.step(dir)
+                        && let Some(t_idx) = target_at(state, true, next)
+                        && let ActorKind::Animal(sp) = state.actors[t_idx].kind
+                    {
+                        let auto_hit = match sp {
+                            Animal::Shrimp => state.artifacts.slot_has_upgrade(sc_slot, 40),
+                            Animal::Lizard => state.artifacts.slot_has_upgrade(sc_slot, 41),
+                            Animal::Frog => state.artifacts.slot_has_upgrade(sc_slot, 42),
+                            Animal::Rooster => state.artifacts.slot_has_upgrade(sc_slot, 43),
+                            Animal::Ghost => false,
+                        };
+                        if auto_hit {
+                            // Fake-Wizard melee draw before `damage_animal` (`[VERIFIED: oracle #067]`).
+                            let _ = state.rng.next_f32();
+                            if damage_animal(state, t_idx, 1, true, false, trace) {
+                                *removed_slot = Some(t_idx);
+                            }
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -265,12 +499,13 @@ fn try_single_actor<T: Trace>(
     let start = state.actors[idx].pos;
     let friendly = state.actors[idx].friendly;
     let is_ghost = state.actors[idx].kind == ActorKind::Animal(Animal::Ghost);
+    let phases = state.actor_has_trait(&state.actors[idx], AnimalUpgrade::PhaseWalls);
     let (target_mask, occ_mask) = faction_masks(state, idx);
 
     // 3. Adjacent attack check (1 shuffle).
     state.rng.shuffle(&mut state.ai_dirs);
     for dir in state.ai_dirs {
-        if edge_wall(&state.h_walls, &state.v_walls, start, dir) == WallKind::Open
+        if can_step_edge(state, phases, start, dir)
             && let Some(next) = start.step(dir)
             && (target_mask & (1u32 << next.index())) != 0
             && let Some(t_idx) = target_at(state, friendly, next)
@@ -294,14 +529,42 @@ fn try_single_actor<T: Trace>(
                         from: start,
                         reflected: false,
                     });
-                    if state.actors[0].hp > 1 {
-                        state.actors[0].hp -= 1;
+                    // Trait `15` (*Primeiro golpe bate por dois*): first strike deals 2 dmg (`[VERIFIED: oracle #064]`).
+                    let strike_dmg = if state.actor_has_trait(&state.actors[idx], AnimalUpgrade::FirstStrikeDouble)
+                        && state.actors[idx].ability_uses == 0
+                    {
+                        state.actors[idx].ability_uses = 1;
+                        2
+                    } else {
+                        1
+                    };
+                    if state.actors[0].hp > strike_dmg {
+                        state.actors[0].hp -= strike_dmg;
                     } else {
                         state.actors[0].hp = 0;
                         state.outcome = Outcome::Lost;
                     }
                     if is_ghost {
                         state.rng.shuffle(&mut state.ai_dirs);
+                    }
+                    // Trait `16` (*Teleporte depois ataca*): teleport attacker to random free tile (`[VERIFIED: oracle #065]`).
+                    if state.actor_has_trait(&state.actors[idx], AnimalUpgrade::TeleportAfterAttack) {
+                        let occ = all_actor_mask(state);
+                        let mut pool = [start; TILE_COUNT];
+                        let mut plen = 0usize;
+                        for y in 0..5u8 {
+                            for x in 0..5u8 {
+                                let p = Pos::new(x, y);
+                                if (occ & (1u32 << p.index())) == 0 {
+                                    pool[plen] = p;
+                                    plen += 1;
+                                }
+                            }
+                        }
+                        if plen > 0 {
+                            state.rng.shuffle(&mut pool[..plen]);
+                            state.actors[idx].pos = pool[0];
+                        }
                     }
                 }
             } else if state.actors[t_idx].kind == ActorKind::Animal(Animal::Ghost) {
@@ -318,7 +581,7 @@ fn try_single_actor<T: Trace>(
                     *removed_slot = Some(t_idx);
                 }
             } else {
-                // Friendly Ghost attacking a hostile Animal.
+                // Friendly Animal attacking a hostile Animal, or Hostile attacking Scarecrow.
                 if damage_animal(state, t_idx, 1, true, false, trace) {
                     *removed_slot = Some(t_idx);
                 }
@@ -326,6 +589,20 @@ fn try_single_actor<T: Trace>(
                     state.rng.shuffle(&mut state.ai_dirs);
                 }
             }
+            return ActResult::Done;
+        }
+    }
+
+    // 3b. Milestone-2 Streak Animal Wand cast (`0..=9`): runs AFTER adjacent melee check & its
+    // 4-draw `ai_dirs` shuffle (`[VERIFIED: oracle #065, #067]` 6/6 exact!).
+    if !friendly
+        && !state.actors[idx].drained
+        && let ActorKind::Animal(species) = state.actors[idx].kind
+        && let Some(wand_kind) = state.species_wand_upgrade(species)
+    {
+        let pierce = state.actor_has_trait(&state.actors[idx], AnimalUpgrade::WandPiercesWalls);
+        if let Some((_, tiles, len)) = find_animal_wand_shot(state, start, pierce) {
+            fire_animal_wand(state, idx, species, wand_kind, &tiles[..len], removed_slot, trace);
             return ActResult::Done;
         }
     }
@@ -347,7 +624,7 @@ fn try_single_actor<T: Trace>(
         head += 1;
         state.rng.shuffle(&mut state.ai_dirs);
         for dir in state.ai_dirs {
-            if edge_wall(&state.h_walls, &state.v_walls, cur, dir) != WallKind::Open {
+            if !can_step_edge(state, phases, cur, dir) {
                 continue;
             }
             let Some(next) = cur.step(dir) else {
@@ -382,6 +659,14 @@ fn try_single_actor<T: Trace>(
 
     if let Some(goal) = found {
         let step = first_step_from(start, goal, &parent);
+        // Trait `18` (*Tímido* / Shy): runs BFS normally, then refuses to move onto a tile
+        // adjacent to the Wizard (`[VERIFIED: oracle #067]`).
+        if !friendly && state.actor_has_trait(&state.actors[idx], AnimalUpgrade::Shy) {
+            let wiz = state.actors[0].pos;
+            if is_open_adjacent(&state.h_walls, &state.v_walls, step, wiz) {
+                return ActResult::Done;
+            }
+        }
         if move_animal_to(state, idx, step, trace) {
             *removed_slot = Some(idx);
         }
@@ -392,7 +677,7 @@ fn try_single_actor<T: Trace>(
     state.rng.shuffle(&mut state.ai_dirs);
     let mut has_open = false;
     for dir in state.ai_dirs {
-        if edge_wall(&state.h_walls, &state.v_walls, start, dir) == WallKind::Open
+        if can_step_edge(state, phases, start, dir)
             && let Some(next) = start.step(dir)
             && ((occ_mask | target_mask) & (1u32 << next.index())) == 0
         {
@@ -420,7 +705,7 @@ fn try_single_actor<T: Trace>(
             h2 += 1;
             state.rng.shuffle(&mut state.ai_dirs);
             for dir in state.ai_dirs {
-                if edge_wall(&state.h_walls, &state.v_walls, cur, dir) != WallKind::Open {
+                if !can_step_edge(state, phases, cur, dir) {
                     continue;
                 }
                 let Some(next) = cur.step(dir) else {
@@ -455,7 +740,7 @@ fn try_single_actor<T: Trace>(
             // First step is occupied by an ally: move to first open unblocked neighbor
             // using the freshly shuffled `ai_dirs` (no extra shuffle).
             for dir in state.ai_dirs {
-                if edge_wall(&state.h_walls, &state.v_walls, start, dir) == WallKind::Open
+                if can_step_edge(state, phases, start, dir)
                     && let Some(next) = start.step(dir)
                     && ((occ_mask | target_mask) & (1u32 << next.index())) == 0
                 {
@@ -472,7 +757,7 @@ fn try_single_actor<T: Trace>(
     // 7. Truly walled/locked off: shuffle `ai_dirs` once more and take first open neighbor.
     state.rng.shuffle(&mut state.ai_dirs);
     for dir in state.ai_dirs {
-        if edge_wall(&state.h_walls, &state.v_walls, start, dir) == WallKind::Open
+        if can_step_edge(state, phases, start, dir)
             && let Some(next) = start.step(dir)
             && ((occ_mask | target_mask) & (1u32 << next.index())) == 0
         {
@@ -545,6 +830,20 @@ pub fn step_animals<T: Trace>(
     skip_mask: u32,
     trace: &mut T,
 ) -> bool {
+    step_animals_with_cloak(state, protect_active, false, false, skip_mask, trace)
+}
+
+/// Execute the actor-turn phase with optional `EscapeCloak` passive trigger (`cloak_active`)
+/// or wand `Effect::Protect` (`protect_active`).
+#[allow(clippy::too_many_lines)]
+pub fn step_animals_with_cloak<T: Trace>(
+    state: &mut GameState,
+    protect_active: bool,
+    cloak_active: bool,
+    cloak_golden: bool,
+    skip_mask: u32,
+    trace: &mut T,
+) -> bool {
     let n = state.actor_len as usize;
     let mut order = [0usize; MAX_ACTORS];
     for (i, slot) in order.iter_mut().enumerate().take(n) {
@@ -560,6 +859,44 @@ pub fn step_animals<T: Trace>(
 
     let mut protect_triggered = false;
     let mut fled_mask = skip_mask;
+
+    // Passive `EscapeCloak` (`7`): fires immediately after `shuffle(order[..n])`, reflecting
+    // 1 damage onto every adjacent hostile in `order` without shuffling `ai_dirs`
+    // (`[VERIFIED: oracle #067]` exact 32-bit seed on 1-enemy & 2-enemy cases).
+    if cloak_active {
+        let wiz = state.actors[0].pos;
+        for &actor_id in &order[..n] {
+            if actor_id == 0 || (fled_mask & (1u32 << actor_id)) != 0 {
+                continue;
+            }
+            let Some(cur_idx) = find_actor_slot(state.actor_len as usize, &id_of_slot, actor_id)
+            else {
+                continue;
+            };
+            let a = state.actors[cur_idx];
+            if a.entering || !a.is_enemy() || a.asleep {
+                continue;
+            }
+            let phases = state.actor_has_trait(&a, AnimalUpgrade::PhaseWalls);
+            let adj = Dir::ALL.iter().any(|&d| {
+                can_step_edge(state, phases, a.pos, d) && a.pos.step(d) == Some(wiz)
+            });
+            if adj {
+                protect_triggered = true;
+                fled_mask |= 1u32 << actor_id;
+                trace.on_event(TraceEvent::AnimalAttacked {
+                    from: a.pos,
+                    reflected: true,
+                });
+                let prev_len = state.actor_len as usize;
+                if damage_animal(state, cur_idx, 1, false, cloak_golden, trace) {
+                    for i in cur_idx..prev_len - 1 {
+                        id_of_slot[i] = id_of_slot[i + 1];
+                    }
+                }
+            }
+        }
+    }
 
     // Two faction passes: hostiles (`friendly == false`) first, then friendlies (`friendly == true`).
     for friendly_phase in [false, true] {

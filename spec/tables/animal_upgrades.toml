@@ -1,0 +1,134 @@
+# Official Cinco Paus v1.10 (1.91) Streak Animal Upgrades (Types 0..=19)
+# Source: Captured verbatim from live CincoPaus.app v1.10 Streak upgrade screen via Section 6 (`extra_6`) injection.
+#
+# Encoding in Section 6 (`animal_upgrades: [i32; 10]`):
+#   Each integer `u in 0..=99` encodes:
+#     species = u % 5  (0=Shrimp, 1=Ghost, 2=Lizard, 3=Frog, 4=Rooster)
+#     kind    = u / 5  (0..=9 = Wand upgrade, 10..=19 = Passive/Trait upgrade)
+#   Each species receives at most one Wand upgrade (0..=9) and at most one Trait upgrade (10..=19)
+#   across the 10-entry Streak schedule (1 upgrade unlocked every 5 wins).
+#   Effect 25 (Esgotar / Drain) strips all Streak upgrades from an Animal (`actor.extra[4] = 1`).
+
+# --- Wand Upgrades (0..=9) ---
+
+[[animal_upgrade]]
+id = 0
+category = "wand"
+text_pt = "Varinha com Ataque."
+text_en = "Wand with Attack."
+
+[[animal_upgrade]]
+id = 1
+category = "wand"
+text_pt = "Varinha com Curar."
+text_en = "Wand with Heal."
+
+[[animal_upgrade]]
+id = 2
+category = "wand"
+text_pt = "Varinha com Tóxico."
+text_en = "Wand with Toxic."
+
+[[animal_upgrade]]
+id = 3
+category = "wand"
+text_pt = "Varinha com Camarão."
+text_en = "Wand with Shrimp."
+
+[[animal_upgrade]]
+id = 4
+category = "wand"
+text_pt = "Varinha com Dormir."
+text_en = "Wand with Sleep."
+
+[[animal_upgrade]]
+id = 5
+category = "wand"
+text_pt = "Varinha com Esquecer."
+text_en = "Wand with Forget."
+
+[[animal_upgrade]]
+id = 6
+category = "wand"
+text_pt = "Varinha com Raiz."
+text_en = "Wand with Root."
+
+[[animal_upgrade]]
+id = 7
+category = "wand"
+text_pt = "Varinha com Teleporte."
+text_en = "Wand with Teleport."
+
+[[animal_upgrade]]
+id = 8
+category = "wand"
+text_pt = "Varinha com Coleção."
+text_en = "Wand with Collection."
+
+[[animal_upgrade]]
+id = 9
+category = "wand"
+text_pt = "Varinha Descarta Artefato."
+text_en = "Wand Discards Artifact."
+
+# --- Passive / Trait Upgrades (10..=19) ---
+
+[[animal_upgrade]]
+id = 10
+category = "trait"
+text_pt = "Fantasma quando morre."
+text_en = "Ghost when it dies."
+
+[[animal_upgrade]]
+id = 11
+category = "trait"
+text_pt = "Pode passar pelas paredes."
+text_en = "Can pass through walls."
+
+[[animal_upgrade]]
+id = 12
+category = "trait"
+text_pt = "Come cadáveres para curar."
+text_en = "Eats corpses to heal."
+
+[[animal_upgrade]]
+id = 13
+category = "trait"
+text_pt = "Os raios terminam aqui."
+text_en = "Beams stop here."
+
+[[animal_upgrade]]
+id = 14
+category = "trait"
+text_pt = "Varinha continua pela parede."
+text_en = "Wand passes through walls."
+
+[[animal_upgrade]]
+id = 15
+category = "trait"
+text_pt = "Primeiro golpe bate por dois."
+text_en = "First strike hits for two."
+
+[[animal_upgrade]]
+id = 16
+category = "trait"
+text_pt = "Teleporte depois ataca."
+text_en = "Teleports after attacking."
+
+[[animal_upgrade]]
+id = 17
+category = "trait"
+text_pt = "Mais carga de varinha."
+text_en = "Extra wand charge."
+
+[[animal_upgrade]]
+id = 18
+category = "trait"
+text_pt = "Tímido."
+text_en = "Shy."
+
+[[animal_upgrade]]
+id = 19
+category = "trait"
+text_pt = "Persegue para próxima zona."
+text_en = "Follows to the next zone."

@@ -12,7 +12,7 @@
 
 use crate::{BOARD_SIZE, Dir, Pos, TILE_COUNT, WallKind};
 
-/// Wand-level `Beam` geometry modifiers (`Effect`s `40..=43`).
+/// Wand-level `Beam` geometry modifiers (`Effect`s `40..=43` + Milestone-2 `StopBeams`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct BeamModifiers {
@@ -24,6 +24,8 @@ pub struct BeamModifiers {
     pub reflection: bool,
     /// `43` — *Raio Curto* (terminate on first `Animal`).
     pub short_beam: bool,
+    /// Milestone-2 Streak Trait `13` (*Os raios terminam aqui*): tiles where any beam terminates.
+    pub stop_mask: u32,
 }
 
 /// Complete traced `Beam` path and modifier-usage flags (stack-allocated, `Copy`).
@@ -238,6 +240,12 @@ pub fn trace(
         beam.tiles[beam.len as usize] = cur;
         beam.len += 1;
         beam.end_dir = dir;
+
+        // Milestone-2 Streak Trait `13` (*Os raios terminam aqui*): stops beam on this tile
+        // without triggering `used_short` (`[VERIFIED: oracle #064]`).
+        if (mods.stop_mask & (1 << cur.index())) != 0 {
+            break;
+        }
 
         let adv = next_step(h_walls, v_walls, cur, dir, mods);
 

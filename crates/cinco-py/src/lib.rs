@@ -632,6 +632,24 @@ fn event_to_pydict(py: Python<'_>, event: TraceEvent) -> PyResult<Bound<'_, PyDi
             d.set_item("type", "zone_entered")?;
             d.set_item("zone", zone)?;
         }
+        TraceEvent::AnimalWandCast { from, upgrade } => {
+            d.set_item("type", "animal_wand_cast")?;
+            d.set_item("from", (from.x, from.y))?;
+            d.set_item("upgrade_id", upgrade as u8)?;
+            d.set_item("upgrade", format!("{upgrade:?}"))?;
+        }
+        TraceEvent::ArtifactUsed { artifact } => {
+            d.set_item("type", "artifact_used")?;
+            d.set_item("artifact_id", artifact as u8)?;
+            d.set_item("artifact", format!("{artifact:?}"))?;
+        }
+        TraceEvent::SecretDoorEntered => {
+            d.set_item("type", "secret_door_entered")?;
+        }
+        TraceEvent::ModalResolved { choice } => {
+            d.set_item("type", "modal_resolved")?;
+            d.set_item("choice", choice)?;
+        }
     }
     Ok(d)
 }
@@ -683,6 +701,7 @@ fn render_state_ascii(state: &GameState) -> String {
                 let a = state.actors[idx];
                 match a.kind {
                     ActorKind::Wizard => " @ ".to_string(),
+                    ActorKind::Scarecrow => format!(" X{}", a.hp.min(9)),
                     ActorKind::Animal(kind) => {
                         let ch = match kind {
                             Animal::Shrimp => 'S',
@@ -774,12 +793,24 @@ fn render_state_ascii(state: &GameState) -> String {
 
 /// Single interactive *Cinco Paus* environment with executable pseudocode tracing and Bayesian solver access.
 #[pyclass]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct SingleEnv {
     state: GameState,
     belief: WandBelief,
     obs_mode: ObsMode,
     steps: u32,
+}
+
+fn parse_dir_str(dir: &str) -> PyResult<Dir> {
+    match dir.to_ascii_lowercase().as_str() {
+        "west" | "w" | "left" => Ok(Dir::West),
+        "north" | "n" | "up" => Ok(Dir::North),
+        "east" | "e" | "right" => Ok(Dir::East),
+        "south" | "s" | "down" => Ok(Dir::South),
+        other => Err(PyValueError::new_err(format!(
+            "unknown direction '{other}': expected west, north, east, or south"
+        ))),
+    }
 }
 
 #[pymethods]
@@ -794,6 +825,31 @@ impl SingleEnv {
             obs_mode,
             steps: 0,
         })
+    }
+
+    /// Load any live `.monkeystate` save string directly into `SingleEnv` for exact simulation & analysis.
+    #[staticmethod]
+    #[pyo3(signature = (raw, obs_mode = "belief"))]
+    fn from_monkeystate(raw: &str, obs_mode: &str) -> PyResult<Self> {
+        let obs_mode = parse_obs_mode(obs_mode)?;
+        let save = cinco_oracle::SaveState::decode(raw)
+            .map_err(|e| PyValueError::new_err(format!("invalid .monkeystate: {e}")))?;
+        let game = save
+            .game
+            .as_ref()
+            .ok_or_else(|| PyValueError::new_err("save is on the Title Menu (no active Game)"))?;
+        let state = cinco_oracle::save_to_game_state(&save, game, Dir::ALL);
+        Ok(Self {
+            state,
+            belief: WandBelief::new(),
+            obs_mode,
+            steps: 0,
+        })
+    }
+
+    /// Instant zero-overhead clone for counterfactual lookahead and information-gain probing.
+    fn copy(&self) -> Self {
+        self.clone()
     }
 
     #[pyo3(signature = (seed = 1))]
@@ -883,6 +939,64 @@ impl SingleEnv {
         Ok((list, executed))
     }
 
+    /// Execute a Milestone-2 `Artifact` tile target (`Haruspex`, `LongHand`, `PermutationSphere`,
+    /// `FrogStatue`, `Scarecrow`, `Mushrooms`) and return `(events, executed)`.
+    fn use_artifact_tile<'py>(
+        &mut self,
+        py: Python<'py>,
+        x: u8,
+        y: u8,
+    ) -> PyResult<(Bound<'py, PyList>, bool)> {
+        if x >= 5 || y >= 5 {
+            return Err(PyValueError::new_err("tile coordinates must be in 0..5"));
+        }
+        self.run_action_trace(py, Action::UseArtifactTile(Pos::new(x, y)))
+    }
+
+    /// Execute `RechargeLantern` on active `Wand` `0..5` and return `(events, executed)`.
+    fn use_artifact_wand<'py>(
+        &mut self,
+        py: Python<'py>,
+        wand: u8,
+    ) -> PyResult<(Bound<'py, PyList>, bool)> {
+        self.run_action_trace(py, Action::UseArtifactWand(wand))
+    }
+
+    /// Execute `TrashRod` (restore used slot) or `Trocar` (swap active slot) and return `(events, executed)`.
+    fn use_artifact_slot<'py>(
+        &mut self,
+        py: Python<'py>,
+        slot: u8,
+    ) -> PyResult<(Bound<'py, PyList>, bool)> {
+        self.run_action_trace(py, Action::UseArtifactSlot(slot))
+    }
+
+    /// Cast `PersonalWand` (`wands[5]`) in direction `dir` and return `(events, executed)`.
+    fn cast_personal_wand<'py>(
+        &mut self,
+        py: Python<'py>,
+        dir: &str,
+    ) -> PyResult<(Bound<'py, PyList>, bool)> {
+        let d = parse_dir_str(dir)?;
+        self.run_action_trace(py, Action::CastPersonalWand(d))
+    }
+
+    /// Resolve an open modal dialog (`0..=2`) and return `(events, executed)`.
+    fn choose_modal<'py>(
+        &mut self,
+        py: Python<'py>,
+        choice: u8,
+    ) -> PyResult<(Bound<'py, PyList>, bool)> {
+        self.run_action_trace(py, Action::ChooseModal(choice))
+    }
+
+    /// Advance to the next `Game` in a `Streak` (preserving owned `Artifact`s & upgrades).
+    fn start_next_streak_game(&mut self) {
+        cinco_core::artifact::start_next_streak_game(&mut self.state);
+        self.belief = WandBelief::new();
+        self.steps = 0;
+    }
+
     /// Return the list of currently legal action indices (`0..24`).
     fn legal_actions(&self) -> Vec<usize> {
         let mask = legal_actions_mask(&self.state);
@@ -940,7 +1054,44 @@ impl SingleEnv {
             wands.append(wd)?;
         }
         d.set_item("wands", wands)?;
+        d.set_item("streak", self.state.streak)?;
+        d.set_item(
+            "active_artifacts",
+            self.state.artifacts.active_slots().to_vec(),
+        )?;
+        d.set_item("modal", self.state.artifacts.modal.to_vec())?;
+        let owned = PyList::empty(py);
+        for slot in &self.state.artifacts.owned[..self.state.artifacts.owned_count as usize] {
+            let od = PyDict::new(py);
+            od.set_item("artifact_id", slot.kind.map(|k| k as u8))?;
+            od.set_item("artifact", slot.kind.map(|k| format!("{k:?}")))?;
+            let upgs: Vec<u8> = slot.upgrades.iter().flatten().copied().collect();
+            od.set_item("upgrades", upgs)?;
+            owned.append(od)?;
+        }
+        d.set_item("owned_artifacts", owned)?;
         Ok(d)
+    }
+}
+
+impl SingleEnv {
+    fn run_action_trace<'py>(
+        &mut self,
+        py: Python<'py>,
+        act: Action,
+    ) -> PyResult<(Bound<'py, PyList>, bool)> {
+        let pre = self.state;
+        let mut trace = VecTrace::default();
+        let executed = step(&mut self.state, act, &mut trace);
+        if executed {
+            self.belief.observe_step(&pre, act, &self.state);
+            self.steps += 1;
+        }
+        let list = PyList::empty(py);
+        for ev in trace.events {
+            list.append(event_to_pydict(py, ev)?)?;
+        }
+        Ok((list, executed))
     }
 }
 

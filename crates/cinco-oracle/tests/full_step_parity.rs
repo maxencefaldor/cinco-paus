@@ -5,11 +5,11 @@
 use std::path::PathBuf;
 
 use cinco_core::{
-    Action as CoreAction, Actor, ActorKind, Animal, Artifact, ArtifactState, Dir as CoreDir, Door,
-    Effect, FloorItem, GameState, Item, MonkeyRng, NoopTrace, Outcome, Pos, TILE_COUNT, Tile,
-    WallKind, Wand, WandSlot, step,
+    Action as CoreAction, Dir as CoreDir, GameState, NoopTrace, Pos, step,
 };
-use cinco_oracle::{Action as OracleAction, ActorSave, Dir as OracleDir, GameSave, SaveState, load_traces};
+use cinco_oracle::{
+    Action as OracleAction, Dir as OracleDir, SaveState, load_traces, save_to_game_state,
+};
 
 fn to_core_dir(d: OracleDir) -> CoreDir {
     match d {
@@ -27,181 +27,15 @@ fn to_core_action(a: OracleAction) -> CoreAction {
             wand,
             dir: to_core_dir(dir),
         },
-    }
-}
-
-fn decode_actor(a: &ActorSave, entrance: Door) -> Actor {
-    let kind = if a.kind == -1 {
-        ActorKind::Wizard
-    } else {
-        ActorKind::Animal(Animal::from_u8(a.kind as u8).expect("valid animal kind"))
-    };
-    let (pos, entering) = if a.x < 0 || a.x >= 5 || a.y < 0 || a.y >= 5 {
-        (entrance.tile(), true)
-    } else {
-        (Pos::new(a.x as u8, a.y as u8), false)
-    };
-    Actor {
-        kind,
-        pos,
-        hp: a.hp.max(0) as u8,
-        asleep: a.extra[0] == 1,
-        poisoned: a.extra[1] == 0,
-        toxic_counter: a.extra[2].max(0) as u8,
-        friendly: a.extra[3] == 1,
-        entering,
-        rooted_wand: a.extra[6] as i8,
+        OracleAction::UseArtifactTile { x, y } => CoreAction::UseArtifactTile(Pos::new(x, y)),
+        OracleAction::UseArtifactWand { wand } => CoreAction::UseArtifactWand(wand),
+        OracleAction::UseArtifactSlot { slot } => CoreAction::UseArtifactSlot(slot),
+        OracleAction::CastPersonalWand { dir } => CoreAction::CastPersonalWand(to_core_dir(dir)),
+        OracleAction::ChooseModal { choice } => CoreAction::ChooseModal(choice),
     }
 }
 
 #[allow(clippy::too_many_lines)]
-fn from_save(s: &SaveState, g: &GameSave, ai_dirs: [CoreDir; 4]) -> GameState {
-    let entrance = Door::from_coord(g.entrance.0, g.entrance.1)
-        .unwrap_or(Door::new(CoreDir::West, 0));
-    let exit = Door::from_coord(g.exit.0, g.exit.1)
-        .unwrap_or(Door::new(CoreDir::East, 0));
-    let secret_door = Door::from_coord(g.secret_door.0, g.secret_door.1);
-    let locked_treasure = if g.treasure_pos.0 >= 0 && g.treasure_pos.1 >= 0 {
-        Some(Pos::new(g.treasure_pos.0 as u8, g.treasure_pos.1 as u8))
-    } else {
-        None
-    };
-
-    let mut h_walls = [WallKind::Open; 30];
-    for x in 0..5 {
-        for y in 0..6 {
-            h_walls[x * 6 + y] = WallKind::from_i32(g.h_walls[x][y]).expect("h_wall");
-        }
-    }
-    let mut v_walls = [WallKind::Open; 30];
-    for x in 0..6 {
-        for y in 0..5 {
-            v_walls[x * 5 + y] = WallKind::from_i32(g.v_walls[x][y]).expect("v_wall");
-        }
-    }
-
-    let mut tiles = [Tile::default(); TILE_COUNT];
-    for x in 0..5 {
-        for y in 0..5 {
-            let (thorns, blood) = g.tiles[x][y];
-            tiles[Pos::new(x as u8, y as u8).index()] = Tile {
-                thorns: thorns == 0,
-                blood: blood.max(0) as u8,
-            };
-        }
-    }
-
-    let mut wands = [Wand {
-        slots: [WandSlot {
-            effect: Effect::Attack,
-            revealed: false,
-        }; 5],
-        charges: 0,
-    }; 6];
-    for (wi, ws) in g.wands.iter().enumerate() {
-        for (si, slot) in ws.slots.iter().enumerate() {
-            wands[wi].slots[si] = WandSlot {
-                effect: Effect::from_u8(slot.effect as u8).expect("effect"),
-                revealed: slot.revealed != 0,
-            };
-        }
-        wands[wi].charges = ws.charges.max(0) as u8;
-    }
-
-    let mut actors = [Actor::wizard(Pos::new(0, 0), 5); TILE_COUNT];
-    for (i, a) in g.actors.iter().enumerate() {
-        actors[i] = decode_actor(a, entrance);
-    }
-    let mut warped_actors = [Actor::wizard(Pos::new(0, 0), 5); TILE_COUNT];
-    for (i, a) in g.warped_actors.iter().enumerate() {
-        warped_actors[i] = decode_actor(a, entrance);
-    }
-
-    let mut items = [FloorItem {
-        kind: Item::Key,
-        pos: Pos::new(0, 0),
-    }; TILE_COUNT];
-    for (i, it) in g.items.iter().enumerate() {
-        items[i] = FloorItem {
-            kind: Item::from_u8(it.kind as u8).expect("item"),
-            pos: Pos::new(it.x as u8, it.y as u8),
-        };
-    }
-    let mut warped_items = [FloorItem {
-        kind: Item::Key,
-        pos: Pos::new(0, 0),
-    }; TILE_COUNT];
-    for (i, it) in g.warped_items.iter().enumerate() {
-        warped_items[i] = FloorItem {
-            kind: Item::from_u8(it.kind as u8).expect("warped item"),
-            pos: Pos::new(it.x as u8, it.y as u8),
-        };
-    }
-
-    let mut extra_deck = [Item::Gem; 5];
-    for (i, &k) in g.deck_a.iter().take(5).enumerate() {
-        extra_deck[i] = Item::from_u8(k as u8).expect("deck_a item");
-    }
-    let mut zone_deck = [Item::Gem; 5];
-    for (i, &k) in g.remaining_themes.iter().take(5).enumerate() {
-        zone_deck[i] = Item::from_u8(k as u8).unwrap_or(Item::Chest);
-    }
-
-    let mut art_deck = [0u8; 10];
-    for (i, &v) in s.artifact_deck[2..12].iter().enumerate() {
-        art_deck[i] = v.max(0) as u8;
-    }
-    let pending_offer = if g.post_items[1] >= 0 && g.post_items[2] >= 0 {
-        Some((
-            Artifact::from_u8(g.post_items[1] as u8).expect("art a"),
-            Artifact::from_u8(g.post_items[2] as u8).expect("art b"),
-        ))
-    } else {
-        None
-    };
-
-    GameState {
-        rng: MonkeyRng::new(g.seed),
-        ai_dirs,
-        zone: g.zone as u8,
-        score: g.score.max(0) as u16,
-        gems: g.gems.max(0) as u8,
-        keys: g.keys.max(0) as u8,
-        entrance,
-        exit,
-        secret_door,
-        locked_treasure,
-        action_counter: g.action_counter.max(0) as u8,
-        reinforcements_spawned: g.header_15_19[0].max(0) as u8,
-        strong_right_arm_wand: g.header_15_19[1] as i8,
-        extra_treasures_spawned: g.header_15_19[3].max(0) as u8,
-        h_walls,
-        v_walls,
-        tiles,
-        wands,
-        actors,
-        actor_len: g.actors.len() as u8,
-        warped_actors,
-        warped_actor_len: g.warped_actors.len() as u8,
-        items,
-        item_len: g.items.len() as u8,
-        warped_items,
-        warped_item_len: g.warped_items.len() as u8,
-        extra_deck,
-        extra_deck_len: g.deck_a.len().min(5) as u8,
-        zone_deck,
-        zone_deck_len: g.remaining_themes.len().min(5) as u8,
-        secret_zone: g.tail.max(0) as u8,
-        has_upgraded_animals: false,
-        artifacts: ArtifactState {
-            owned: [None; 5],
-            deck: art_deck,
-            pending_offer,
-        },
-        outcome: Outcome::Playing,
-    }
-}
-
 fn diff_state(actual: &GameState, expected: &GameState) -> Vec<String> {
     let mut diffs = Vec::new();
     if actual.rng.seed() != expected.rng.seed() {
@@ -299,6 +133,13 @@ fn diff_state(actual: &GameState, expected: &GameState) -> Vec<String> {
     {
         diffs.push("zone_deck mismatch".to_string());
     }
+    if actual.artifacts.active_slots() != expected.artifacts.active_slots() {
+        diffs.push(format!(
+            "active_artifacts {:?} != {:?}",
+            actual.artifacts.active_slots(),
+            expected.artifacts.active_slots()
+        ));
+    }
     diffs
 }
 
@@ -310,6 +151,7 @@ fn full_step_parity_audit() {
         "beam.jsonl",
         "animal_ai.jsonl",
         "effects.jsonl",
+        "milestone2.jsonl",
     ];
 
     let mut total = 0usize;
@@ -349,7 +191,7 @@ fn full_step_parity_audit() {
             }
             let init_dirs = if continued { carried_dirs } else { CoreDir::ALL };
 
-            let mut state = from_save(&sb, gb, init_dirs);
+            let mut state = save_to_game_state(&sb, gb, init_dirs);
             let is_noop = tr.before.trim() == tr.after.trim();
             let cold_warped_items = if session_loaded {
                 0
@@ -385,7 +227,7 @@ fn full_step_parity_audit() {
                 }
             }
 
-            let expected = from_save(&sa, ga, state.ai_dirs);
+            let expected = save_to_game_state(&sa, ga, state.ai_dirs);
             let diffs = diff_state(&state, &expected);
             total += 1;
             if diffs.is_empty() {

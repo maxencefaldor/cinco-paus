@@ -280,60 +280,76 @@ impl Item {
     }
 }
 
-/// One of the 10 run-spanning `Artifact`s (`0..=9`, reserved Milestone 2 hook).
+/// One of the 10 run-spanning `Artifact`s (`0..=9`, verified verbatim in `spec/tables/artifacts.toml`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Artifact {
-    /// `0` — *Mochila* (Backpack).
-    Backpack = 0,
-    /// `1` — *Corpo Forte* (Strong Body).
-    StrongBody = 1,
-    /// `2` — *Chave Mestra* (Master Key).
-    MasterKey = 2,
-    /// `3` — *Arúspice* (Haruspex).
-    Haruspex = 3,
-    /// `4` — *Reciclagem* (Recycling).
-    Recycling = 4,
-    /// `5` — *Balança* (Scales).
-    Scales = 5,
-    /// `6` — *Armadilha* (Trap).
-    Trap = 6,
-    /// `7` — *Ímã* (Magnet).
-    Magnet = 7,
-    /// `8` — *Varinha Pessoal* (Personal Wand).
+    /// `0` — *Haruspex* (Identifies an effect).
+    Haruspex = 0,
+    /// `1` — *Mão Longa* (Long Hand — takes a treasure).
+    LongHand = 1,
+    /// `2` — *Lampião Recarga* (Recharge Lantern — recharges a wand).
+    RechargeLantern = 2,
+    /// `3` — *Esfera de Permutação* (Permutation Sphere — swaps an animal and the Wizard).
+    PermutationSphere = 3,
+    /// `4` — *Estátua de Sapo* (Frog Statue — a Frog is your friend).
+    FrogStatue = 4,
+    /// `5` — *Espantalho* (Scarecrow — creates a fake Wizard).
+    Scarecrow = 5,
+    /// `6` — *Cogumelos* (Mushrooms — hits a connected group of animals).
+    Mushrooms = 6,
+    /// `7` — *Casaco de Escape* (Escape Cloak — protects when two enemies are nearby).
+    EscapeCloak = 7,
+    /// `8` — *Varinha Pessoal* (Personal Wand — an additional wand).
     PersonalWand = 8,
-    /// `9` — *Cogumelos* (Mushrooms).
-    Mushrooms = 9,
+    /// `9` — *Bastão Lixo* (Trash Rod — reuses an artifact).
+    TrashRod = 9,
 }
 
 impl Artifact {
+    /// Total number of `Artifact`s in *Cinco Paus* v1.10.
+    pub const COUNT: usize = 10;
+
     /// Convert a numeric `Artifact` ID (`0..=9`).
     #[must_use]
     #[inline]
     pub const fn from_u8(id: u8) -> Option<Self> {
         match id {
-            0 => Some(Self::Backpack),
-            1 => Some(Self::StrongBody),
-            2 => Some(Self::MasterKey),
-            3 => Some(Self::Haruspex),
-            4 => Some(Self::Recycling),
-            5 => Some(Self::Scales),
-            6 => Some(Self::Trap),
-            7 => Some(Self::Magnet),
+            0 => Some(Self::Haruspex),
+            1 => Some(Self::LongHand),
+            2 => Some(Self::RechargeLantern),
+            3 => Some(Self::PermutationSphere),
+            4 => Some(Self::FrogStatue),
+            5 => Some(Self::Scarecrow),
+            6 => Some(Self::Mushrooms),
+            7 => Some(Self::EscapeCloak),
             8 => Some(Self::PersonalWand),
-            9 => Some(Self::Mushrooms),
+            9 => Some(Self::TrashRod),
             _ => None,
         }
     }
 }
 
-/// Canonical single-`Game` player `Action` (`24` discrete actions: `4` moves + `5 x 4` casts).
+/// Canonical `Action` space:
+/// - Single-`Game` RL indices `0..24` (`4` `Move`s + `5 x 4` `Cast`s, unchanged for Milestone 1).
+/// - Milestone-2 `Artifact` & modal actions (`UseArtifact*`, `CastPersonalWand`, `ChooseModal`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
     /// Move the `Wizard` one tile (or melee-bump an adjacent `Animal` / step through `Door`).
     Move(Dir),
     /// Cast `Wand` `wand` (`0..=4`, or `5` with *Varinha Pessoal*) in direction `dir`.
     Cast { wand: u8, dir: Dir },
+    /// Target board tile `pos` with the active front `Artifact`
+    /// (`Haruspex`, `LongHand`, `PermutationSphere`, `FrogStatue`, `Scarecrow`, `Mushrooms`).
+    UseArtifactTile(Pos),
+    /// Target `Wand` `0..5` with `RechargeLantern`.
+    UseArtifactWand(u8),
+    /// Target owned `Artifact` slot `0..5` with `TrashRod` (restore used) or `Trocar` (swap active).
+    UseArtifactSlot(u8),
+    /// Cast `PersonalWand` (`wands[5]`) in direction `dir`.
+    CastPersonalWand(Dir),
+    /// Select option `choice` (`0..=2`) in an open modal (`Escolha um artefato`, `Melhora um artefato`, `Escolha tesouro`).
+    ChooseModal(u8),
 }
 
 impl Action {
@@ -361,15 +377,112 @@ impl Action {
         }
     }
 
-    /// Convert an [`Action`] into its flat index (`0..24`, or `None` for 6th wand).
+    /// Convert an [`Action`] into its flat single-`Game` index (`0..24`), if applicable.
     #[must_use]
     #[inline]
     pub const fn to_index(self) -> Option<usize> {
         match self {
             Self::Move(dir) => Some(dir as usize),
             Self::Cast { wand, dir } if wand < 5 => Some(4 + (wand as usize) * 4 + (dir as usize)),
-            Self::Cast { .. } => None,
+            Self::Cast { .. }
+            | Self::UseArtifactTile(_)
+            | Self::UseArtifactWand(_)
+            | Self::UseArtifactSlot(_)
+            | Self::CastPersonalWand(_)
+            | Self::ChooseModal(_) => None,
         }
+    }
+}
+
+/// Streak `Animal` upgrade type (`0..=9` = Wand upgrade, `10..=19` = Passive/Trait upgrade).
+///
+/// Encoded in `.monkeystate` Section 6 as `raw = kind * 5 + species` (`0..=99`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum AnimalUpgrade {
+    WandAttack = 0,
+    WandHeal = 1,
+    WandToxic = 2,
+    WandShrimp = 3,
+    WandSleep = 4,
+    WandForget = 5,
+    WandRoot = 6,
+    WandTeleport = 7,
+    WandCollection = 8,
+    WandDiscardArtifact = 9,
+    GhostOnDeath = 10,
+    PhaseWalls = 11,
+    EatCorpses = 12,
+    StopBeams = 13,
+    WandPiercesWalls = 14,
+    FirstStrikeDouble = 15,
+    TeleportAfterAttack = 16,
+    ExtraWandCharge = 17,
+    Shy = 18,
+    FollowNextZone = 19,
+}
+
+impl AnimalUpgrade {
+    /// Total distinct `Streak` `Animal` upgrade types (`0..=19`).
+    pub const COUNT: usize = 20;
+
+    /// Decode a `.monkeystate` Section 6 integer (`0..=99`) into `(species, upgrade)`.
+    #[must_use]
+    #[inline]
+    pub const fn decode(raw: u8) -> Option<(Animal, Self)> {
+        if raw >= 100 {
+            return None;
+        }
+        let Some(species) = Animal::from_u8(raw % 5) else {
+            return None;
+        };
+        let Some(kind) = Self::from_u8(raw / 5) else {
+            return None;
+        };
+        Some((species, kind))
+    }
+
+    /// Encode `(species, upgrade)` into its `.monkeystate` Section 6 integer (`0..=99`).
+    #[must_use]
+    #[inline]
+    pub const fn encode(species: Animal, kind: Self) -> u8 {
+        (kind as u8) * 5 + (species as u8)
+    }
+
+    /// Convert a raw upgrade type ID (`0..=19`).
+    #[must_use]
+    #[inline]
+    pub const fn from_u8(id: u8) -> Option<Self> {
+        match id {
+            0 => Some(Self::WandAttack),
+            1 => Some(Self::WandHeal),
+            2 => Some(Self::WandToxic),
+            3 => Some(Self::WandShrimp),
+            4 => Some(Self::WandSleep),
+            5 => Some(Self::WandForget),
+            6 => Some(Self::WandRoot),
+            7 => Some(Self::WandTeleport),
+            8 => Some(Self::WandCollection),
+            9 => Some(Self::WandDiscardArtifact),
+            10 => Some(Self::GhostOnDeath),
+            11 => Some(Self::PhaseWalls),
+            12 => Some(Self::EatCorpses),
+            13 => Some(Self::StopBeams),
+            14 => Some(Self::WandPiercesWalls),
+            15 => Some(Self::FirstStrikeDouble),
+            16 => Some(Self::TeleportAfterAttack),
+            17 => Some(Self::ExtraWandCharge),
+            18 => Some(Self::Shy),
+            19 => Some(Self::FollowNextZone),
+            _ => None,
+        }
+    }
+
+    /// True if this upgrade grants an `Animal` a castable `Wand` (`0..=9`).
+    #[must_use]
+    #[inline]
+    pub const fn is_wand(self) -> bool {
+        (self as u8) < 10
     }
 }
 

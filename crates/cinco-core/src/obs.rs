@@ -93,6 +93,11 @@ pub fn write_obs(
                 board_out[base] = 1.0;
                 board_out[base + 1] = f32::from(actor.hp) / f32::from(WIZARD_MAX_HP);
             }
+            ActorKind::Scarecrow => {
+                // Friendly decoy shares the friendly/hp channels cleanly.
+                board_out[base + 7] = f32::from(actor.hp) / f32::from(WIZARD_MAX_HP);
+                board_out[base + 11] = 1.0;
+            }
             ActorKind::Animal(kind) => {
                 board_out[base + 2 + kind as usize] = 1.0;
                 board_out[base + 7] = f32::from(actor.hp) / 4.0;

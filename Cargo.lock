@@ -27,6 +27,7 @@ name = "cinco-py"
 version = "0.1.0"
 dependencies = [
  "cinco-core",
+ "cinco-oracle",
  "numpy",
  "pyo3",
  "rayon",
