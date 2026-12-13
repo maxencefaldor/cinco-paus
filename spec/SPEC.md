@@ -14,24 +14,20 @@
 ## 1. Core State Model
 
 ### 1.1 High-Level Structure
-- **Board:** 5×5 grid per zone (`[OPEN]` exact coordinate convention & outer wall/door representation).
-- **Single Game (*Jogo*):** 5 main zones (`zone0..zone4`) + optional secret room (`zone5` / `zona6`) `[VERIFIED: official]` (6 zone atlases/audio banks).
-- **Player:** Position `(x, y)`, HP, max HP, statuses, keys (`0..5`), gems (`0..5`), score/treasures `[OPEN]`.
-- **Wands:** 5 wands, each with charges and 5 vertical ability slots + revealed bitmask `[OPEN]`.
-- **Enemies:** Up to `N` entities on the 5×5 grid, drawn from 5 archetypes (`0..4` `[VERIFIED: official]`), each with type, HP, status flags, facing/turn flags `[OPEN]`.
-- **Lazy Artifact Hooks (Milestone 2 ready, reserved in `GameState` from Day 1):**
-  - 10 unique artifacts (`art0..art9` `[VERIFIED: official]`).
-  - Owned queue, upgrade flags, used/cooldown flags, and explicit hook call-sites in the turn/beam/death pipelines `[OPEN]`.
+- **Board:** 5×5 grid per `Zone` (`x ∈ 0..5`, `y ∈ 0..5`, `(0,0)` top-left `[VERIFIED: oracle #005, #007b]`).
+- **Single `Game` (*Jogo*):** 5 main `Zone`s (`zone = 0..=4`) + optional secret room (`zone = 5`) `[VERIFIED: official]`.
+- **`Wizard` (`O Bruxo`):** `kind = -1`, `max_hp = 5`, position `(x, y)`, `Health`, statuses, `keys (0..5)`, `gems (0..5)`, `Score` `[VERIFIED: oracle #001, #005]`.
+- **`Wand`s:** 5 active `Wand`s (`wands[0..=4]`) + 1 extra (`wands[5]` for Artifact #8 *Varinha Pessoal*), each with 5 vertical `Effect` slots `(effect, revealed)`, `charges`, `sprite`, 6 RGB bytes, and float `hue_raw` `[VERIFIED: oracle #001, #009b, #010]`.
+- **`Animal`s (`Enemy`):** Up to `N` entities on the 5×5 grid, drawn from 5 archetypes (`0..=4` `[VERIFIED: official]`), each encoded as 11 ints `[kind, x, y, hp, extra[7]]` `[VERIFIED: oracle #001, #005]`.
+- **`Item`s / `Treasure`s:** 5 board `Item` kinds (`0=Key`, `1=Gem`, `2=Potion`, `3=Book`, `4=Chest` `[VERIFIED: harvest, oracle #012]`). `deck_a` in `GameSave` is the shuffled `Treasure` bag (`{1, 2, 3, 4}` excluding Key) popped with 1 LCG draw when spawning a `Treasure` (`wand_abl_k2_04000` popped `4` Chest via `Effect 36` *Tesouro Perdido*) `[VERIFIED: oracle #012]`.
+- **Lazy `Artifact` Hooks (Milestone 2 ready, reserved in `GameState` from Day 1):**
+  - 10 unique `Artifact`s (`0..=9` `[VERIFIED: official]`).
+  - 5 owned `ArtifactSlot`s (`Section 5`, 8 ints each), deck permutation (`Section 7`), and explicit hook call-sites in the turn/beam/death pipelines `[OPEN]`.
 
 ### 1.2 Save-State Serialization Mapping
 - `[VERIFIED: oracle #001, #002]` `.monkeystate` inside `~/Library/Containers/com.mightyvision.cinco/Data/Library/Preferences/com.mightyvision.cinco.plist` is an unencrypted, checksum-free, semicolon-delimited (`;`) CSV of 10 sections.
 - `[VERIFIED: oracle #002]` Editing `.monkeystate` via `defaults write` and relaunching `CincoPaus.app` injects arbitrary states cleanly with zero rejection.
-- `[VERIFIED: oracle #001, #003]` Section 1 contains:
-  - `[0]`: 32-bit signed Monkey X PRNG `Seed`
-  - `[14]`: per-zone counter/timer (decremented `16 -> 15` on one step)
-  - 6 wand records (5 active player wands + 1 extra), each encoding 5 pairs `(ability_id, revealed_flag)`, `charges`, `sprite_id`, 6 RGB color bytes, and float hue angle
-  - Entity records including Wizard `y` at `[249]` and Frog `x` at `[259]`
-  - `[OPEN]` Full field-by-field mapping of all 293 fields in Section 1 and Sections 0, 2–9.
+- `[VERIFIED: oracle #001–#012]` Lossless byte-for-byte codec implemented in `crates/cinco-oracle/src/save.rs` (`SaveState`, `GameSave`, `WandSave`, `WandSlot`, `ActorSave`, `ItemSave`, `ArtifactSlot`). All recorded existence-proof `Trace`s live in `spec/traces/*.jsonl`.
 
 ---
 
@@ -50,20 +46,21 @@
 
 ## 3. Procedural Generation
 
-### 3.1 Wand Generation
-- `[VERIFIED: oracle #001, #009b, #010]` `RunState.wands` stores **6** wand records (`wands[0..=4]` are the 5 active wands; `wands[5]` is the extra wand reserved for Artifact #8 *Varinha Pessoal*).
-- `[VERIFIED: oracle #010]` Wand sprites are 6 distinct IDs drawn from `0..=9`. Default fresh-game hues step `+71.0° mod 360` (`308.0, 19.0, 90.0, 161.0, 232.0`, plus `355.0` for `wands[5]`).
-- `[VERIFIED: oracle #010]` Abilities within a single wand are distinct, while duplicates across different wands are permitted.
-- `[OPEN]` Exact wand ability sampling loop, slot-ordering & mutual-exclusion rules (next: probe directly via ability `47` *Esquecer* + larger fresh-run corpus).
+### 3.1 `Wand` Generation & `Effect` Sampling
+- `[VERIFIED: oracle #001, #009b, #010]` `GameSave.wands` stores **6** `Wand` records (`wands[0..=4]` are the 5 active `Wand`s; `wands[5]` is the extra `Wand` reserved for Artifact #8 *Varinha Pessoal*).
+- `[VERIFIED: oracle #010]` `Wand` sprites are 6 distinct IDs drawn from `0..=9`. Default fresh-game hues step `+71.0° mod 360` (`308.0, 19.0, 90.0, 161.0, 232.0`, plus `355.0` for `wands[5]`).
+- `[VERIFIED: oracle #010, #011]` `Effect`s within a single `Wand` are distinct, while duplicates across different `Wand`s are permitted; sampling via `Effect 47` (*Esquecer*) is 100% independent of the other 4 `Wand`s (`wand_ctrl_other_wands_*`).
+- `[VERIFIED: oracle #011, #012]` `Effect 47` (*Esquecer*) draws the replacement `Effect` from a single LCG float `f_k`, monotonically in `effect` (`0..=49`), resetting `revealed = 0`. Slot execution proceeds top-to-bottom within the same cast (`new=36` *Tesouro Perdido* fires immediately; later `46` *Identificar* re-reveals the replaced slot). Sampling is **non-uniform** (e.g., on `[47, 0, 1, 2, 3]`, `width(31) ≈ 0.0338` vs `width(4) ≈ 0.0245`, and `20`, `33` are skipped or zero-width).
+- `[OPEN]` Exact minimal `Effect` weight/exclusion formula and full 6-`Wand` generation loop (actively probing via `spec/traces/wand_sampling.jsonl`).
 
-### 3.2 Zone / Room Generation
-- `[VERIFIED: oracle #007b]` **Exact seed reproducibility:** Identical `(seed_in, entrance, zone)` reproduces the exact room, walls, exit, secret door, treasure, key, enemies, and `seed_out` bit-for-bit (`seed=2011974430` matched across Oracle #005 & #007b in exactly `116` LCG calls).
-- `[VERIFIED: oracle #007b]` **Treasure enclosure & connectivity invariants (8/8 Zone 3 rooms):**
-  - Every open edge adjacent to `treasure_pos` is converted into a locked door (`2`).
-  - Treating locked doors as blocked, **exactly 24/25 tiles** are reachable from the player spawn (treasure tile is never an articulation point); treating locked doors as open, **25/25 tiles** are reachable.
-  - Zone 3 enemy rosters in all 8 samples drew exclusively from two sorted 5-enemy templates: `[0, 1, 1, 3, 3]` (1 Shrimp, 2 Ghosts, 2 Frogs) or `[0, 1, 2, 2, 3]` (1 Shrimp, 1 Ghost, 2 Lizards, 1 Frog).
-  - Retried room generations (`lcg_steps > 300`, seeds `1, 5, 100, 1000`) leave `0`s in outer-border `h_walls`/`v_walls` entries (rendered solid visually, key clue to the wall-carving/retry algorithm!).
-- `[OPEN]` Exact minimal wall-generation, door-placement, and entity-placement loops matching `oracle_007_levelgen.jsonl` bit-for-bit.
+### 3.2 `Zone` Generation
+- `[VERIFIED: oracle #007b]` **Exact seed reproducibility:** Identical `(seed_in, entrance, zone)` reproduces the exact `Zone`, `Wall`s, `Door`s, `Lock`s, `Treasure`, `Key`, `Animal`s, and `seed_out` bit-for-bit (`seed=2011974430` matched in `116` LCG calls; 8 Zone 3 runs logged in `spec/traces/levelgen.jsonl`).
+- `[VERIFIED: oracle #007b]` **Treasure enclosure & connectivity invariants (8/8 Zone 3 runs):**
+  - Every open edge adjacent to `treasure_pos` is converted into a `Lock` (`2`).
+  - Treating `Lock`s as blocked, **exactly 24/25 tiles** are reachable from the `Wizard` spawn (`treasure_pos` is never an articulation point); treating `Lock`s as open, **25/25 tiles** are reachable.
+  - Zone 3 `Animal` rosters in all 8 samples drew exclusively from two sorted 5-`Animal` templates: `[0, 1, 1, 3, 3]` or `[0, 1, 2, 2, 3]`.
+  - Retried `Zone` generations (`lcg_steps > 300`, seeds `1, 5, 100, 1000`) leave `0`s in outer-border `h_walls`/`v_walls` entries (rendered solid visually).
+- `[OPEN]` Exact minimal `Wall`-generation, `Door`-placement, and entity-placement loops matching `spec/traces/levelgen.jsonl` bit-for-bit across Zones `0..=4`.
 
 ---
 
@@ -81,9 +78,9 @@
 
 ---
 
-## 5. Enemy Archetypes (5 Types)
+## 5. `Animal` Archetypes (5 Types)
 
-Full verbatim Portuguese prose & English translations in [`spec/tables/enemies.toml`](tables/enemies.toml).
+Full verbatim Portuguese prose & English translations in [`spec/tables/animals.toml`](tables/animals.toml).
 
 | Kind | Sound IDs | Portuguese Name | English Name | Max HP | Official Text | Status |
 |---:|---|---|---|---:|---|---|
@@ -93,18 +90,18 @@ Full verbatim Portuguese prose & English translations in [`spec/tables/enemies.t
 | 3 | `e_hit3`/`e_die3` | O Sapo | The Frog | 3 | *"Um anfíbio grande, segue você."* | `[VERIFIED: oracle #001, harvest]` |
 | 4 | `e_hit4`/`e_die4` | O Galo | The Rooster | 4 | *"Um pássaro real, tem tesouro."* | `[VERIFIED: harvest]` |
 
-*(Player `O Bruxo` has `kind = -1` and `max_hp = 5` `[VERIFIED: oracle #001, #005]`.)*
+*(`Wizard` `O Bruxo` has `kind = -1` and `max_hp = 5` `[VERIFIED: oracle #001, #005]`.)*
 
 ---
 
-## 6. Wand Abilities & Edge-Case Matrix
+## 6. `Wand` `Effect`s & Edge-Case Matrix
 
-- `[VERIFIED: harvest]` All **50** official wand abilities (`ability_id` `0..=49`) harvested verbatim from live v1.10 tooltips in [`spec/tables/wand_abilities.toml`](tables/wand_abilities.toml).
-- `[VERIFIED: oracle #001]` Section 4 of `.monkeystate` is the 50-bit ever-discovered ability table indexed by `ability_id` (`0..=49`).
+- `[VERIFIED: harvest]` All **50** official `Wand` `Effect`s (`id = 0..=49`) harvested verbatim from live v1.10 tooltips in [`spec/tables/effects.toml`](tables/effects.toml).
+- `[VERIFIED: oracle #001]` Section 4 of `.monkeystate` is the 50-bit ever-discovered `Effect` table (`discovered_effects`) indexed by `id` (`0..=49`).
 
 Known v1.10 official changes to lock as mandatory regression tests:
-1. **`Raio Curto` (Short Beam):** Must **not** be revealed when not actually used `[VERIFIED: official]`.
-2. **`Cogumelos: Tesouro de Um`:** Produces **two** treasures `[VERIFIED: official]`.
+1. **`Raio Curto` (Short Beam, `id = 43`):** Must **not** be revealed when not actually used `[VERIFIED: official]`.
+2. **`Cogumelos: Tesouro de Um`:** Produces **two** `Treasure`s `[VERIFIED: official]`.
 
 ---
 

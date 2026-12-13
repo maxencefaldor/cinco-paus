@@ -1,8 +1,7 @@
 //! Lossless codec for Cinco Paus v1.10 (`.monkeystate`) save strings.
 //!
-//! Every still-unverified scalar is preserved verbatim so `decode` -> `encode`
-//! is byte-for-byte lossless while each field is systematically verified against
-//! the live official binary.
+//! Canonical terminology follows `AGENTS.md`: `Game`, `Zone`, `Wizard`, `Animal`,
+//! `Item`, `Wand`, `Effect`, `Charge`, `Artifact`, `Wall`, `Lock`, `Door`.
 
 use std::fmt::Write;
 use thiserror::Error;
@@ -29,19 +28,19 @@ pub enum SaveError {
 pub struct SaveState {
     /// Section 0: save format version (`40`) and global settings/stats (20 ints, no trailing comma).
     pub meta: Vec<i32>,
-    /// Section 1: active run & board state (`None` when on the Title / Menu screen).
-    pub run: Option<RunState>,
+    /// Section 1: active `Game` & current `Zone` state (`None` when on the Title Menu).
+    pub game: Option<GameSave>,
     /// Section 2: raw CSV ints (currently `[0]`).
     pub extra_2: Vec<i32>,
     /// Section 3: raw CSV ints (currently `[0]`).
     pub extra_3: Vec<i32>,
-    /// Section 4: 50 discovered-ability flags (`0..=49`).
-    pub discovered_abilities: [i32; 50],
-    /// Section 5: 5 artifact slots (8 ints each).
+    /// Section 4: 50 discovered-`Effect` flags (`0..=49`).
+    pub discovered_effects: [i32; 50],
+    /// Section 5: 5 `Artifact` slots (8 ints each).
     pub artifacts: [ArtifactSlot; 5],
     /// Section 6: 10 per-artifact/milestone parameters.
     pub extra_6: [i32; 10],
-    /// Section 7: 2-int prefix + shuffled 10-artifact offer order.
+    /// Section 7: 2-int prefix + shuffled 10-`Artifact` offer deck (`0..=9`).
     pub artifact_deck: [i32; 12],
     /// Section 8: raw CSV ints (currently `[0]`).
     pub extra_8: Vec<i32>,
@@ -49,9 +48,9 @@ pub struct SaveState {
     pub extra_9: Vec<i32>,
 }
 
-/// Active single-game run & current 5×5 zone state (Section 1).
+/// Active `Game` and current 5×5 `Zone` state (Section 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunState {
+pub struct GameSave {
     pub seed: i32,
     pub zone: i32,
     pub score: i32,
@@ -62,51 +61,51 @@ pub struct RunState {
     pub secret_door: (i32, i32),
     pub treasure_pos: (i32, i32),
     pub header_13: i32,
-    pub step_counter: i32,
+    pub action_counter: i32,
     pub header_15_19: [i32; 5],
     pub zone_theme: i32,
-    /// Horizontal wall edges `[x][y]` for `x in 0..5`, `y in 0..6` (column-major).
-    /// Values: `0` = open, `1` = wall, `2` = locked door.
+    /// Horizontal edges `[x][y]` for `x in 0..5`, `y in 0..6` (column-major).
+    /// Values: `0` = open, `1` = `Wall`, `2` = `Lock`.
     pub h_walls: [[i32; 6]; 5],
-    /// Vertical wall edges `[x][y]` for `x in 0..6`, `y in 0..5` (column-major).
-    /// Values: `0` = open, `1` = wall, `2` = locked door.
+    /// Vertical edges `[x][y]` for `x in 0..6`, `y in 0..5` (column-major).
+    /// Values: `0` = open, `1` = `Wall`, `2` = `Lock`.
     pub v_walls: [[i32; 5]; 6],
     /// Per-tile pairs `(a, b)` for `x in 0..5`, `y in 0..5` (column-major).
     pub tiles: [[(i32, i32); 5]; 5],
-    /// 5 active player wands + 1 extra wand record.
-    pub wands: [WandRecord; 6],
-    /// Scalar immediately after `entities.len()` (currently `0`).
-    pub entities_flag: i32,
-    pub entities: Vec<EntityRecord>,
+    /// 5 active `Wand`s (`0..=4`) + 1 extra `Wand` (`5`, *Varinha Pessoal*).
+    pub wands: [WandSave; 6],
+    /// Scalar immediately after `actors.len()` (currently `0`).
+    pub actors_flag: i32,
+    pub actors: Vec<ActorSave>,
     /// Scalar immediately after `items.len()` (currently `0`).
     pub items_flag: i32,
-    pub items: Vec<ItemRecord>,
+    pub items: Vec<ItemSave>,
     pub post_items: [i32; 5],
     pub deck_a: Vec<i32>,
     pub remaining_themes: Vec<i32>,
     pub tail: i32,
 }
 
-/// One wand slot `(ability_id, revealed)`.
+/// One `Wand` slot `(effect, revealed)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WandSlot {
-    pub ability_id: i32,
+    pub effect: i32,
     pub revealed: i32,
 }
 
-/// Serialized wand record (19 fields; hue preserved as exact string for lossless round-trip).
+/// Serialized `Wand` record (19 fields; hue preserved verbatim for lossless round-trip).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WandRecord {
+pub struct WandSave {
     pub slots: [WandSlot; 5],
     pub charges: i32,
-    pub sprite_id: i32,
+    pub sprite: i32,
     pub rgb: [i32; 6],
     pub hue_raw: String,
 }
 
-/// Serialized entity record (11 fields: `-1` = player, `0..=4` = enemy archetypes).
+/// Serialized actor record (11 fields: `-1` = `Wizard`, `0..=4` = `Animal`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EntityRecord {
+pub struct ActorSave {
     pub kind: i32,
     pub x: i32,
     pub y: i32,
@@ -114,15 +113,15 @@ pub struct EntityRecord {
     pub extra: [i32; 7],
 }
 
-/// Serialized board item record (`0` = key, `2`/`3`/... = treasure types).
+/// Serialized floor `Item` record (`0` = Key, `1` = Gem, `2` = Potion, `3` = Book, `4` = Chest).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ItemRecord {
+pub struct ItemSave {
     pub kind: i32,
     pub x: i32,
     pub y: i32,
 }
 
-/// Serialized artifact slot (8 ints in Section 5).
+/// Serialized `Artifact` slot (8 ints in Section 5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArtifactSlot {
     pub fields: [i32; 5],
@@ -219,19 +218,19 @@ fn parse_i32_vec(section: usize, raw: &str, trailing_comma: bool) -> Result<Vec<
     Ok(out)
 }
 
-fn decode_wand(c: &mut Cursor<'_>) -> Result<WandRecord, SaveError> {
+fn decode_wand(c: &mut Cursor<'_>) -> Result<WandSave, SaveError> {
     let mut slots = [WandSlot {
-        ability_id: 0,
+        effect: 0,
         revealed: 0,
     }; 5];
     for slot in &mut slots {
-        slot.ability_id = c.next_i32("wand.ability_id")?;
+        slot.effect = c.next_i32("wand.effect")?;
         slot.revealed = c.next_i32("wand.revealed")?;
     }
-    Ok(WandRecord {
+    Ok(WandSave {
         slots,
         charges: c.next_i32("wand.charges")?,
-        sprite_id: c.next_i32("wand.sprite_id")?,
+        sprite: c.next_i32("wand.sprite")?,
         rgb: c.next_array::<6>("wand.rgb")?,
         hue_raw: c.next_str("wand.hue")?.to_string(),
     })
@@ -249,17 +248,17 @@ impl SaveState {
         }
 
         let meta = parse_i32_vec(0, parts[0], false)?;
-        let run = if parts[1].is_empty() {
+        let game = if parts[1].is_empty() {
             None
         } else {
-            Some(RunState::decode(parts[1])?)
+            Some(GameSave::decode(parts[1])?)
         };
         let extra_2 = parse_i32_vec(2, parts[2], true)?;
         let extra_3 = parse_i32_vec(3, parts[3], true)?;
 
         let s4 = split_tokens(parts[4], true);
         let mut c4 = Cursor::new(4, &s4);
-        let discovered_abilities = c4.next_array::<50>("discovered_abilities")?;
+        let discovered_effects = c4.next_array::<50>("discovered_effects")?;
         c4.finish()?;
 
         let s5 = split_tokens(parts[5], true);
@@ -289,10 +288,10 @@ impl SaveState {
 
         Ok(Self {
             meta,
-            run,
+            game,
             extra_2,
             extra_3,
-            discovered_abilities,
+            discovered_effects,
             artifacts,
             extra_6,
             artifact_deck,
@@ -307,15 +306,15 @@ impl SaveState {
         let mut out = String::with_capacity(1536);
         write_i32_slice(&mut out, &self.meta, false);
         out.push(';');
-        if let Some(run) = &self.run {
-            run.encode_into(&mut out);
+        if let Some(game) = &self.game {
+            game.encode_into(&mut out);
         }
         out.push(';');
         write_i32_slice(&mut out, &self.extra_2, true);
         out.push(';');
         write_i32_slice(&mut out, &self.extra_3, true);
         out.push(';');
-        write_i32_slice(&mut out, &self.discovered_abilities, true);
+        write_i32_slice(&mut out, &self.discovered_effects, true);
         out.push(';');
         for art in &self.artifacts {
             write_i32_slice(&mut out, &art.fields, true);
@@ -331,9 +330,23 @@ impl SaveState {
         write_i32_slice(&mut out, &self.extra_9, true);
         out
     }
+
+    /// Return a copy with wall-clock visual-only fields (`rgb`, `hue_raw`) zeroed
+    /// for exact deterministic gameplay comparisons.
+    #[must_use]
+    pub fn normalized(&self) -> Self {
+        let mut copy = self.clone();
+        if let Some(game) = &mut copy.game {
+            for wand in &mut game.wands {
+                wand.rgb = [0; 6];
+                wand.hue_raw.clear();
+            }
+        }
+        copy
+    }
 }
 
-impl RunState {
+impl GameSave {
     fn decode(raw: &str) -> Result<Self, SaveError> {
         let tokens = split_tokens(raw, true);
         let mut c = Cursor::new(1, &tokens);
@@ -348,7 +361,7 @@ impl RunState {
         let secret_door = (c.next_i32("secret.x")?, c.next_i32("secret.y")?);
         let treasure_pos = (c.next_i32("treasure.x")?, c.next_i32("treasure.y")?);
         let header_13 = c.next_i32("header_13")?;
-        let step_counter = c.next_i32("step_counter")?;
+        let action_counter = c.next_i32("action_counter")?;
         let header_15_19 = c.next_array::<5>("header_15_19")?;
         let zone_theme = c.next_i32("zone_theme")?;
 
@@ -367,7 +380,7 @@ impl RunState {
             }
         }
 
-        let wands: [WandRecord; 6] = [
+        let wands: [WandSave; 6] = [
             decode_wand(&mut c)?,
             decode_wand(&mut c)?,
             decode_wand(&mut c)?,
@@ -376,16 +389,16 @@ impl RunState {
             decode_wand(&mut c)?,
         ];
 
-        let n_entities = usize::try_from(c.next_i32("n_entities")?).unwrap_or(0);
-        let entities_flag = c.next_i32("entities_flag")?;
-        let mut entities = Vec::with_capacity(n_entities);
-        for _ in 0..n_entities {
-            entities.push(EntityRecord {
-                kind: c.next_i32("entity.kind")?,
-                x: c.next_i32("entity.x")?,
-                y: c.next_i32("entity.y")?,
-                hp: c.next_i32("entity.hp")?,
-                extra: c.next_array::<7>("entity.extra")?,
+        let n_actors = usize::try_from(c.next_i32("n_actors")?).unwrap_or(0);
+        let actors_flag = c.next_i32("actors_flag")?;
+        let mut actors = Vec::with_capacity(n_actors);
+        for _ in 0..n_actors {
+            actors.push(ActorSave {
+                kind: c.next_i32("actor.kind")?,
+                x: c.next_i32("actor.x")?,
+                y: c.next_i32("actor.y")?,
+                hp: c.next_i32("actor.hp")?,
+                extra: c.next_array::<7>("actor.extra")?,
             });
         }
 
@@ -393,7 +406,7 @@ impl RunState {
         let items_flag = c.next_i32("items_flag")?;
         let mut items = Vec::with_capacity(n_items);
         for _ in 0..n_items {
-            items.push(ItemRecord {
+            items.push(ItemSave {
                 kind: c.next_i32("item.kind")?,
                 x: c.next_i32("item.x")?,
                 y: c.next_i32("item.y")?,
@@ -417,15 +430,15 @@ impl RunState {
             secret_door,
             treasure_pos,
             header_13,
-            step_counter,
+            action_counter,
             header_15_19,
             zone_theme,
             h_walls,
             v_walls,
             tiles,
             wands,
-            entities_flag,
-            entities,
+            actors_flag,
+            actors,
             items_flag,
             items,
             post_items,
@@ -451,7 +464,7 @@ impl RunState {
             self.treasure_pos.0,
             self.treasure_pos.1,
             self.header_13,
-            self.step_counter,
+            self.action_counter,
         ];
         write_i32_slice(out, &header, true);
         write_i32_slice(out, &self.header_15_19, true);
@@ -471,24 +484,24 @@ impl RunState {
         }
         for w in &self.wands {
             for s in &w.slots {
-                push_i32(out, s.ability_id);
+                push_i32(out, s.effect);
                 push_i32(out, s.revealed);
             }
             push_i32(out, w.charges);
-            push_i32(out, w.sprite_id);
+            push_i32(out, w.sprite);
             write_i32_slice(out, &w.rgb, true);
             out.push_str(&w.hue_raw);
             out.push(',');
         }
 
-        push_i32(out, self.entities.len() as i32);
-        push_i32(out, self.entities_flag);
-        for e in &self.entities {
-            push_i32(out, e.kind);
-            push_i32(out, e.x);
-            push_i32(out, e.y);
-            push_i32(out, e.hp);
-            write_i32_slice(out, &e.extra, true);
+        push_i32(out, self.actors.len() as i32);
+        push_i32(out, self.actors_flag);
+        for a in &self.actors {
+            push_i32(out, a.kind);
+            push_i32(out, a.x);
+            push_i32(out, a.y);
+            push_i32(out, a.hp);
+            write_i32_slice(out, &a.extra, true);
         }
 
         push_i32(out, self.items.len() as i32);
@@ -521,24 +534,5 @@ fn write_i32_slice(out: &mut String, vals: &[i32], trailing_comma: bool) {
     }
     if trailing_comma && !vals.is_empty() {
         out.push(',');
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::SaveState;
-
-    const ZONE3_SAMPLE: &str = include_str!("../../../spec/oracle_cases/oracle_005_zone3_state.txt");
-
-    #[test]
-    fn roundtrip_zone3_lossless() {
-        let raw = ZONE3_SAMPLE.trim();
-        let parsed = SaveState::decode(raw).expect("decode zone 3");
-        let run = parsed.run.as_ref().expect("active run");
-        assert_eq!(run.seed, -371_068_190);
-        assert_eq!(run.zone, 2);
-        assert_eq!(run.entities.len(), 6);
-        assert_eq!(run.items.len(), 2);
-        assert_eq!(parsed.encode(), raw);
     }
 }

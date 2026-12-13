@@ -9,7 +9,30 @@ This repository (`cinco-paus`) builds a 100% faithful, blazingly fast Rust + PyO
 - **Crystal clear, clean, neat, lean, elegant.** Code should read like executable pseudocode—obvious at a glance, zero visual clutter, zero cleverness for its own sake.
 - **Zero tolerance for technical debt.** Never ship hacks, duct tape, or "fix later" shortcuts. Invest upfront in clean, robust, futureproof designs.
 - **Uniform, consistent, symmetric naming.** Mirror structure across modules, types, methods, and fields (e.g., identical coordinate order, identical directional enums, symmetric encode/decode names, uniform `snake_case` / `PascalCase`).
-- **Best-in-class abstractions.** Separate core deterministic simulation (`cinco-core`), oracle codec/verification (`cinco-oracle`), and batched Python/JAX bindings (`cinco-py`) with crisp, minimal boundaries.
+- **Strict one-name-per-concept glossary.** Every game concept has **exactly one** canonical English name grounded in Michael Brough's official Portuguese prose—never use synonyms (no mixing "ability/power/spell", "monster/creature", "level/floor/room", "turn/step", or "relic/artifact"):
+
+| Official Portuguese | Canonical Name | Meaning |
+|---|---|---|
+| `jogo` | **`Game`** | Single 5-zone run (chain of up to 50 games = **`Streak`**) |
+| `zona` | **`Zone`** | Single 5×5 room (`Zone 1..=5`, plus `SecretZone`) |
+| `Bruxo` | **`Wizard`** | The player actor (`kind = -1`, max health `5`) |
+| `animal` | **`Animal`** | One of the 5 non-player archetypes (`Shrimp`, `Ghost`, `Lizard`, `Frog`, `Rooster`) |
+| `inimigo` | **`Enemy`** | A hostile `Animal` (as distinct from a friendly/charmed `Animal`) |
+| `varinha` | **`Wand`** | One of the 5 active wands (`0..=4`) plus optional 6th wand (`5`, *Varinha Pessoal*) |
+| `efeito` | **`Effect`** | One of the 50 wand effects (`0..=49`) occupying the 5 slots of a `Wand` |
+| `carga` | **`Charge`** | Remaining uses of a `Wand` |
+| `raio` | **`Beam`** | Trajectory cast by firing a `Wand` in a `Dir` |
+| `parede` / `obstrução` | **`Wall`** / **`Lock`** | Tile-edge barrier (`1` = `Wall`, `2` = purple `Lock` opened by `Key`) |
+| `porta` | **`Door`** | Outer-wall portal (`Entrance`, `Exit`, `SecretDoor`) |
+| `espinhos` | **`Thorns`** | Floor hazard created by `Effect` #33 (*Os Espinhos*) |
+| *(floor object `0..=4`)* | **`Item`** | Floor pickup (`Key`, `Gem`, `Potion`, `Book`, `Chest`) |
+| `tesouro` | **`Treasure`** | The official treasure subset of `Item` (exact scope oracle-verified via *Coleção*) |
+| `artefato` | **`Artifact`** | One of the 10 run-spanning artifacts (`0..=9`) |
+| `saúde` | **`Health`** (`hp`) | Hit points of the `Wizard` or an `Animal` |
+| `ação` | **`Action`** | One player input (`Move(Dir)`, `Cast { wand, dir }`, etc.) |
+| `pontos` | **`Score`** | Points accumulated in the current `Game` |
+
+- **Best-in-class abstractions.** Separate core deterministic simulation (`cinco-core`), oracle codec/traces (`cinco-oracle`), and batched Python/JAX bindings (`cinco-py`) with crisp, minimal boundaries. Every oracle run is logged as a permanent `(before, actions, after)` `Trace` existence proof in `spec/traces/`.
 
 ## 2. Game Fidelity & Epistemic Rules
 

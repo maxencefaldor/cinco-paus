@@ -1,352 +1,352 @@
-# Official Cinco Paus v1.10 (1.91) Wand Abilities (IDs 0..=49)
+# Official Cinco Paus v1.10 (1.91) Wand Effects (IDs 0..=49)
 # Source: Captured verbatim from live CincoPaus.app v1.10 tooltips via Oracle state injection.
-# Every entry maps the exact `.monkeystate` integer `ability_id` to official Portuguese prose
+# Every entry maps the exact `.monkeystate` integer `effect` to official Portuguese prose
 # and a faithful English translation. Exact executable semantics are verified separately via Oracle tests.
 
-[[ability]]
+[[effect]]
 id = 0
 name_pt = "Ataque"
 text_pt = "Bate os animais."
 name_en = "Attack"
 text_en = "Hits animals."
 
-[[ability]]
+[[effect]]
 id = 1
 name_pt = "O Fogo"
 text_pt = "Bate os animais adjacentes ao raio."
 name_en = "Fire"
 text_en = "Hits animals adjacent to the beam."
 
-[[ability]]
+[[effect]]
 id = 2
 name_pt = "Detritos"
 text_pt = "Bate os animais ao outro lado das paredes."
 name_en = "Debris"
 text_en = "Hits animals on the other side of walls."
 
-[[ability]]
+[[effect]]
 id = 3
 name_pt = "Explosão"
 text_pt = "Bate todos perto do fim."
 name_en = "Explosion"
 text_en = "Hits everyone near the end."
 
-[[ability]]
+[[effect]]
 id = 4
 name_pt = "Senha"
 text_pt = "Duplo-bate os inimigos se tu conhece isso."
 name_en = "Password"
 text_en = "Double-hits enemies if you know this."
 
-[[ability]]
+[[effect]]
 id = 5
 name_pt = "Coquetel de Camarão"
 text_pt = "Mata o Camarão para curar o Bruxo."
 name_en = "Shrimp Cocktail"
 text_en = "Kills the Shrimp to heal the Wizard."
 
-[[ability]]
+[[effect]]
 id = 6
 name_pt = "Máscara"
 text_pt = "A Fantasma é tua amiga."
 name_en = "Mask"
 text_en = "The Ghost is your friend."
 
-[[ability]]
+[[effect]]
 id = 7
 name_pt = "Morte de Lagarto"
 text_pt = "Mata o Lagarto."
 name_en = "Lizard Death"
 text_en = "Kills the Lizard."
 
-[[ability]]
+[[effect]]
 id = 8
 name_pt = "Morte de Sapo"
 text_pt = "Mata o Sapo."
 name_en = "Frog Death"
 text_en = "Kills the Frog."
 
-[[ability]]
+[[effect]]
 id = 9
 name_pt = "Morte de Galo"
 text_pt = "Mata o Galo."
 name_en = "Rooster Death"
 text_en = "Kills the Rooster."
 
-[[ability]]
+[[effect]]
 id = 10
 name_pt = "Acabar"
 text_pt = "Mata os animais que não tem saúde completa."
 name_en = "Finish Off"
 text_en = "Kills animals that are not at full health."
 
-[[ability]]
+[[effect]]
 id = 11
 name_pt = "Golias"
 text_pt = "Mata os animais com mais saúde que o Bruxo."
 name_en = "Goliath"
 text_en = "Kills animals with more health than the Wizard."
 
-[[ability]]
+[[effect]]
 id = 12
 name_pt = "Ímpar e Par"
 text_pt = "Mata cada segundo animal que o raio encontra."
 name_en = "Odd and Even"
 text_en = "Kills every second animal the beam encounters."
 
-[[ability]]
+[[effect]]
 id = 13
 name_pt = "Alvo Preciso"
 text_pt = "Mata um animal se o raio acaba lá."
 name_en = "Exact Target"
 text_en = "Kills an animal if the beam ends there."
 
-[[ability]]
+[[effect]]
 id = 14
 name_pt = "Sangue"
 text_pt = "Mata um animal onde alguém já morreu."
 name_en = "Blood"
 text_en = "Kills an animal where someone has already died."
 
-[[ability]]
+[[effect]]
 id = 15
 name_pt = "Camarão Novo"
 text_pt = "Faz um Camarão."
 name_en = "New Shrimp"
 text_en = "Creates a Shrimp."
 
-[[ability]]
+[[effect]]
 id = 16
 name_pt = "Curar da Terra"
 text_pt = "Toca fundo: Cura o Bruxo."
 name_en = "Earth Heal"
 text_en = "Hits bottom wall: Heals the Wizard."
 
-[[ability]]
+[[effect]]
 id = 17
 name_pt = "Braço Direito Forte"
 text_pt = "Toca direita: Aumente seu próximo ataque."
 name_en = "Strong Right Arm"
 text_en = "Hits right wall: Strengthens your next attack."
 
-[[ability]]
+[[effect]]
 id = 18
 name_pt = "A Energia"
 text_pt = "Toca teto: Recarrega a varinha lá."
 name_en = "Energy"
 text_en = "Hits top wall: Recharges the wand there."
 
-[[ability]]
+[[effect]]
 id = 19
 name_pt = "Raiz Esquerda"
 text_pt = "Toca esquerda: Não moves até usar varinha."
 name_en = "Left Root"
 text_en = "Hits left wall: You cannot move until you use a wand."
 
-[[ability]]
+[[effect]]
 id = 20
 name_pt = "Teleporte"
 text_pt = "Teletransporte o Bruxo para o fim."
 name_en = "Teleport"
 text_en = "Teleports the Wizard to the end."
 
-[[ability]]
+[[effect]]
 id = 21
 name_pt = "Teleporte Outro"
 text_pt = "Mova coisas para outros lugares."
 name_en = "Teleport Other"
 text_en = "Moves things to other places."
 
-[[ability]]
+[[effect]]
 id = 22
 name_pt = "Dormir"
 text_pt = "Impede os animais."
 name_en = "Sleep"
 text_en = "Immobilizes animals."
 
-[[ability]]
+[[effect]]
 id = 23
 name_pt = "Polimorfo"
 text_pt = "Muda as coisas para outros tipos."
 name_en = "Polymorph"
 text_en = "Changes things into other types."
 
-[[ability]]
+[[effect]]
 id = 24
 name_pt = "Duplicar"
 text_pt = "Copia as coisas."
 name_en = "Duplicate"
 text_en = "Copies things."
 
-[[ability]]
+[[effect]]
 id = 25
 name_pt = "Esgotar"
 text_pt = "Remova as melhorias dos animais."
 name_en = "Drain"
 text_en = "Removes upgrades from animals."
 
-[[ability]]
+[[effect]]
 id = 26
 name_pt = "O Tóxico"
 text_pt = "Bate um animal cada cinco ações."
 name_en = "Toxic"
 text_en = "Hits an animal every five actions."
 
-[[ability]]
+[[effect]]
 id = 27
 name_pt = "Urdidura do Tempo"
 text_pt = "Mova coisas para próxima zona."
 name_en = "Time Warp"
 text_en = "Moves things to the next zone."
 
-[[ability]]
+[[effect]]
 id = 28
 name_pt = "O Espelho"
 text_pt = "Mata um inimigo com o mesmo tipo."
 name_en = "The Mirror"
 text_en = "Kills an enemy of the same type."
 
-[[ability]]
+[[effect]]
 id = 29
 name_pt = "Adicional"
 text_pt = "Bate inimigo quando efeito anterior acontece."
 name_en = "Additional"
 text_en = "Hits an enemy when the previous effect occurs."
 
-[[ability]]
+[[effect]]
 id = 30
 name_pt = "Construir"
 text_pt = "Cria uma parede se não separa."
 name_en = "Build"
 text_en = "Creates a wall if it does not split the room."
 
-[[ability]]
+[[effect]]
 id = 31
 name_pt = "Demolição"
 text_pt = "Destrói a parede."
 name_en = "Demolition"
 text_en = "Destroys the wall."
 
-[[ability]]
+[[effect]]
 id = 32
 name_pt = "A Saída"
 text_pt = "Mova a porta aqui."
 name_en = "The Exit"
 text_en = "Moves the door here."
 
-[[ability]]
+[[effect]]
 id = 33
 name_pt = "Os Espinhos"
 text_pt = "Faz espinhos em espaços sem paredes."
 name_en = "Thorns"
 text_en = "Creates thorns in spaces with no walls."
 
-[[ability]]
+[[effect]]
 id = 34
 name_pt = "Poupança"
 text_pt = "Essa varinha pode acomodar cargas adicionais."
 name_en = "Savings"
 text_en = "This wand can hold additional charges."
 
-[[ability]]
+[[effect]]
 id = 35
 name_pt = "Coleção"
 text_pt = "Toma o tesouro."
 name_en = "Collection"
 text_en = "Takes the treasure."
 
-[[ability]]
+[[effect]]
 id = 36
 name_pt = "Tesouro Perdido"
 text_pt = "Se o raio não toca animais, faz tesouro."
 name_en = "Lost Treasure"
 text_en = "If the beam touches no animals, creates treasure."
 
-[[ability]]
+[[effect]]
 id = 37
 name_pt = "Tesouro Escondido"
 text_pt = "Com três paredes, faz tesouro."
 name_en = "Hidden Treasure"
 text_en = "With three walls, creates treasure."
 
-[[ability]]
+[[effect]]
 id = 38
 name_pt = "O Pilar"
 text_pt = "Faz tesouro atrás da parede isolada."
 name_en = "The Pillar"
 text_en = "Creates treasure behind an isolated wall."
 
-[[ability]]
+[[effect]]
 id = 39
 name_pt = "Dourado"
 text_pt = "Quando um animal morre, faz tesouro."
 name_en = "Golden"
 text_en = "When an animal dies, creates treasure."
 
-[[ability]]
+[[effect]]
 id = 40
 name_pt = "Penetração"
 text_pt = "O raio continua pela parede."
 name_en = "Penetration"
 text_en = "The beam continues through the wall."
 
-[[ability]]
+[[effect]]
 id = 41
 name_pt = "Envolver"
 text_pt = "O raio continua do outro lado."
 name_en = "Wrap"
 text_en = "The beam continues from the other side."
 
-[[ability]]
+[[effect]]
 id = 42
 name_pt = "Reflexão"
 text_pt = "O raio gira na esquina."
 name_en = "Reflection"
 text_en = "The beam turns at a corner."
 
-[[ability]]
+[[effect]]
 id = 43
 name_pt = "Raio Curto"
 text_pt = "O raio termina quando toca um animal."
 name_en = "Short Beam"
 text_en = "The beam ends when it touches an animal."
 
-[[ability]]
+[[effect]]
 id = 44
 name_pt = "Instante"
 text_pt = "Move de novo."
 name_en = "Instant"
 text_en = "Move again."
 
-[[ability]]
+[[effect]]
 id = 45
 name_pt = "Proteger"
 text_pt = "Reflete ataques na próxima ação."
 name_en = "Protect"
 text_en = "Reflects attacks on the next action."
 
-[[ability]]
+[[effect]]
 id = 46
 name_pt = "Identificar"
 text_pt = "Revela o efeito pela posição do Bruxo."
 name_en = "Identify"
 text_en = "Reveals the effect at the Wizard's position."
 
-[[ability]]
+[[effect]]
 id = 47
 name_pt = "Esquecer"
 text_pt = "Muda o efeito pela posição do Bruxo."
 name_en = "Forget"
 text_en = "Changes the effect at the Wizard's position."
 
-[[ability]]
+[[effect]]
 id = 48
 name_pt = "Matar Caro"
 text_pt = "Gema: Matar inimigo com mais de uma saúde."
 name_en = "Expensive Kill"
 text_en = "Gem: Kill an enemy with more than one health."
 
-[[ability]]
+[[effect]]
 id = 49
 name_pt = "O Terremoto"
 text_pt = "Bate todos animais se o raio toca o centro."
