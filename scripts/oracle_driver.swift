@@ -75,15 +75,21 @@ func tap(_ pt: CGPoint) {
     CGEvent(mouseEventSource: src, mouseType: .leftMouseUp, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
 }
 
-for arg in CommandLine.arguments.dropFirst() {
+func runCommand(_ arg: String) {
     let parts = arg.split(separator: ":", maxSplits: 2).map(String.init)
+    guard !parts.isEmpty else { return }
     switch parts[0] {
     case "move":
         let (dx, dy) = delta(parts[1])
         let p0 = CGPoint(x: wx + 295.0, y: wy + 474.0)
         drag(p0, CGPoint(x: p0.x + dx, y: p0.y + dy))
         usleep(950_000)
-    case "cast":
+    case "fastmove":
+        let (dx, dy) = delta(parts[1])
+        let p0 = CGPoint(x: wx + 295.0, y: wy + 474.0)
+        drag(p0, CGPoint(x: p0.x + dx, y: p0.y + dy), steps: 10)
+        usleep(250_000)
+    case "cast", "fastcast":
         // cast:<wand 0..4>:<north|south|east|west>[:<wiz_x>:<wiz_y>]
         // In Cinco Paus, casting a wand drags it directly from the wand rack onto a tile in `dir` from the Wizard.
         guard let w = Int(parts[1]), (0..<5).contains(w) else {
@@ -105,8 +111,13 @@ for arg in CommandLine.arguments.dropFirst() {
         }
         let p0 = CGPoint(x: wx + wandX[w], y: wy + 120.0)
         let p1 = CGPoint(x: wx + tileX[tx], y: wy + tileY[ty])
-        drag(p0, p1, steps: 16, holdBeforeUpUs: 200_000)
-        usleep(2_800_000)
+        if parts[0] == "fastcast" {
+            drag(p0, p1, steps: 15, holdBeforeUpUs: 200_000)
+            usleep(200_000)
+        } else {
+            drag(p0, p1, steps: 16, holdBeforeUpUs: 200_000)
+            usleep(2_800_000)
+        }
     case "shot":
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
@@ -116,5 +127,21 @@ for arg in CommandLine.arguments.dropFirst() {
     default:
         fputs("Unknown command: \(arg)\n", stderr)
         exit(2)
+    }
+}
+
+if CommandLine.arguments.count == 2 && CommandLine.arguments[1] == "repl" {
+    while let line = readLine() {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed == "quit" { break }
+        if !trimmed.isEmpty {
+            runCommand(trimmed)
+        }
+        print("OK")
+        fflush(stdout)
+    }
+} else {
+    for arg in CommandLine.arguments.dropFirst() {
+        runCommand(arg)
     }
 }

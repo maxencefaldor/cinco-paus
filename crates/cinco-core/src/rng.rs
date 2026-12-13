@@ -30,15 +30,25 @@ impl MonkeyRng {
     /// Matches `monkey.random.Rnd()`:
     /// `Seed = Seed * 1664525 + 1013904223`
     /// `Return Float((Seed Shr 8) & $ffffff) / 16777216.0`
+    #[inline]
     pub fn next_f32(&mut self) -> f32 {
         self.seed = self.seed.wrapping_mul(Self::MUL).wrapping_add(Self::ADD);
         let bits = ((self.seed as u32) >> 8) & 0x00ff_ffff;
         (bits as f32) / 16_777_216.0
     }
 
-    /// Advance by one step and sample `[0.0, high)`.
+    /// Advance by one step and sample `[low, high)`.
+    #[inline]
     pub fn next_range_f32(&mut self, low: f32, high: f32) -> f32 {
         self.next_f32() * (high - low) + low
+    }
+
+    /// Advance by one step and sample an integer in `0..len` (matches `Int(Rnd() * len)`).
+    #[inline]
+    pub fn next_index(&mut self, len: usize) -> usize {
+        debug_assert!(len > 0);
+        let idx = (self.next_f32() * (len as f32)) as usize;
+        idx.min(len - 1)
     }
 }
 

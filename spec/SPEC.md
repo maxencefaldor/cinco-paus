@@ -50,8 +50,19 @@
 - `[VERIFIED: oracle #001, #009b, #010]` `GameSave.wands` stores **6** `Wand` records (`wands[0..=4]` are the 5 active `Wand`s; `wands[5]` is the extra `Wand` reserved for Artifact #8 *Varinha Pessoal*).
 - `[VERIFIED: oracle #010]` `Wand` sprites are 6 distinct IDs drawn from `0..=9`. Default fresh-game hues step `+71.0° mod 360` (`308.0, 19.0, 90.0, 161.0, 232.0`, plus `355.0` for `wands[5]`).
 - `[VERIFIED: oracle #010, #011]` `Effect`s within a single `Wand` are distinct, while duplicates across different `Wand`s are permitted; sampling via `Effect 47` (*Esquecer*) is 100% independent of the other 4 `Wand`s (`wand_ctrl_other_wands_*`).
-- `[VERIFIED: oracle #011, #012]` `Effect 47` (*Esquecer*) draws the replacement `Effect` from a single LCG float `f_k`, monotonically in `effect` (`0..=49`), resetting `revealed = 0`. Slot execution proceeds top-to-bottom within the same cast (`new=36` *Tesouro Perdido* fires immediately; later `46` *Identificar* re-reveals the replaced slot). Sampling is **non-uniform** (e.g., on `[47, 0, 1, 2, 3]`, `width(31) ≈ 0.0338` vs `width(4) ≈ 0.0245`, and `20`, `33` are skipped or zero-width).
-- `[OPEN]` Exact minimal `Effect` weight/exclusion formula and full 6-`Wand` generation loop (actively probing via `spec/traces/wand_sampling.jsonl`).
+- `[VERIFIED: oracle #011–#039]` **100% Exact `Effect` Slot Sampling (`sample_slot`, verified bit-for-bit across 1,406 forget events in `spec/traces/wand_sampling.jsonl` and `crates/cinco-core/src/effect.rs`):**
+  1. Iterates candidate `c = 0..50` in ascending order, building `pool`.
+  2. **Unary constraints:**
+     - `25` (*Esgotar* / Drain) is forbidden when no upgraded `Animal`s exist (`has_upgraded_animals == false`).
+     - `29` (*Adicional* / Additional) is forbidden at `slot_idx == 0`.
+     - `39` (*Dourado* / Golden) is eligible if and only if `slot_idx < 4` and `slots[4]` is in `GOLDEN_UNLOCK` (`{0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 14, 26, 28, 29, 33, 48, 49}` — every damage/kill effect except `9` *Morte de Galo*, since Roosters already carry treasure). Because v1.10 overwrites its eligibility flag on each slot `i > slot_idx`, only the final slot `slots[4]` determines eligibility.
+  3. **Pairwise directional loop (`i = 0..5`, no short-circuiting):**
+     - `c == slots[i]` sets `ok = false` (including `i == slot_idx`, preventing re-rolling the forgotten slot).
+     - For `i != slot_idx`, let `(earlier, later) = (slots[i], c)` if `i < slot_idx` else `(c, slots[i])`.
+     - If `HardBan(earlier, later)` then `ok = false` (`crates/cinco-core/src/effect.rs::HARDBAN`).
+     - If `SoftBan(earlier, later)` (exact 44-edge directed graph: 10 symmetric pairs + 24 directed edges in `SOFTBAN`), **always** consumes 1 `Rnd()` draw (even when `ok` is already `false`, e.g. shadowed edges `21->23` and `27->23`) and sets `ok = false` unless `Rnd() < 1.0 / 3.0`.
+  4. Draws `pool[Int(Rnd() * pool.len())]` and resets `revealed = 0`. Casting a `Wand` draws 1 additional trailing LCG float after slot execution (`wand_sampling_parity`).
+- `[OPEN]` Full 6-`Wand` fresh-`Game` generation loop and exact `25` (*Esgotar*) upgrade-unlock condition.
 
 ### 3.2 `Zone` Generation
 - `[VERIFIED: oracle #007b]` **Exact seed reproducibility:** Identical `(seed_in, entrance, zone)` reproduces the exact `Zone`, `Wall`s, `Door`s, `Lock`s, `Treasure`, `Key`, `Animal`s, and `seed_out` bit-for-bit (`seed=2011974430` matched in `116` LCG calls; 8 Zone 3 runs logged in `spec/traces/levelgen.jsonl`).

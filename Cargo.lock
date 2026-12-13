@@ -3,9 +3,14 @@
 version = 4
 
 [[package]]
+name = "cinco-core"
+version = "0.1.0"
+
+[[package]]
 name = "cinco-oracle"
 version = "0.1.0"
 dependencies = [
+ "cinco-core",
  "serde",
  "serde_json",
  "thiserror",

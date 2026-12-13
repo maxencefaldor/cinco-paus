@@ -89,7 +89,12 @@ def run_oracle(
     time.sleep(boot_wait)
 
     wiz = extract_wizard_pos(before)
-    cli_args = [format_action(a, wiz) for a in actions]
+    cli_args: list[str] = []
+    for a in actions:
+        cli_args.append(format_action(a, wiz))
+        if a["kind"] == "move" and wiz is not None:
+            dx, dy = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}[a["dir"]]
+            wiz = (max(0, min(4, wiz[0] + dx)), max(0, min(4, wiz[1] + dy)))
     if screenshot:
         cli_args.append(f"shot:{screenshot}")
     subprocess.run([str(DRIVER_BIN), *cli_args], check=True)
