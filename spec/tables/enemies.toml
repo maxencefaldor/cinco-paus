@@ -5,29 +5,39 @@
 [[enemy]]
 kind = 0
 name_pt = "O Camarão"
-max_hp = 1
 text_pt = "Um crustáceo, delicioso para comer."
+name_en = "The Shrimp"
+text_en = "A crustacean, delicious to eat."
+max_hp = 1
 
 [[enemy]]
 kind = 1
 name_pt = "A Fantasma"
-max_hp = 1
 text_pt = "Uma alma maligna, foge quando ataca."
+name_en = "The Ghost"
+text_en = "An evil soul; flees when attacked."
+max_hp = 1
 
 [[enemy]]
 kind = 2
 name_pt = "O Lagarto"
-max_hp = 2
 text_pt = "Um réptil perigoso e feroz."
+name_en = "The Lizard"
+text_en = "A dangerous and fierce reptile."
+max_hp = 2
 
 [[enemy]]
 kind = 3
 name_pt = "O Sapo"
-max_hp = 3
 text_pt = "Um anfíbio grande, segue você."
+name_en = "The Frog"
+text_en = "A large amphibian; follows you."
+max_hp = 3
 
 [[enemy]]
 kind = 4
 name_pt = "O Galo"
-max_hp = 4
 text_pt = "Um pássaro real, tem tesouro."
+name_en = "The Rooster"
+text_en = "A royal bird; carries treasure."
+max_hp = 4

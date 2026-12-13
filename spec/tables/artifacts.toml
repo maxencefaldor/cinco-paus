@@ -1,0 +1,73 @@
+# Official Cinco Paus v1.10 (1.91) Artifacts (IDs 0..=9)
+# Source: Captured verbatim from live CincoPaus.app v1.10 5-gem selection screen via sec7[2..4] injection.
+# Footer prose: "Pode usar um artefato uma vez por jogo." ("You can use an artifact once per game.")
+
+[[artifact]]
+id = 0
+name_pt = "Haruspex"
+text_pt = "Identifica um efeito."
+name_en = "Haruspex"
+text_en = "Identifies an effect."
+
+[[artifact]]
+id = 1
+name_pt = "Mão Longa"
+text_pt = "Toma um tesouro."
+name_en = "Long Hand"
+text_en = "Takes a treasure."
+
+[[artifact]]
+id = 2
+name_pt = "Lampião Recarga"
+text_pt = "Recarrega uma varinha."
+name_en = "Recharge Lantern"
+text_en = "Recharges a wand."
+
+[[artifact]]
+id = 3
+name_pt = "Esfera de Permutação"
+text_pt = "Troca um animal e o Bruxo."
+name_en = "Permutation Sphere"
+text_en = "Swaps an animal and the Wizard."
+
+[[artifact]]
+id = 4
+name_pt = "Estátua de Sapo"
+text_pt = "Um Sapo é tuo amigo."
+name_en = "Frog Statue"
+text_en = "A Frog is your friend."
+
+[[artifact]]
+id = 5
+name_pt = "Espantalho"
+text_pt = "Cria um Bruxo falso."
+name_en = "Scarecrow"
+text_en = "Creates a fake Wizard."
+
+[[artifact]]
+id = 6
+name_pt = "Cogumelos"
+text_pt = "Bate um conjunto conectado de animais."
+name_en = "Mushrooms"
+text_en = "Hits a connected group of animals."
+
+[[artifact]]
+id = 7
+name_pt = "Casaco de Escape"
+text_pt = "Protege quando dois inimigos estão perto."
+name_en = "Escape Cloak"
+text_en = "Protects when two enemies are nearby."
+
+[[artifact]]
+id = 8
+name_pt = "Varinha Pessoal"
+text_pt = "Uma varinha adicional."
+name_en = "Personal Wand"
+text_en = "An additional wand."
+
+[[artifact]]
+id = 9
+name_pt = "Bastão Lixo"
+text_pt = "Reutiliza um artefato."
+name_en = "Trash Rod"
+text_en = "Reuses an artifact."

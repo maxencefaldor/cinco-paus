@@ -1,0 +1,37 @@
+# Official Cinco Paus v1.10 (1.91) Board Items (kind 0..=4)
+# Source: Captured verbatim from live CincoPaus.app v1.10 `?` Help menu.
+
+[[item]]
+kind = 0
+name_pt = "A Chave"
+text_pt = "Abre as obstruções."
+name_en = "The Key"
+text_en = "Opens obstructions."
+
+[[item]]
+kind = 1
+name_pt = "A Gema"
+text_pt = "Poupa 5 por artefato."
+name_en = "The Gem"
+text_en = "Save 5 for an artifact."
+
+[[item]]
+kind = 2
+name_pt = "A Poção"
+text_pt = "Cura o Bruxo."
+name_en = "The Potion"
+text_en = "Heals the Wizard."
+
+[[item]]
+kind = 3
+name_pt = "O Livro"
+text_pt = "Identifica um efeito."
+name_en = "The Book"
+text_en = "Identifies an effect."
+
+[[item]]
+kind = 4
+name_pt = "O Cofre"
+text_pt = "Dá cinco pontos."
+name_en = "The Chest"
+text_en = "Gives five points."

@@ -1,43 +1,42 @@
-# Initial `.monkeystate` Capture & Preliminary Structural Map
+# `.monkeystate` Verified Format Map (v1.10 / `1.91`)
 
-Captured from `/Users/mf1022/Library/Containers/com.mightyvision.cinco/Data/Library/Preferences/com.mightyvision.cinco.plist` on `2026-12-13` (backup preserved at `spec/oracle_cases/initial_save_backup.plist`).
+Verified via Oracle #001–#006 and round-trip tested byte-for-byte in `crates/cinco-oracle/src/save.rs`.
 
-## Top-Level Format
+## Top-Level Structure (10 Semicolon-Delimited Sections)
 
-The `.monkeystate` value is a **plain-text, semicolon-delimited (`;`) sequence of 10 comma-separated sections** (no encryption, no obvious hash/signature suffix — editability to be verified in Oracle Test #001).
+| Section | Trailing `,` | Contents | Status |
+|---:|---|---|---|
+| 0 | No | 20 ints: save version (`40`) + meta/stats/settings/mode flags | `[PARTIAL]` |
+| 1 | Yes (or empty) | Active run state (`""` when on Title / Main Menu after game over/win) | `[VERIFIED: #001..#005]` |
+| 2 | Yes | Variable CSV list (currently `0`) | `[OPEN]` |
+| 3 | Yes | Variable CSV list (currently `0`) | `[OPEN]` |
+| 4 | Yes | 50 binary flags (`0..=49`): ever-discovered wand abilities (drives `?` Help display) | `[VERIFIED: #001, Help]` |
+| 5 | Yes | 5 Artifact slots × 8 ints (`[f0..f4, r, g, b]`) | `[PARTIAL]` |
+| 6 | Yes | 10 ints (per-artifact / milestone parameters) | `[OPEN]` |
+| 7 | Yes | 12 ints: 2-int prefix + shuffled permutation of `0..=9` (10-Artifact deck) | `[PARTIAL]` |
+| 8 | Yes | Variable CSV list (currently `0`) | `[OPEN]` |
+| 9 | Yes | Variable CSV list (currently `0`) | `[OPEN]` |
 
-### Raw Sections
+## Section 1 (`RunState`) Exact Layout
 
-| Index | Length (fields) | Raw Preview / Structure | Preliminary Hypothesis (`[HYPOTHESIS]` until Oracle-verified) |
-|---:|---:|---|---|
-| 0 | 20 | `40,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,5,0,0` | Save format version (`40`) + meta/stats/settings/options |
-| 1 | 308 | Starts with `2011974430,1,3,1,0,3,...` | **Active run state**: 32-bit PRNG seed (`2011974430`), zone/player/grid, 25 tile/item entries, **6 wand blocks** (5× `(ability_id, revealed_flag)`, charges, sprite, 6 RGB bytes, float hue), enemy/entity records |
-| 2 | 1 | `0,` | Length-prefixed list (currently 0 items) |
-| 3 | 1 | `0,` | Length-prefixed list (currently 0 items) |
-| 4 | 50 | `1,1,0,1,0,1,0,1,1,0,...` (50 binary flags) | 50-element boolean table (likely ability/encounter/meta flags or 50-game structure) |
-| 5 | 40 | 5 × `(-1,-1,-1,-1,-1,128,128,128)` | **5 Artifact slots** (`id`, upgrades/state, RGB color) |
-| 6 | 10 | `6,27,59,90,4,92,43,0,73,86,` | 10 per-artifact / per-milestone parameters |
-| 7 | 12 | `0,0,7,8,1,0,6,2,5,9,3,4,` | Prefix `0,0` + permutation of `0..9` (likely shuffled Artifact offer deck!) |
-| 8 | 1 | `0,` | Length-prefixed list or scalar (currently 0) |
-| 9 | 1 | `0,` | Length-prefixed list or scalar (currently 0) |
-
-## Wand Block Pattern Spotted in Section 1
-
-Six consecutive 19-field records appear inside Section 1, each matching:
-`[a0, r0, a1, r1, a2, r2, a3, r3, a4, r4, charges?, sprite?, c0, c1, c2, c3, c4, c5, hue_float]`
-
-```text
-Block 0: ( 7,1) (42,1) (38,0) (49,1) ( 0,5) | ... | 211,43,243,48,128,29 | 128.0   (note: alignment offset check needed!)
-Block 1: (40,0) (36,1) ( 6,0) ( 9,0) (30,1) | 1,1 | 236,233,168,165,111,108 | 199.0
-Block 2: (42,1) (22,1) (26,1) ( 2,0) (44,1) | 1,9 | 201,191,156,146,228,218 | 270.0
-Block 3: (41,0) (17,1) ( 3,1) ( 2,0) (46,1) | 1,3 | 253,250,164,161,202,199 | 341.0
-Block 4: ( 7,1) ( 3,1) (43,1) ( 8,1) (31,0) | 0,7 | 114, 27,150, 33,251, 49 |  52.0
-Block 5: (10,0) (46,0) (17,0) ( 8,0) ( 7,0) | 2,4 | 148, 32,242, 48,178, 37 | 355.0
-```
-
-Note how the first five hues step by `+71.0° mod 360` (`128.0 → 199.0 → 270.0 → 341.0 → 52.0`), confirming **5 active player wands + 1 extra wand record** (`355.0`), and ability IDs in this sample span up to `49`!
-
-## Next Verification Experiments (Phase 1A)
-1. **Oracle #001 (Screenshot Alignment):** Open `CincoPaus.app`, capture screenshot of this exact saved board, and map every integer in Section 1 to the visible 5×5 board, player, enemies, and 5 wands.
-2. **Oracle #002 (Editability & Checksum Test):** Back up plist, edit one safe field in `.monkeystate`, relaunch `CincoPaus.app`, screenshot, and confirm whether the edited state loads cleanly with no checksum rejection.
-3. **Oracle #003 (PRNG Verification):** Take one deterministic action that calls RNG, diff `seed_before` vs `seed_after`, and test against Monkey X's 32-bit LCG (`Seed = Seed * 1664525 + 1013904223`).
+1. **Header (`[0..=20]`, 21 ints):**
+   - `[0]`: 32-bit signed Monkey X PRNG `Seed` (`seed = seed * 1664525 + 1013904223`, wall-clock deterministic `[VERIFIED: #003, #006]`)
+   - `[1]`: `zone` (`0..=4` for Zones 1–5)
+   - `[2]`: `score` (`pontos`)
+   - `[3]`: `gems` (`0..=4` filled circles at bottom)
+   - `[4]`: `keys` (`0..=5`)
+   - `[5..=6]`: `entrance` `(x, y)` (e.g. `(3, -1)` top, `(5, 4)` right)
+   - `[7..=8]`: `exit` `(x, y)` (e.g. `(-1, 4)` left, `(1, 5)` bottom)
+   - `[9..=10]`: `secret_door` `(x, y)` (`(-4, -4)` when absent)
+   - `[11..=12]`: `treasure_pos` `(x, y)` (locked treasure tile)
+   - `[13]`: `header_13` (`[OPEN]`)
+   - `[14]`: `step_counter` (decremented `16 -> 15` on 1 move, `24` on fresh Zone 3)
+   - `[15..=19]`: `header_15_19` (`[0, -1, -1, 0, 0]`, `[OPEN]`)
+   - `[20]`: `zone_theme` (popped from `remaining_themes`; matches zone tileset & treasure kind)
+2. **Horizontal Walls (`[21..=50]`, 30 ints):** `h_walls[x][y]` (`x in 0..5`, `y in 0..6`, column-major; `0`=open, `1`=wall, `2`=locked door).
+3. **Vertical Walls (`[51..=80]`, 30 ints):** `v_walls[x][y]` (`x in 0..6`, `y in 0..5`, column-major; `0`=open, `1`=wall, `2`=locked door).
+4. **Tiles (`[81..=130]`, 50 ints):** `tiles[x][y] = (a, b)` (`x in 0..5`, `y in 0..5`, column-major; `(-1, 0)` normal empty floor).
+5. **Wands (`[131..=244]`, 6 × 19 = 114 fields):** 5 active wands + 1 extra wand record; each = 5×`(ability_id, revealed)`, `charges`, `sprite_id`, 6 RGB bytes `(base, cur)` × 3, `hue_raw` float.
+6. **Entities (`[245..]`):** `n_entities`, `entities_flag` (`0`), then `n_entities` × 11 ints `[kind, x, y, hp, extra[7]]` where `kind = -1` Player, `0` Shrimp, `1` Ghost, `2` Lizard, `3` Frog, `4` Rooster.
+7. **Items:** `n_items`, `items_flag` (`0`), then `n_items` × 3 ints `[kind, x, y]` where `kind = 0` Key, `1` Gem, `2` Potion/Perfume, `3` Book, `4` Chest.
+8. **Tail:** `post_items[5]`, length-prefixed `deck_a`, length-prefixed `remaining_themes`, final `tail` scalar.

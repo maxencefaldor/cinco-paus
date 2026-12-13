@@ -29,8 +29,8 @@ pub enum SaveError {
 pub struct SaveState {
     /// Section 0: save format version (`40`) and global settings/stats (20 ints, no trailing comma).
     pub meta: Vec<i32>,
-    /// Section 1: active run & board state.
-    pub run: RunState,
+    /// Section 1: active run & board state (`None` when on the Title / Menu screen).
+    pub run: Option<RunState>,
     /// Section 2: raw CSV ints (currently `[0]`).
     pub extra_2: Vec<i32>,
     /// Section 3: raw CSV ints (currently `[0]`).
@@ -249,7 +249,11 @@ impl SaveState {
         }
 
         let meta = parse_i32_vec(0, parts[0], false)?;
-        let run = RunState::decode(parts[1])?;
+        let run = if parts[1].is_empty() {
+            None
+        } else {
+            Some(RunState::decode(parts[1])?)
+        };
         let extra_2 = parse_i32_vec(2, parts[2], true)?;
         let extra_3 = parse_i32_vec(3, parts[3], true)?;
 
@@ -303,7 +307,9 @@ impl SaveState {
         let mut out = String::with_capacity(1536);
         write_i32_slice(&mut out, &self.meta, false);
         out.push(';');
-        self.run.encode_into(&mut out);
+        if let Some(run) = &self.run {
+            run.encode_into(&mut out);
+        }
         out.push(';');
         write_i32_slice(&mut out, &self.extra_2, true);
         out.push(';');
@@ -528,10 +534,11 @@ mod tests {
     fn roundtrip_zone3_lossless() {
         let raw = ZONE3_SAMPLE.trim();
         let parsed = SaveState::decode(raw).expect("decode zone 3");
-        assert_eq!(parsed.run.seed, -371_068_190);
-        assert_eq!(parsed.run.zone, 2);
-        assert_eq!(parsed.run.entities.len(), 6);
-        assert_eq!(parsed.run.items.len(), 2);
+        let run = parsed.run.as_ref().expect("active run");
+        assert_eq!(run.seed, -371_068_190);
+        assert_eq!(run.zone, 2);
+        assert_eq!(run.entities.len(), 6);
+        assert_eq!(run.items.len(), 2);
         assert_eq!(parsed.encode(), raw);
     }
 }

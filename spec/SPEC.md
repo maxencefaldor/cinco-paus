@@ -36,22 +36,34 @@
 ---
 
 ## 2. PRNG & Determinism
-- `[VERIFIED: oracle #003]` **Exact PRNG confirmed bit-for-bit:** standard Monkey X 32-bit wrapping LCG:
+- `[VERIFIED: oracle #003, #006]` **Exact PRNG confirmed bit-for-bit:** standard Monkey X 32-bit wrapping LCG:
   ```rust
   seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
   ```
   Verified on live transition `2011974430 -> 1741816473` (exact 32-bit match after 53 calls, false-positive probability $2^{-32}$).
-- `[OPEN]` Determine how many of the 53 RNG calls were visual/idle-frame shimmer vs. gameplay logic (and verify exact `Rnd(low, high)` float/int truncation formula in `monkey.random`).
+- `[VERIFIED: oracle #004, #006]` **100% Wall-Clock Determinism:** Idle rendering & visual wand-hue shimmer (`hue0`: `60.0` vs. `288.0` vs. `124.0` vs. `266.0`) do **not** touch `Seed`. Repeating the exact same action after 2.5s vs. 6.5s pre-wait or 1.0s vs. 4.0s post-wait always yields the identical 32-bit post-step seed `1741816473`.
+- `[VERIFIED: oracle #008]` **Zero startup RNG calls (`M_startup = 0`):** Empty open-board player steps advance `Seed` by **exactly 2 LCG calls per step** (`1 -> 2`, `2 -> 4`, `3 -> 6`).
+- `[VERIFIED: oracle #009a]` **Unified enemy pathfinder RNG:** On an identical open 5×5 board (`player=(1,0)`, enemy at `(4,0)`), all 5 enemy archetypes (`0..=4`) execute the exact same movement and advance `Seed` by **exactly 21 LCG calls** (`23` total including the 2 player-step calls).
+- `[VERIFIED: oracle #010]` Starting a new game from the Title Menu reseeds `Seed` (unlike zone transitions, which continue deterministically from `RunState.seed`).
 
 ---
 
 ## 3. Procedural Generation
 
 ### 3.1 Wand Generation
-- `[OPEN]` Full list of wand properties, exact icon IDs (`icon-d-2`..`icon-d-87`), official Portuguese & German strings, slot ordering constraints, and mutual-exclusion rules.
+- `[VERIFIED: oracle #001, #009b, #010]` `RunState.wands` stores **6** wand records (`wands[0..=4]` are the 5 active wands; `wands[5]` is the extra wand reserved for Artifact #8 *Varinha Pessoal*).
+- `[VERIFIED: oracle #010]` Wand sprites are 6 distinct IDs drawn from `0..=9`. Default fresh-game hues step `+71.0° mod 360` (`308.0, 19.0, 90.0, 161.0, 232.0`, plus `355.0` for `wands[5]`).
+- `[VERIFIED: oracle #010]` Abilities within a single wand are distinct, while duplicates across different wands are permitted.
+- `[OPEN]` Exact wand ability sampling loop, slot-ordering & mutual-exclusion rules (next: probe directly via ability `47` *Esquecer* + larger fresh-run corpus).
 
 ### 3.2 Zone / Room Generation
-- `[OPEN]` Wall layout generator, entrance/exit door placement, locked treasure/key/gem/item placement, and enemy composition per zone (zones 1–5 + secret room).
+- `[VERIFIED: oracle #007b]` **Exact seed reproducibility:** Identical `(seed_in, entrance, zone)` reproduces the exact room, walls, exit, secret door, treasure, key, enemies, and `seed_out` bit-for-bit (`seed=2011974430` matched across Oracle #005 & #007b in exactly `116` LCG calls).
+- `[VERIFIED: oracle #007b]` **Treasure enclosure & connectivity invariants (8/8 Zone 3 rooms):**
+  - Every open edge adjacent to `treasure_pos` is converted into a locked door (`2`).
+  - Treating locked doors as blocked, **exactly 24/25 tiles** are reachable from the player spawn (treasure tile is never an articulation point); treating locked doors as open, **25/25 tiles** are reachable.
+  - Zone 3 enemy rosters in all 8 samples drew exclusively from two sorted 5-enemy templates: `[0, 1, 1, 3, 3]` (1 Shrimp, 2 Ghosts, 2 Frogs) or `[0, 1, 2, 2, 3]` (1 Shrimp, 1 Ghost, 2 Lizards, 1 Frog).
+  - Retried room generations (`lcg_steps > 300`, seeds `1, 5, 100, 1000`) leave `0`s in outer-border `h_walls`/`v_walls` entries (rendered solid visually, key clue to the wall-carving/retry algorithm!).
+- `[OPEN]` Exact minimal wall-generation, door-placement, and entity-placement loops matching `oracle_007_levelgen.jsonl` bit-for-bit.
 
 ---
 
@@ -71,19 +83,24 @@
 
 ## 5. Enemy Archetypes (5 Types)
 
-| Index | Sound IDs | Portuguese Name | HP | Behavior / Special Rules | Status |
-|---:|---|---|---:|---|---|
-| 0 | `e_hit0`/`e_die0` | `[OPEN]` | `[OPEN]` | `[OPEN]` | `[OPEN]` |
-| 1 | `e_hit1`/`e_die1` | `[OPEN]` | `[OPEN]` | `[OPEN]` | `[OPEN]` |
-| 2 | `e_hit2`/`e_die2` | `[OPEN]` | `[OPEN]` | `[OPEN]` | `[OPEN]` |
-| 3 | `e_hit3`/`e_die3` | `[OPEN]` | `[OPEN]` | `[OPEN]` | `[OPEN]` |
-| 4 | `e_hit4`/`e_die4` | `[OPEN]` | `[OPEN]` | `[OPEN]` | `[OPEN]` |
+Full verbatim Portuguese prose & English translations in [`spec/tables/enemies.toml`](tables/enemies.toml).
+
+| Kind | Sound IDs | Portuguese Name | English Name | Max HP | Official Text | Status |
+|---:|---|---|---|---:|---|---|
+| 0 | `e_hit0`/`e_die0` | O Camarão | The Shrimp | 1 | *"Um crustáceo, delicioso para comer."* | `[VERIFIED: oracle #005, harvest]` |
+| 1 | `e_hit1`/`e_die1` | A Fantasma | The Ghost | 1 | *"Uma alma maligna, foge quando ataca."* | `[VERIFIED: oracle #005, harvest]` |
+| 2 | `e_hit2`/`e_die2` | O Lagarto | The Lizard | 2 | *"Um réptil perigoso e feroz."* | `[VERIFIED: harvest]` |
+| 3 | `e_hit3`/`e_die3` | O Sapo | The Frog | 3 | *"Um anfíbio grande, segue você."* | `[VERIFIED: oracle #001, harvest]` |
+| 4 | `e_hit4`/`e_die4` | O Galo | The Rooster | 4 | *"Um pássaro real, tem tesouro."* | `[VERIFIED: harvest]` |
+
+*(Player `O Bruxo` has `kind = -1` and `max_hp = 5` `[VERIFIED: oracle #001, #005]`.)*
 
 ---
 
 ## 6. Wand Abilities & Edge-Case Matrix
 
-To be populated in `spec/tables/wand_abilities.yaml` strictly from live official in-game text + oracle experiments.
+- `[VERIFIED: harvest]` All **50** official wand abilities (`ability_id` `0..=49`) harvested verbatim from live v1.10 tooltips in [`spec/tables/wand_abilities.toml`](tables/wand_abilities.toml).
+- `[VERIFIED: oracle #001]` Section 4 of `.monkeystate` is the 50-bit ever-discovered ability table indexed by `ability_id` (`0..=49`).
 
 Known v1.10 official changes to lock as mandatory regression tests:
 1. **`Raio Curto` (Short Beam):** Must **not** be revealed when not actually used `[VERIFIED: official]`.
@@ -91,6 +108,9 @@ Known v1.10 official changes to lock as mandatory regression tests:
 
 ---
 
-## 7. Lazy Artifact Interface (10 Artifacts)
+## 7. Lazy Artifact Interface (10 Artifacts) & Board Items
 
-To be populated in `spec/tables/artifacts.yaml` with exact IDs (`art0..art9`) and hook points (`OnTurnStart`, `OnBeamHit`, `OnEnemyKill`, `OnZoneEnter`, `OnActiveUse`, etc.) so Milestone 2 slots in cleanly without changing `cinco-core` architecture.
+- `[VERIFIED: oracle #009b, harvest]` All **10** official Artifacts (`id` `0..=9`) harvested verbatim from the live 5-gem selection screen in [`spec/tables/artifacts.toml`](tables/artifacts.toml).
+- `[VERIFIED: oracle #009b]` Section 7 (`artifact_deck`) holds a 2-int prefix followed by the shuffled permutation of `0..=9`; the 5-gem choice screen offers `artifact_deck[2]` and `artifact_deck[3]`.
+- `[VERIFIED: help harvest]` All **5** board items (`kind` `0..=4`) harvested verbatim in [`spec/tables/items.toml`](tables/items.toml), and general UI/Help prose in [`spec/tables/prose.toml`](tables/prose.toml).
+- `[OPEN]` Secret-room artifact upgrades & exact hook points (`OnTurnStart`, `OnBeamHit`, `OnEnemyKill`, `OnZoneEnter`, `OnActiveUse`) for Milestone 2.

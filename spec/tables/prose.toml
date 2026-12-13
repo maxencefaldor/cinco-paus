@@ -1,0 +1,47 @@
+# Official Cinco Paus v1.10 (1.91) UI, Help & Meta Prose
+# Source: Captured verbatim from live CincoPaus.app v1.10 screens.
+
+[[prose]]
+key = "help_intro"
+text_pt = "Tens cinco varinhas mágicas mas não sabes o que elas fazem. Tenta descobrir seus efeitos e atravessar todas as cinco zonas. Toma os tesouros também se podes!"
+text_en = "You have five magic wands, but you do not know what they do. Try to discover their effects and cross all five zones. Take the treasures too if you can!"
+
+[[prose]]
+key = "tutorial_drag_wand"
+text_pt = "Arraste uma varinha para fazer seu raio."
+text_en = "Drag a wand to cast its beam."
+
+[[prose]]
+key = "artifact_choose_header"
+text_pt = "Escolha um artefato:"
+text_en = "Choose an artifact:"
+
+[[prose]]
+key = "artifact_once_per_game"
+text_pt = "Pode usar um artefato uma vez por jogo."
+text_en = "You can use an artifact once per game."
+
+[[prose]]
+key = "victory_header"
+text_pt = "O Triunfo"
+text_en = "Triumph"
+
+[[prose]]
+key = "game_over_header"
+text_pt = "Fim de Jogo"
+text_en = "Game Over"
+
+[[prose]]
+key = "hud_zone"
+text_pt = "Zona"
+text_en = "Zone"
+
+[[prose]]
+key = "hud_points"
+text_pt = "pontos"
+text_en = "points"
+
+[[prose]]
+key = "summary_total"
+text_pt = "Total: {score} em {games} jogo"
+text_en = "Total: {score} in {games} game"
