@@ -118,6 +118,17 @@ func runCommand(_ arg: String) {
             drag(p0, p1, steps: 16, holdBeforeUpUs: 200_000)
             usleep(2_800_000)
         }
+    case "tap":
+        // tap:<x>:<y> (window-relative coordinates)
+        let coords = parts[1].split(separator: ":").compactMap { Double($0) }
+        guard coords.count == 2 || parts.count >= 3 else {
+            fputs("Invalid tap coords\n", stderr)
+            exit(2)
+        }
+        let tx = Double(parts[1]) ?? 295.0
+        let ty = Double(parts.count >= 3 ? parts[2] : "474.0") ?? 474.0
+        tap(CGPoint(x: wx + tx, y: wy + ty))
+        usleep(950_000)
     case "shot":
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")

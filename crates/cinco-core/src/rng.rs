@@ -50,6 +50,17 @@ impl MonkeyRng {
         let idx = (self.next_f32() * (len as f32)) as usize;
         idx.min(len - 1)
     }
+
+    /// Shuffle `slice` in place using Cinco Paus's exact forward swap loop
+    /// (`For i = 0 Until len: swap(arr[i], arr[Int(Rnd() * len)])`).
+    #[inline]
+    pub fn shuffle<T>(&mut self, slice: &mut [T]) {
+        let len = slice.len();
+        for i in 0..len {
+            let j = self.next_index(len);
+            slice.swap(i, j);
+        }
+    }
 }
 
 #[cfg(test)]

@@ -2,6 +2,10 @@
 
 pub mod effect;
 pub mod rng;
+pub mod types;
+pub mod zone;
 
 pub use effect::Effect;
 pub use rng::MonkeyRng;
+pub use types::{Animal, BOARD_SIZE, Dir, Door, Item, Pos, TILE_COUNT, WallKind};
+pub use zone::Zone;

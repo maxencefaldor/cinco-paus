@@ -65,13 +65,33 @@
 - `[OPEN]` Full 6-`Wand` fresh-`Game` generation loop and exact `25` (*Esgotar*) upgrade-unlock condition.
 
 ### 3.2 `Zone` Generation
-- `[VERIFIED: oracle #007b]` **Exact seed reproducibility:** Identical `(seed_in, entrance, zone)` reproduces the exact `Zone`, `Wall`s, `Door`s, `Lock`s, `Treasure`, `Key`, `Animal`s, and `seed_out` bit-for-bit (`seed=2011974430` matched in `116` LCG calls; 8 Zone 3 runs logged in `spec/traces/levelgen.jsonl`).
-- `[VERIFIED: oracle #007b]` **Treasure enclosure & connectivity invariants (8/8 Zone 3 runs):**
-  - Every open edge adjacent to `treasure_pos` is converted into a `Lock` (`2`).
-  - Treating `Lock`s as blocked, **exactly 24/25 tiles** are reachable from the `Wizard` spawn (`treasure_pos` is never an articulation point); treating `Lock`s as open, **25/25 tiles** are reachable.
-  - Zone 3 `Animal` rosters in all 8 samples drew exclusively from two sorted 5-`Animal` templates: `[0, 1, 1, 3, 3]` or `[0, 1, 2, 2, 3]`.
-  - Retried `Zone` generations (`lcg_steps > 300`, seeds `1, 5, 100, 1000`) leave `0`s in outer-border `h_walls`/`v_walls` entries (rendered solid visually).
-- `[OPEN]` Exact minimal `Wall`-generation, `Door`-placement, and entity-placement loops matching `spec/traces/levelgen.jsonl` bit-for-bit across Zones `0..=4`.
+- `[VERIFIED: oracle #007b, #039–#042]` **100% Exact `Zone` Generator (`crates/cinco-core/src/zone.rs::generate`, verified bit-for-bit across all 60 transitions in `spec/traces/levelgen.jsonl` covering Zones `0..=4` and all 4 entrance directions):**
+  1. **Pre-transition draws:** Stepping through a `Door` consumes 2 `Rnd()` draws before `generate` and 2 trailing `Rnd()` draws after `generate`.
+  2. **`Door` placement (`Dir`: `0=West, 1=North, 2=East, 3=South`):**
+     - `Exit`: draw `side = Int(Rnd() * 4)` until `side != entrance_side`; draw `pos = Int(Rnd() * 5)` until `Door(side, pos).tile() != wizard`.
+     - `SecretDoor` (when `zone == secret_zone`, stored in `GameSave.tail`): draw `side != entrance_side && side != exit.side`, then `pos` with `tile != wizard`.
+  3. **Initial 40 inner `Wall`s (`Hcol_Vcol` order: `H[0..5][1..5]` then `V[1..5][0..5]`):**
+     - Outer 20 border edges start as `Wall` (`1`); each inner edge becomes `Wall` if `Rnd() < threshold`:
+       - Zone 1 (`z=0`): `(H=0.125, V=0.125)`
+       - Zone 2 (`z=1`): `(H=0.125, V=0.375)` (independent of entrance direction)
+       - Zone 3 (`z=2`): `(H=0.375, V=0.375)`
+       - Zone 4 (`z=3`): `(H=0.375, V=0.375)`
+       - Zone 5 (`z=4`): `(H=0.250, V=0.250)`
+  4. **Initial connectivity repair (`25/25` reachable):** While `< 25` tiles reachable from `(0, 0)`, gather all `Wall == 1` edges (including outer walls!) in `Hcol_Vcol` order, shuffle in-place via `For i = 0 Until n: swap(i, Int(Rnd() * n))`, and remove the first edge whose removal connects all 25 tiles (falling back to `walls[0]`, which can knock out outer-border flags).
+  5. **`Animal` wave & spawn:** Draw 1 float (`< 0.5` selects wave A, else wave B):
+     - Zone 1: `[0,0,1,2,2]` / `[0,0,0,2,2]`
+     - Zone 2: `[0,0,2,2,3]` / `[0,1,2,2,2]`
+     - Zone 3: `[0,1,1,3,3]` / `[0,1,2,2,3]`
+     - Zone 4: `[0,0,1,2,4]` / `[1,2,2,3,3]`
+     - Zone 5: `[0,2,3,3,4]` / `[0,0,1,4,4]`
+     - Each of the 5 `Animal`s repeatedly draws `(Int(Rnd()*5), Int(Rnd()*5))` until unoccupied and `BFS_dist(wizard, pos) > 2`.
+  6. **`Key` placement:** Gather all unoccupied non-`exit.tile()` tiles in col-major order (`x=0..5, y=0..5`), shuffle in-place, and place `Key` at `kpool[0]`.
+  7. **`Treasure` & `Lock` placement:** Over all unoccupied tiles `!= exit.tile()` and `!= key`, find all tiles maximizing `2 * d(Key, p) + d(Wizard, p) + d(Exit, p)` in col-major order, shuffle ties in-place, and pick `tpool[0]`. Convert every adjacent open inner edge to `Lock` (`2`).
+  8. **Post-lock connectivity repair (`24/25` reachable):** While `< 24` tiles reachable from `wizard` (with `Lock`s blocked), run the identical connectivity repair over all `Wall == 1` edges not touching `treasure`.
+  9. **Dense-maze shortcut pass (`Hcol_Vcol` inner `Wall == 1`):**
+     - Zone 3 (`z=2`): for each non-`treasure` inner `Wall` whose sides have locked-BFS detour `>= 5`, remove (`1 -> 0`) if `Rnd() < 0.5` (updating BFS live).
+     - Zone 4 (`z=3`): gather all inner `Wall`s (including those touching `treasure`) with detour `>= 5`; if non-empty, repeatedly sweep converting each to `Lock` (`1 -> 2`) if `Rnd() < 0.5` until at least 1 `Lock` is added.
+     - Zones 1, 2, 5 (`z ∈ {0, 1, 4}`): skipped (`0` draws).
 
 ---
 
