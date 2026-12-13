@@ -14,13 +14,13 @@ from cinco_paus._core import (
 
 ACTION_NAMES: tuple[str, ...] = (
     "Move(West)",
-    "Move(East)",
     "Move(North)",
+    "Move(East)",
     "Move(South)",
     *(
         f"Cast(w{w}, {d})"
         for w in range(5)
-        for d in ("West", "East", "North", "South")
+        for d in ("West", "North", "East", "South")
     ),
 )
 

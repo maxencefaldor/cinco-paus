@@ -1057,7 +1057,12 @@ impl SingleEnv {
         d.set_item("streak", self.state.streak)?;
         d.set_item(
             "active_artifacts",
-            self.state.artifacts.active_slots().to_vec(),
+            self.state
+                .artifacts
+                .active_slots()
+                .iter()
+                .map(|&s| usize::from(s))
+                .collect::<Vec<_>>(),
         )?;
         d.set_item("modal", self.state.artifacts.modal.to_vec())?;
         let owned = PyList::empty(py);
@@ -1065,7 +1070,7 @@ impl SingleEnv {
             let od = PyDict::new(py);
             od.set_item("artifact_id", slot.kind.map(|k| k as u8))?;
             od.set_item("artifact", slot.kind.map(|k| format!("{k:?}")))?;
-            let upgs: Vec<u8> = slot.upgrades.iter().flatten().copied().collect();
+            let upgs: Vec<usize> = slot.upgrades.iter().flatten().map(|&u| usize::from(u)).collect();
             od.set_item("upgrades", upgs)?;
             owned.append(od)?;
         }
