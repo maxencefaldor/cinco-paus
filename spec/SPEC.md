@@ -97,15 +97,41 @@
 
 ## 4. Action Space & Turn Resolution Pipeline
 
-- `[OPEN]` Exact legal action set (4 cardinal steps/attacks, 5 wands × 4 cardinal directions, artifact activation, choice screens).
-- `[OPEN]` Exact step-by-step turn order:
-  1. Player action (move / melee bump / door transition / wand cast / artifact)
-  2. Beam geometry propagation (`wand_wall`, `wand_corner`, `wand_wrap`, `Raio Curto`)
-  3. Top-to-bottom wand ability resolution & secondary trigger queue
-  4. Ability reveal rules (including v1.10 rule: *do not reveal `Raio Curto` when unused* `[VERIFIED: official]`)
-  5. Status tick (poison, sleep, etc.)
-  6. Enemy AI movement, attack order, and tie-breaking
-  7. End-of-turn cleanup & win/loss checks
+- `[VERIFIED: oracle #043–#052]` **Single-`Game` Action Space (`24` discrete actions):**
+  - `Move(Dir)` (`0..=3`): legal iff not rooted (`19` *Raiz Esquerda*) and either stepping through `Exit` `Door` or moving across `WallKind::Open` into an in-bounds tile. `WallKind::Lock` is always impassable to `Move` (carried `Key`s open only `SecretDoor`).
+  - `Cast { wand: 0..5, dir }` (`4..24`): legal iff `wand.charges > 0` and the edge immediately in front of the `Wizard` is `WallKind::Open` leading to an in-bounds tile (even with `40` Penetration).
+- `[VERIFIED: oracle #043–#054d]` **Exact Step-by-Step Turn Pipeline (`crates/cinco-core/src/{beam,ai,step}.rs`, 353/353 full-step bit-for-bit parity):**
+  1. **Player `Move(Dir)`:**
+     - **Zone exit:** stepping through `Exit` in Zone `4` wins (`Outcome::Won`); otherwise runs `zone::generate` (`0` pre-draws), recharges active wands `+1` (capped at `1`, or `10` with `34` *Poupança*), resets `action_counter = 24` and `reinforcements_spawned = 0`, re-materializes `warped_actors` then `warped_items` (`27` *Teleporte Temporal*) via `nearest_free_tile` (minimum Manhattan distance `d = 0..=8`, ties broken by column-major `MonkeyRng::shuffle`, verified `11/11` in `#053–#054d`), and finally draws `2` shimmer floats for the newly spawned `Key` and locked `Treasure`.
+     - **Melee bump vs `Ghost`:** shuffles persistent `ai_dirs` (`1` shuffle); if an open unoccupied tile `!= wizard_prev_pos` exists, Ghost flees there and skips its turn, while `Wizard` draws `1` move float and steps onto Ghost's tile. If cornered, `Wizard` draws `1` float and strikes the Ghost.
+     - **Normal step / melee:** `1` player draw. Melee deals `1` dmg (or instant kill if `17` *Braço Direito Forte* is armed, consuming the buff) and wakes sleeping animals without them attacking back that turn. Floor `Item` pickup: `Key` (`+1` score; unlocks all `Lock`s if `locked_treasure` active, else `keys += 1`), `Gem` (`+1` score, `gems += 1`, at `5` resets to `0` & opens Artifact offer), `Potion` (`+1` score, `+1` HP max `5`), `Chest` (`+5` score), `Book` (`+1` score, reveals `unrev[Int(Rnd() * n)]` in wand-major order after actor turn). `Thorns` deals `1` dmg and clears.
+  2. **Player `Cast { wand, dir }`:**
+     - Clears `19` *Raiz Esquerda*, decrements `charges -= 1`, draws `1` cast float.
+     - **`Beam` propagation (`40..=43`, wand-level priority):** at a blocked edge, checks **`42` Reflection** (turn 90° iff exact L-corner: 1 perpendicular open, 1 walled) **>** **`40` Penetration** (pierce inner `Wall`/`Lock`) **>** **`41` Wrap** (wrap outer border, stop before re-entering `Wizard`). Both `42` outer bounces and `41` outer wraps trigger `16..=19`. **`43` Short Beam (v1.10)** stops on the first `Animal` and reveals only if it actually shortened the beam.
+     - **Slot execution (`slots[0..5]` top-to-bottom):** executes each `Effect`, revealing slots that actually triggered (except `4` *Senha*, which triggers only when already revealed), tracking `prev_triggered` and `prev_affected_tiles` for `29` *Adicional*. Exact verified RNG & side effects for all 49 single-`Game` `Effect`s include:
+       - `14` *Sangue*: resets triggering tile's `blood = 1` before `splatter_blood` (`#046, #053`).
+       - `21` *Teleporte Outro*: animals then items; row-major free pool excluding beam, `Wizard` + orthogonal neighbors, and occupied tiles; `MonkeyRng::shuffle` -> `pool[0]` (`#051, #052`).
+       - `23` *Polimorfo*: animals (`next_index(5)` != old, preserving damage taken), then items (`next_index(5)` not in `{0, old}`), then deaths of polymorphed animals (`#047–#052`).
+       - `24` *Duplicar*: perpendicular open neighbors (`[S,N]` or `[E,W]`), `0` draws if `1` candidate else `next_index(2)`; copied item draws `1` shimmer and increments `extra_treasures_spawned` (`#047, #051, #052`).
+       - `28` *O Espelho* & `29` *Adicional*: `MonkeyRng::shuffle` of candidate list -> `cands[0]` (`#048, #051`).
+       - `49` *O Terremoto*: when beam touches `(2, 2)` and hits `>= 1` animal, deals `1` dmg to all animals and consumes `18` fixed shake floats (`#046, #053`).
+     - **Auto-unlock:** if `locked_treasure` is set and its tile no longer holds an `Item`, unlocks all `Lock`s automatically.
+     - **`44` (*Instante*):** if present and at least 1 `Animal` remains alive, reveals `44` and skips the actor-turn phase & `action_counter` decrement.
+  3. **Actor Turn Phase (`crates/cinco-core/src/ai.rs`, verified 100% across 150+ traces):**
+     - Shuffles the entire living `actors` list (including `Wizard` at index `0`) in-place (`N` draws) using `MonkeyRng::shuffle`.
+     - Iterates `order` in two faction passes: hostile `Enemy` actors first, then friendly `Animal`s (`6` *Máscara*).
+     - Per actor: reinforcement Frogs in `entrance` step onto `entrance.tile()` (`0` draws); sleeping animals wake if adjacent to `Wizard` across an open edge (`0` draws); poisoned animals (`26` *O Tóxico*) increment `0->1->2->3->4->0`, taking `1` dmg and skipping movement on `4->0`.
+     - Movement/Attack uses a single persistent `ai_dirs: [Dir; 4]` (initialized `[W, N, E, S]` on launch, shuffled in-place on every check/pop):
+       1. Adjacent-target check (`1` shuffle): attacks (`1` dmg; Ghost takes `+1` shuffle on attack; hostile bumping a Friendly Ghost causes it to flee via `1` shuffle and skip its turn; `45` *Proteger* reflects `1` dmg onto every attacker during that cast's enemy phase).
+       2. BFS avoiding occupied ally tiles (`occ`), deferring encountered `occ` tiles.
+       3. If BFS fails: checks for any open unblocked neighbor (`1` shuffle). If none, defers to a second retry pass if unacted allies remain. If blocked by allies (`deferred` non-empty), continues BFS through `deferred` tiles; if the shortest path's first step is free, takes it, else takes the first open unblocked neighbor from the current `ai_dirs`. If truly walled/locked off, shuffles `ai_dirs` once more and steps to the first open neighbor.
+  4. **End-of-turn Reinforcement Counter:**
+     - Decrements `action_counter`; on `1 -> 0`, increments `reinforcements_spawned` (`cnt`), resets `action_counter = max(5, 25 - 5 * cnt)` (`20, 15, 10, 5, 5...`), and spawns a `Frog` (`hp = 3`) in `entrance` (`0` draws).
+  5. **Death, Blood Splatter & `Treasure` Bags (`[VERIFIED: oracle #043b, #046, #048, #051b, #054d]`):**
+     - `extra_deck` (`deck_a`): popped from front; when empty, refills via `[1 + Int(Rnd() * 4), 1, 2, 3, 4]` shuffled in-place.
+     - `zone_deck` (`remaining_themes`): initialized per `Game` as `[1, 2, 3, 3, 4]` shuffled in-place (one locked `Treasure` per `Zone`).
+     - Every floor `Item` has a lazy visual shimmer phase that consumes `1` `Rnd()` on its first on-screen appearance (on creation during live play, on Frame 1 of `Load()` for saved `items`, and on Frame 1 of the next `Zone` for cold-loaded `warped_items`).
+     - Blood splatter: on a clean tile (`blood == 0`), sets `blood = 1 + Int(Rnd() * 8)`; on an already-bloody tile, gathers clean orthogonal neighbors in col-major order (`W, N, S, E`), shuffles in-place, and splatters `pool[0]`.
 
 ---
 

@@ -74,12 +74,14 @@ pub struct GameSave {
     pub tiles: [[(i32, i32); 5]; 5],
     /// 5 active `Wand`s (`0..=4`) + 1 extra `Wand` (`5`, *Varinha Pessoal*).
     pub wands: [WandSave; 6],
-    /// Scalar immediately after `actors.len()` (currently `0`).
-    pub actors_flag: i32,
+    /// Active actors in the current `Zone` (`Wizard` + `Animal`s).
     pub actors: Vec<ActorSave>,
-    /// Scalar immediately after `items.len()` (currently `0`).
-    pub items_flag: i32,
+    /// Actors sent to the next `Zone` via `Effect 27` (*Urdidura do Tempo*).
+    pub warped_actors: Vec<ActorSave>,
+    /// Active floor `Item`s in the current `Zone`.
     pub items: Vec<ItemSave>,
+    /// Floor `Item`s sent to the next `Zone` via `Effect 27` (*Urdidura do Tempo*).
+    pub warped_items: Vec<ItemSave>,
     pub post_items: [i32; 5],
     pub deck_a: Vec<i32>,
     pub remaining_themes: Vec<i32>,
@@ -236,6 +238,32 @@ fn decode_wand(c: &mut Cursor<'_>) -> Result<WandSave, SaveError> {
     })
 }
 
+fn decode_actors(c: &mut Cursor<'_>, n: usize) -> Result<Vec<ActorSave>, SaveError> {
+    let mut out = Vec::with_capacity(n);
+    for _ in 0..n {
+        out.push(ActorSave {
+            kind: c.next_i32("actor.kind")?,
+            x: c.next_i32("actor.x")?,
+            y: c.next_i32("actor.y")?,
+            hp: c.next_i32("actor.hp")?,
+            extra: c.next_array::<7>("actor.extra")?,
+        });
+    }
+    Ok(out)
+}
+
+fn decode_items(c: &mut Cursor<'_>, n: usize) -> Result<Vec<ItemSave>, SaveError> {
+    let mut out = Vec::with_capacity(n);
+    for _ in 0..n {
+        out.push(ItemSave {
+            kind: c.next_i32("item.kind")?,
+            x: c.next_i32("item.x")?,
+            y: c.next_i32("item.y")?,
+        });
+    }
+    Ok(out)
+}
+
 impl SaveState {
     /// Decode a `.monkeystate` string into structured fields.
     ///
@@ -390,28 +418,14 @@ impl GameSave {
         ];
 
         let n_actors = usize::try_from(c.next_i32("n_actors")?).unwrap_or(0);
-        let actors_flag = c.next_i32("actors_flag")?;
-        let mut actors = Vec::with_capacity(n_actors);
-        for _ in 0..n_actors {
-            actors.push(ActorSave {
-                kind: c.next_i32("actor.kind")?,
-                x: c.next_i32("actor.x")?,
-                y: c.next_i32("actor.y")?,
-                hp: c.next_i32("actor.hp")?,
-                extra: c.next_array::<7>("actor.extra")?,
-            });
-        }
+        let n_warped_actors = usize::try_from(c.next_i32("n_warped_actors")?).unwrap_or(0);
+        let actors = decode_actors(&mut c, n_actors)?;
+        let warped_actors = decode_actors(&mut c, n_warped_actors)?;
 
         let n_items = usize::try_from(c.next_i32("n_items")?).unwrap_or(0);
-        let items_flag = c.next_i32("items_flag")?;
-        let mut items = Vec::with_capacity(n_items);
-        for _ in 0..n_items {
-            items.push(ItemSave {
-                kind: c.next_i32("item.kind")?,
-                x: c.next_i32("item.x")?,
-                y: c.next_i32("item.y")?,
-            });
-        }
+        let n_warped_items = usize::try_from(c.next_i32("n_warped_items")?).unwrap_or(0);
+        let items = decode_items(&mut c, n_items)?;
+        let warped_items = decode_items(&mut c, n_warped_items)?;
 
         let post_items = c.next_array::<5>("post_items")?;
         let deck_a = c.next_len_vec("deck_a")?;
@@ -437,10 +451,10 @@ impl GameSave {
             v_walls,
             tiles,
             wands,
-            actors_flag,
             actors,
-            items_flag,
+            warped_actors,
             items,
+            warped_items,
             post_items,
             deck_a,
             remaining_themes,
@@ -495,8 +509,8 @@ impl GameSave {
         }
 
         push_i32(out, self.actors.len() as i32);
-        push_i32(out, self.actors_flag);
-        for a in &self.actors {
+        push_i32(out, self.warped_actors.len() as i32);
+        for a in self.actors.iter().chain(&self.warped_actors) {
             push_i32(out, a.kind);
             push_i32(out, a.x);
             push_i32(out, a.y);
@@ -505,8 +519,8 @@ impl GameSave {
         }
 
         push_i32(out, self.items.len() as i32);
-        push_i32(out, self.items_flag);
-        for item in &self.items {
+        push_i32(out, self.warped_items.len() as i32);
+        for item in self.items.iter().chain(&self.warped_items) {
             push_i32(out, item.kind);
             push_i32(out, item.x);
             push_i32(out, item.y);

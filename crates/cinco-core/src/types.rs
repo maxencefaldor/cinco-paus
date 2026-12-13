@@ -51,6 +51,16 @@ impl Dir {
         }
     }
 
+    /// Return the two cardinal directions perpendicular to `self`.
+    #[must_use]
+    #[inline]
+    pub const fn perp(self) -> [Self; 2] {
+        match self {
+            Self::West | Self::East => [Self::North, Self::South],
+            Self::North | Self::South => [Self::West, Self::East],
+        }
+    }
+
     /// Return the `(dx, dy)` step vector (`(0, 0)` is top-left).
     #[must_use]
     #[inline]
@@ -268,4 +278,105 @@ impl Item {
             _ => None,
         }
     }
+}
+
+/// One of the 10 run-spanning `Artifact`s (`0..=9`, reserved Milestone 2 hook).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum Artifact {
+    /// `0` — *Mochila* (Backpack).
+    Backpack = 0,
+    /// `1` — *Corpo Forte* (Strong Body).
+    StrongBody = 1,
+    /// `2` — *Chave Mestra* (Master Key).
+    MasterKey = 2,
+    /// `3` — *Arúspice* (Haruspex).
+    Haruspex = 3,
+    /// `4` — *Reciclagem* (Recycling).
+    Recycling = 4,
+    /// `5` — *Balança* (Scales).
+    Scales = 5,
+    /// `6` — *Armadilha* (Trap).
+    Trap = 6,
+    /// `7` — *Ímã* (Magnet).
+    Magnet = 7,
+    /// `8` — *Varinha Pessoal* (Personal Wand).
+    PersonalWand = 8,
+    /// `9` — *Cogumelos* (Mushrooms).
+    Mushrooms = 9,
+}
+
+impl Artifact {
+    /// Convert a numeric `Artifact` ID (`0..=9`).
+    #[must_use]
+    #[inline]
+    pub const fn from_u8(id: u8) -> Option<Self> {
+        match id {
+            0 => Some(Self::Backpack),
+            1 => Some(Self::StrongBody),
+            2 => Some(Self::MasterKey),
+            3 => Some(Self::Haruspex),
+            4 => Some(Self::Recycling),
+            5 => Some(Self::Scales),
+            6 => Some(Self::Trap),
+            7 => Some(Self::Magnet),
+            8 => Some(Self::PersonalWand),
+            9 => Some(Self::Mushrooms),
+            _ => None,
+        }
+    }
+}
+
+/// Canonical single-`Game` player `Action` (`24` discrete actions: `4` moves + `5 x 4` casts).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Action {
+    /// Move the `Wizard` one tile (or melee-bump an adjacent `Animal` / step through `Door`).
+    Move(Dir),
+    /// Cast `Wand` `wand` (`0..=4`, or `5` with *Varinha Pessoal*) in direction `dir`.
+    Cast { wand: u8, dir: Dir },
+}
+
+impl Action {
+    /// Total discrete single-`Game` action space (`4` moves + `5 * 4` wand casts = `24`).
+    pub const COUNT: usize = 24;
+
+    /// Convert a flat action index (`0..24`) into an [`Action`].
+    #[must_use]
+    #[inline]
+    pub const fn from_index(idx: usize) -> Option<Self> {
+        if idx < 4 {
+            match Dir::from_u8(idx as u8) {
+                Some(dir) => Some(Self::Move(dir)),
+                None => None,
+            }
+        } else if idx < Self::COUNT {
+            let rem = idx - 4;
+            let wand = (rem / 4) as u8;
+            match Dir::from_u8((rem % 4) as u8) {
+                Some(dir) => Some(Self::Cast { wand, dir }),
+                None => None,
+            }
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`Action`] into its flat index (`0..24`, or `None` for 6th wand).
+    #[must_use]
+    #[inline]
+    pub const fn to_index(self) -> Option<usize> {
+        match self {
+            Self::Move(dir) => Some(dir as usize),
+            Self::Cast { wand, dir } if wand < 5 => Some(4 + (wand as usize) * 4 + (dir as usize)),
+            Self::Cast { .. } => None,
+        }
+    }
+}
+
+/// Terminal outcome of a single 5-`Zone` `Game`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Outcome {
+    Playing,
+    Won,
+    Lost,
 }
