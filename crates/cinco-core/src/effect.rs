@@ -135,7 +135,7 @@ impl Effect {
     /// Return the 64-bit mask bit for this `Effect`.
     #[must_use]
     #[inline]
-    const fn bit(self) -> u64 {
+    pub(crate) const fn bit(self) -> u64 {
         1u64 << (self as u8)
     }
 }
@@ -263,6 +263,25 @@ const GOLDEN_UNLOCK: u64 = mask(&[
     0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 14, 26, 28, 29, 33, 48, 49,
 ]);
 
+const fn transpose_masks(src: &[u64; Effect::COUNT]) -> [u64; Effect::COUNT] {
+    let mut dst = [0u64; Effect::COUNT];
+    let mut i = 0;
+    while i < Effect::COUNT {
+        let mut j = 0;
+        while j < Effect::COUNT {
+            if (src[i] & (1u64 << j)) != 0 {
+                dst[j] |= 1u64 << i;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    dst
+}
+
+const HARDBAN_IN: [u64; Effect::COUNT] = transpose_masks(&HARDBAN);
+const SOFTBAN_IN: [u64; Effect::COUNT] = transpose_masks(&SOFTBAN);
+
 /// Check whether `(earlier, later)` is a directed `HardBan`.
 #[must_use]
 #[inline]
@@ -275,6 +294,34 @@ pub const fn is_hard_ban(earlier: Effect, later: Effect) -> bool {
 #[inline]
 pub const fn is_soft_ban(earlier: Effect, later: Effect) -> bool {
     (SOFTBAN[earlier.id()] & later.bit()) != 0
+}
+
+/// Bitmask of `Effect`s forbidden AFTER `earlier` (`HardBan(earlier, * )`).
+#[must_use]
+#[inline]
+pub const fn hard_ban_after(earlier: Effect) -> u64 {
+    HARDBAN[earlier.id()]
+}
+
+/// Bitmask of `Effect`s forbidden BEFORE `later` (`HardBan(*, later)`).
+#[must_use]
+#[inline]
+pub const fn hard_ban_before(later: Effect) -> u64 {
+    HARDBAN_IN[later.id()]
+}
+
+/// Bitmask of `Effect`s soft-banned AFTER `earlier` (`SoftBan(earlier, *)`).
+#[must_use]
+#[inline]
+pub const fn soft_ban_after(earlier: Effect) -> u64 {
+    SOFTBAN[earlier.id()]
+}
+
+/// Bitmask of `Effect`s soft-banned BEFORE `later` (`SoftBan(*, later)`).
+#[must_use]
+#[inline]
+pub const fn soft_ban_before(later: Effect) -> u64 {
+    SOFTBAN_IN[later.id()]
 }
 
 /// Sample a replacement `Effect` for `slots[slot_idx]` (exact `Effect::Forget` / v1.10 logic).

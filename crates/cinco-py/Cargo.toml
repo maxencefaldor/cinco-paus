@@ -1,0 +1,33 @@
+[package]
+name = "cinco-py"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cinco-core = { path = "../cinco-core" }
+numpy.workspace = true
+pyo3 = { workspace = true, features = ["extension-module"] }
+rayon.workspace = true
+
+[lints.rust]
+# PyO3 procedural macros generate internal FFI glue with `#[allow(unsafe_code)]`;
+# our own Rust code contains zero `unsafe` blocks.
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+needless_pass_by_value = "allow"

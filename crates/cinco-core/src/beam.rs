@@ -241,18 +241,13 @@ pub fn trace(
 
         let adv = next_step(h_walls, v_walls, cur, dir, mods);
 
-        // `43` Short Beam stops on the first tile containing an Animal;
-        // mark `used_short` only when the beam would otherwise have advanced onto a new tile.
-        if mods.short_beam && (animal_mask & (1 << cur.index())) != 0 {
-            if let Advance::Step { next, .. } = adv
-                && (visited & (1 << next.index())) == 0
-            {
-                beam.used_short = true;
-            }
-            if let Advance::Stop { outer: Some(side) } = adv {
-                beam.end_outer = Some(side);
-                beam.touched_outer |= 1 << (side as u8);
-            }
+        // `43` Short Beam stops on the first tile containing an Animal iff the beam would
+        // otherwise have advanced onto a new unvisited tile (`[VERIFIED: v1.10, oracle #045]`).
+        if mods.short_beam
+            && (animal_mask & (1 << cur.index())) != 0
+            && matches!(adv, Advance::Step { next, .. } if (visited & (1 << next.index())) == 0)
+        {
+            beam.used_short = true;
             break;
         }
 

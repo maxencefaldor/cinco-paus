@@ -1,0 +1,29 @@
+[build-system]
+requires = ["maturin>=1.16,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "cinco-paus"
+version = "0.1.0"
+description = "100% faithful, blazingly fast Rust + PyO3 RL environment and mastery toolkit for Michael Brough's Cinco Paus (v1.10)."
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+]
+
+[project.optional-dependencies]
+jax = [
+    "jax>=0.5",
+]
+dev = [
+    "maturin>=1.16",
+    "pytest>=8.0",
+    "jax>=0.5",
+]
+
+[tool.maturin]
+manifest-path = "crates/cinco-py/Cargo.toml"
+python-source = "python"
+module-name = "cinco_paus._core"
+features = ["pyo3/extension-module"]
+profile = "release"
