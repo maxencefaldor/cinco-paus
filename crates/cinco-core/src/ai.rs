@@ -21,8 +21,10 @@
 
 use crate::beam::edge_wall;
 use crate::effect::sample_slot;
-use crate::state::{Actor, ActorKind, GameState, MAX_ACTORS, Trace, TraceEvent, WandSlot};
-use crate::{Animal, AnimalUpgrade, Artifact, Dir, Outcome, Pos, TILE_COUNT, WallKind};
+use crate::state::{
+    Actor, ActorKind, GameState, MAX_ACTORS, MAX_EXTRA_TREASURES, Trace, TraceEvent, WandSlot,
+};
+use crate::{Animal, AnimalUpgrade, Artifact, Dir, Effect, Outcome, Pos, TILE_COUNT, WallKind};
 
 /// Splatter blood on `pos` (or a shuffled col-major clean orthogonal neighbor if `pos`
 /// already has blood), matching `[VERIFIED: oracle #046, #051b]` 4/4 bit-for-bit.
@@ -94,7 +96,10 @@ pub fn damage_animal<T: Trace>(
     state.remove_actor(idx);
 
     let drops_treasure = is_rooster || golden;
-    let dropped_kind = if drops_treasure && state.item_at(pos).is_none() {
+    let dropped_kind = if drops_treasure
+        && state.extra_treasures_spawned < MAX_EXTRA_TREASURES
+        && state.item_at(pos).is_none()
+    {
         Some(state.pop_extra_treasure())
     } else {
         None
@@ -135,6 +140,30 @@ pub fn damage_animal<T: Trace>(
         }
     }
     true
+}
+
+/// Deal delayed wand-sourced damage (`Thorns` or `Toxic`), triggering & revealing
+/// `Effect::Golden` (`39`) on `wands[source_wand]` if the `Animal` dies and spawns a `Treasure`
+/// (`[VERIFIED: fan_quirks c10a, c10b]`).
+fn damage_animal_from_wand_source<T: Trace>(
+    state: &mut GameState,
+    idx: usize,
+    damage: u8,
+    source_wand: i8,
+    trace: &mut T,
+) -> bool {
+    let wi = usize::try_from(source_wand).ok().filter(|&w| w < 6);
+    let has_golden = wi.is_some_and(|w| state.wands[w].has_effect(Effect::Golden));
+    let items_before = state.item_len;
+    let killed = damage_animal(state, idx, damage, false, has_golden, trace);
+    if killed
+        && has_golden
+        && state.item_len > items_before
+        && let Some(w) = wi
+    {
+        state.wands[w].reveal(Effect::Golden);
+    }
+    killed
 }
 
 /// Attempt to make a `Ghost` at `ghost_idx` flee away from `attacker_pos`.
@@ -459,6 +488,7 @@ fn fire_animal_wand<T: Trace>(
         }
         AnimalUpgrade::WandDiscardArtifact => {
             let _ = state.artifacts.pop_front();
+            crate::artifact::reveal_personal_wand_if_front(state);
         }
         _ => {}
     }
@@ -496,9 +526,10 @@ fn try_single_actor<T: Trace>(
                 from: entry,
                 to: entry,
             });
-            if state.tiles[entry.index()].thorns {
-                state.tiles[entry.index()].thorns = false;
-                if damage_animal(state, idx, 1, false, false, trace) {
+            if state.tiles[entry.index()].has_thorns() {
+                let thorns_wand = state.tiles[entry.index()].thorns_wand;
+                state.tiles[entry.index()].thorns_wand = -1;
+                if damage_animal_from_wand_source(state, idx, 1, thorns_wand, trace) {
                     *removed_slot = Some(idx);
                 }
             }
@@ -517,11 +548,12 @@ fn try_single_actor<T: Trace>(
     }
 
     // 2. Toxic tick (`26` *O Tóxico*): 0->1->2->3->4->0; on 4->0 deals 1 dmg and skips move!
-    // Runs for Scarecrow too (`[VERIFIED: m2_oracle_batch b1_friendly_eff26_toxic]`).
+    // Runs for Scarecrow too (`[VERIFIED: m2_oracle_batch b1_friendly_eff26_toxic, fan_quirks c10b]`).
     if state.actors[idx].poisoned {
         if state.actors[idx].toxic_counter >= 4 {
             state.actors[idx].toxic_counter = 0;
-            if damage_animal(state, idx, 1, false, false, trace) {
+            let poison_wand = state.actors[idx].poison_wand;
+            if damage_animal_from_wand_source(state, idx, 1, poison_wand, trace) {
                 *removed_slot = Some(idx);
             }
             return ActResult::Done;
@@ -636,26 +668,38 @@ fn try_single_actor<T: Trace>(
                         teleport_actor_single_draw(state, idx, 0);
                     }
                 }
-            } else if state.actors[t_idx].kind == ActorKind::Animal(Animal::Ghost) {
-                // Hostile bumping a Friendly Ghost: Ghost flees & hostile steps into its tile!
-                let gpos = state.actors[t_idx].pos;
-                if try_ghost_flee(state, t_idx, start) {
-                    state.actors[idx].pos = gpos;
-                    *fled_actor_id |= 1u32 << t_idx;
-                    trace.on_event(TraceEvent::AnimalMoved {
-                        from: start,
-                        to: gpos,
-                    });
-                } else if damage_animal(state, t_idx, 1, true, false, trace) {
-                    *removed_slot = Some(t_idx);
+            } else if state.actors[t_idx].kind == ActorKind::Animal(Animal::Ghost)
+                && !state.actors[t_idx].asleep
+            {
+                if is_ghost {
+                    // Ghost attacking an awake Ghost kills it directly (does not push),
+                    // consuming both attacker and target Ghost `ai_dirs` shuffles (`[VERIFIED: fan_quirks c14a]`).
+                    state.rng.shuffle(&mut state.ai_dirs);
+                    state.rng.shuffle(&mut state.ai_dirs);
+                    if damage_animal(state, t_idx, 1, true, false, trace) {
+                        *removed_slot = Some(t_idx);
+                    }
+                } else {
+                    // Non-Ghost bumping an awake Ghost: Ghost flees & attacker steps into its tile!
+                    let gpos = state.actors[t_idx].pos;
+                    if try_ghost_flee(state, t_idx, start) {
+                        state.actors[idx].pos = gpos;
+                        *fled_actor_id |= 1u32 << t_idx;
+                        trace.on_event(TraceEvent::AnimalMoved {
+                            from: start,
+                            to: gpos,
+                        });
+                    } else if damage_animal(state, t_idx, 1, true, false, trace) {
+                        *removed_slot = Some(t_idx);
+                    }
                 }
             } else {
-                // Friendly Animal attacking a hostile Animal, or Hostile attacking Scarecrow.
-                if damage_animal(state, t_idx, 1, true, false, trace) {
-                    *removed_slot = Some(t_idx);
-                }
+                // Non-Ghost target, or sleeping Ghost (sleeping Ghosts cannot flee, `[VERIFIED: fan_quirks c14e]`).
                 if is_ghost {
                     state.rng.shuffle(&mut state.ai_dirs);
+                }
+                if damage_animal(state, t_idx, 1, true, false, trace) {
+                    *removed_slot = Some(t_idx);
                 }
             }
             return ActResult::Done;
@@ -845,10 +889,12 @@ fn move_animal_to<T: Trace>(state: &mut GameState, idx: usize, dest: Pos, trace:
     state.actors[idx].pos = dest;
     trace.on_event(TraceEvent::AnimalMoved { from, to: dest });
 
-    // `33` Thorns (*Os Espinhos*): deals 1 damage on entry and clears Thorns.
-    if state.tiles[dest.index()].thorns {
-        state.tiles[dest.index()].thorns = false;
-        return damage_animal(state, idx, 1, false, false, trace);
+    // `33` Thorns (*Os Espinhos*): deals 1 damage on entry and clears Thorns
+    // (triggering `39` Golden if placed by a Golden wand, `[VERIFIED: fan_quirks c10a]`).
+    if state.tiles[dest.index()].has_thorns() {
+        let thorns_wand = state.tiles[dest.index()].thorns_wand;
+        state.tiles[dest.index()].thorns_wand = -1;
+        return damage_animal_from_wand_source(state, idx, 1, thorns_wand, trace);
     }
     false
 }

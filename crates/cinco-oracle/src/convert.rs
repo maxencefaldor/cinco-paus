@@ -68,9 +68,9 @@ pub fn save_to_game_state(s: &SaveState, g: &GameSave, ai_dirs: [Dir; 4]) -> Gam
     let mut tiles = [Tile::default(); TILE_COUNT];
     for x in 0..5 {
         for y in 0..5 {
-            let (thorns, blood) = g.tiles[x][y];
+            let (thorns_wand, blood) = g.tiles[x][y];
             tiles[Pos::new(x as u8, y as u8).index()] = Tile {
-                thorns: thorns == 0,
+                thorns_wand: thorns_wand as i8,
                 blood: blood.max(0) as u8,
             };
         }
@@ -175,6 +175,7 @@ pub fn save_to_game_state(s: &SaveState, g: &GameSave, ai_dirs: [Dir; 4]) -> Gam
     } else {
         None
     };
+    let streak_score = s.meta.get(1).copied().unwrap_or(0).max(0) as u32;
     let streak = s.meta.get(2).copied().unwrap_or(0).max(0) as u16;
     let mut animal_upgrades = [0u8; 10];
     for (i, &v) in s.extra_6.iter().enumerate() {
@@ -195,6 +196,7 @@ pub fn save_to_game_state(s: &SaveState, g: &GameSave, ai_dirs: [Dir; 4]) -> Gam
         action_counter: g.action_counter.max(0) as u8,
         reinforcements_spawned: g.header_15_19[0].max(0) as u8,
         strong_right_arm_wand: g.header_15_19[1] as i8,
+        protect_wand: g.header_15_19[2] as i8,
         extra_treasures_spawned: g.header_15_19[3].max(0) as u8,
         in_secret_room: g.header_15_19[4] != 0,
         h_walls,
@@ -215,6 +217,7 @@ pub fn save_to_game_state(s: &SaveState, g: &GameSave, ai_dirs: [Dir; 4]) -> Gam
         zone_deck_len: g.remaining_themes.len().min(5) as u8,
         secret_zone: g.tail.max(0) as u8,
         streak,
+        streak_score,
         animal_upgrades,
         has_upgraded_animals: ((streak as usize + 1) / 5) > 0,
         artifacts: ArtifactState {
@@ -224,6 +227,9 @@ pub fn save_to_game_state(s: &SaveState, g: &GameSave, ai_dirs: [Dir; 4]) -> Gam
             active,
             active_len: g.active_artifacts.len().min(5) as u8,
             modal,
+            secret_room_modal: g.header_15_19[4] != 0
+                && g.action_counter == 25
+                && g.modal[0] >= 0,
             pending_offer,
         },
         outcome: Outcome::Playing,

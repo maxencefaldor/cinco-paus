@@ -69,7 +69,7 @@ pub fn write_obs(
             let pos = Pos::new(x as u8, y as u8);
             let base = (y * BOARD_SIZE + x) * BOARD_CHANNELS;
             let tile = state.tiles[pos.index()];
-            if tile.thorns {
+            if tile.has_thorns() {
                 board_out[base + 18] = 1.0;
             }
             if tile.blood > 0 {

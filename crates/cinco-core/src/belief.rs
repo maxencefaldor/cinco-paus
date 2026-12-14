@@ -13,7 +13,7 @@ use crate::beam::{self, edge_wall};
 use crate::effect::{
     Effect, hard_ban_after, hard_ban_before, soft_ban_after, soft_ban_before,
 };
-use crate::state::{ActorKind, GameState, WIZARD_MAX_HP};
+use crate::state::{ActorKind, GameState, MAX_EXTRA_TREASURES, WIZARD_MAX_HP};
 use crate::zone::bfs_distances;
 use crate::{Action, Animal, BeamModifiers, Dir, Outcome, Pos, WallKind};
 
@@ -113,9 +113,18 @@ impl WandBelief {
         let mut elim = 0u64;
         let has_rev = |e: Effect| (post_revealed_mask & (1u64 << (e as u8))) != 0;
 
-        // 1. Unconditional effects: `Identify` (46) and `Forget` (47) ALWAYS trigger on every cast.
-        elim |= 1u64 << (Effect::Identify as u8);
-        elim |= 1u64 << (Effect::Forget as u8);
+        // 1. `Identify` (46) triggers iff `(wiz.x, wiz.y)` is unrevealed;
+        //    `Forget` (47) triggers iff `(wiz.x, wiz.y)` is revealed.
+        if !has_rev(Effect::Teleport) && !forgot {
+            let pre_slot_rev = pre.wands[p0.x as usize].slots[p0.y as usize].revealed;
+            let post_slot_rev = post.wands[p0.x as usize].slots[p0.y as usize].revealed;
+            if !pre_slot_rev && !post_slot_rev {
+                elim |= 1u64 << (Effect::Identify as u8);
+            }
+            if pre_slot_rev && post_slot_rev {
+                elim |= 1u64 << (Effect::Forget as u8);
+            }
+        }
 
         // 2. Reconstruct the exact observed beam using ONLY revealed beam modifiers on wand `w`!
         // Any modifier that actually altered the beam path was guaranteed to be revealed.
@@ -252,6 +261,7 @@ impl WandBelief {
 
         // 5. `Protect` (45): if Wizard lost HP during `Animal` phase (with no self-damage effects).
         if post.wizard().hp < pre.wizard().hp
+            && !pre.wizard().poisoned
             && !has_rev(Effect::Explosion)
             && !has_rev(Effect::Teleport)
         {
@@ -291,12 +301,20 @@ impl WandBelief {
             {
                 elim |= 1u64 << (Effect::Demolition as u8);
             }
-            if obs_beam.tiles().iter().any(|&pos| {
-                !pre.tiles[pos.index()].thorns
-                    && Dir::ALL
-                        .iter()
-                        .all(|&d| edge_wall(&pre.h_walls, &pre.v_walls, pos, d) == WallKind::Open)
-            }) {
+            if !has_rev(Effect::Teleport)
+                && !has_rev(Effect::TeleportOther)
+                && !has_rev(Effect::NewShrimp)
+                && !has_rev(Effect::Polymorph)
+                && !has_rev(Effect::Duplicate)
+                && !has_rev(Effect::TheEarthquake)
+                && obs_beam.tiles().iter().any(|&pos| {
+                    !pre.tiles[pos.index()].has_thorns()
+                        && pre.actor_at(pos).is_none()
+                        && Dir::ALL
+                            .iter()
+                            .all(|&d| edge_wall(&pre.h_walls, &pre.v_walls, pos, d) == WallKind::Open)
+                })
+            {
                 elim |= 1u64 << (Effect::Thorns as u8);
             }
         }
@@ -356,17 +374,21 @@ impl WandBelief {
                         | (1u64 << (Effect::TimeWarp as u8));
                     if let ActorKind::Animal(kind) = a.kind {
                         match kind {
-                            Animal::Shrimp => elim |= 1u64 << (Effect::ShrimpCocktail as u8),
+                            Animal::Shrimp
+                                if pre.wizard().hp < WIZARD_MAX_HP && !has_rev(Effect::EarthHeal) =>
+                            {
+                                elim |= 1u64 << (Effect::ShrimpCocktail as u8);
+                            }
                             Animal::Ghost if !a.friendly => elim |= 1u64 << (Effect::Mask as u8),
                             Animal::Lizard => elim |= 1u64 << (Effect::LizardDeath as u8),
                             Animal::Frog => elim |= 1u64 << (Effect::FrogDeath as u8),
                             Animal::Rooster => elim |= 1u64 << (Effect::RoosterDeath as u8),
-                            Animal::Ghost => {}
+                            Animal::Shrimp | Animal::Ghost => {}
                         }
                         if a.hp < kind.max_hp() {
                             elim |= 1u64 << (Effect::FinishOff as u8);
                         }
-                        if a.hp > pre.wizard().hp {
+                        if a.hp > pre.wizard().hp && !has_rev(Effect::EarthHeal) {
                             elim |= 1u64 << (Effect::Goliath as u8);
                         }
                         if a.is_foe() && pre.gems > 0 && a.hp > 1 {
@@ -405,7 +427,10 @@ impl WandBelief {
                     elim |= (1u64 << (Effect::Teleport as u8))
                         | (1u64 << (Effect::NewShrimp as u8));
                 }
-                if beam_animals == 0 && pre.item_at(end).is_none() {
+                if beam_animals == 0
+                    && pre.item_at(end).is_none()
+                    && pre.extra_treasures_spawned < MAX_EXTRA_TREASURES
+                {
                     elim |= 1u64 << (Effect::LostTreasure as u8);
                 }
                 // `Explosion` (3): hits Wizard or any non-entering animal within Chebyshev <= 1 of `end`.

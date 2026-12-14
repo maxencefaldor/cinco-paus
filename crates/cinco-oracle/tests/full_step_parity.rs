@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use cinco_core::{
-    Action as CoreAction, Dir as CoreDir, GameState, NoopTrace, Pos, step,
+    Action as CoreAction, ActorKind, Dir as CoreDir, GameState, NoopTrace, Outcome, Pos, step,
 };
 use cinco_oracle::{
     Action as OracleAction, Dir as OracleDir, SaveState, load_traces, save_to_game_state,
@@ -78,6 +78,12 @@ fn diff_state(actual: &GameState, expected: &GameState) -> Vec<String> {
         diffs.push(format!(
             "right_arm {} != {}",
             actual.strong_right_arm_wand, expected.strong_right_arm_wand
+        ));
+    }
+    if actual.protect_wand != expected.protect_wand {
+        diffs.push(format!(
+            "protect_wand {} != {}",
+            actual.protect_wand, expected.protect_wand
         ));
     }
     if actual.extra_treasures_spawned != expected.extra_treasures_spawned {
@@ -166,6 +172,67 @@ fn diff_state(actual: &GameState, expected: &GameState) -> Vec<String> {
     diffs
 }
 
+fn diff_victory(actual: &GameState, expected: &SaveState) -> Vec<String> {
+    let mut diffs = Vec::new();
+    if actual.outcome != Outcome::Won {
+        diffs.push(format!("outcome {:?} != Won", actual.outcome));
+    }
+    if expected.meta.len() >= 19 {
+        if actual.streak_score as i32 != expected.meta[1] {
+            diffs.push(format!(
+                "streak_score {} != {}",
+                actual.streak_score, expected.meta[1]
+            ));
+        }
+        if i32::from(actual.streak) != expected.meta[2] {
+            diffs.push(format!("streak {} != {}", actual.streak, expected.meta[2]));
+        }
+        if i32::from(actual.gems) != expected.meta[12] {
+            diffs.push(format!("gems {} != {}", actual.gems, expected.meta[12]));
+        }
+        if i32::from(actual.keys) != expected.meta[13] {
+            diffs.push(format!("keys {} != {}", actual.keys, expected.meta[13]));
+        }
+        let exp_exit = (expected.meta[17], expected.meta[18]);
+        if actual.exit.coord() != exp_exit {
+            diffs.push(format!("exit {:?} != {exp_exit:?}", actual.exit.coord()));
+        }
+    }
+    let mut act_s2 = Vec::with_capacity(1 + actual.warped_actor_len as usize * 10);
+    act_s2.push(i32::from(actual.warped_actor_len));
+    for a in &actual.warped_actors[..actual.warped_actor_len as usize] {
+        let kind = match a.kind {
+            ActorKind::Wizard => -1,
+            ActorKind::Scarecrow => 5,
+            ActorKind::Animal(k) => k as i32,
+        };
+        act_s2.extend_from_slice(&[
+            kind,
+            i32::from(a.pos.x),
+            i32::from(a.pos.y),
+            i32::from(a.hp),
+            i32::from(a.asleep),
+            i32::from(a.poison_wand),
+            i32::from(a.toxic_counter),
+            i32::from(a.friendly),
+            i32::from(a.drained),
+            i32::from(a.rooted_wand),
+        ]);
+    }
+    if act_s2 != expected.extra_2 {
+        diffs.push(format!("sec2 {act_s2:?} != {:?}", expected.extra_2));
+    }
+    let mut act_s3 = Vec::with_capacity(1 + actual.warped_item_len as usize * 3);
+    act_s3.push(i32::from(actual.warped_item_len));
+    for it in &actual.warped_items[..actual.warped_item_len as usize] {
+        act_s3.extend_from_slice(&[it.kind as i32, i32::from(it.pos.x), i32::from(it.pos.y)]);
+    }
+    if act_s3 != expected.extra_3 {
+        diffs.push(format!("sec3 {act_s3:?} != {:?}", expected.extra_3));
+    }
+    diffs
+}
+
 #[test]
 fn full_step_parity_audit() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -176,6 +243,7 @@ fn full_step_parity_audit() {
         "effects.jsonl",
         "milestone2.jsonl",
         "m2_oracle_batch.jsonl",
+        "fan_quirks.jsonl",
     ];
 
     let mut total = 0usize;
@@ -203,7 +271,7 @@ fn full_step_parity_audit() {
             }
             let sb = SaveState::decode(&tr.before).expect("decode before");
             let sa = SaveState::decode(&tr.after).expect("decode after");
-            let (Some(gb), Some(ga)) = (&sb.game, &sa.game) else {
+            let Some(gb) = &sb.game else {
                 prev_after = None;
                 session_loaded = false;
                 continue;
@@ -243,8 +311,12 @@ fn full_step_parity_audit() {
                 }
             }
 
-            let expected = save_to_game_state(&sa, ga, state.ai_dirs);
-            let diffs = diff_state(&state, &expected);
+            let diffs = if let Some(ga) = &sa.game {
+                let expected = save_to_game_state(&sa, ga, state.ai_dirs);
+                diff_state(&state, &expected)
+            } else {
+                diff_victory(&state, &sa)
+            };
             total += 1;
             if diffs.is_empty() {
                 passed += 1;
@@ -253,7 +325,12 @@ fn full_step_parity_audit() {
             }
 
             carried_dirs = state.ai_dirs;
-            prev_after = Some(tr.after.trim().to_string());
+            prev_after = if sa.game.is_some() {
+                Some(tr.after.trim().to_string())
+            } else {
+                session_loaded = false;
+                None
+            };
         }
     }
 

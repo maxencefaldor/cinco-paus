@@ -8,10 +8,10 @@
 use crate::ai::{damage_animal, step_animals_with_cloak, try_ghost_flee};
 use crate::artifact;
 use crate::beam::{self, edge_wall};
-use crate::effect::sample_slot;
+use crate::effect::{max_cross_wand_copies, sample_slot};
 use crate::state::{
-    Actor, ActorKind, ArtifactState, FloorItem, GameState, MAX_ACTORS, MAX_ITEMS, Tile, Trace,
-    TraceEvent, WIZARD_MAX_HP, Wand, WandSlot,
+    Actor, ActorKind, ArtifactState, FloorItem, GameState, MAX_ACTORS, MAX_EXTRA_TREASURES,
+    MAX_ITEMS, Tile, Trace, TraceEvent, WIZARD_MAX_HP, Wand, WandSlot,
 };
 use crate::zone::{self, bfs_distances};
 use crate::{
@@ -127,8 +127,22 @@ fn step_move<T: Trace>(state: &mut GameState, dir: Dir, trace: &mut T) -> bool {
         && target_idx > 0
     {
         // Melee bump against an adjacent Animal.
-        let is_ghost = state.actors[target_idx].kind == ActorKind::Animal(Animal::Ghost);
-        if is_ghost && try_ghost_flee(state, target_idx, wiz.pos) {
+        let is_awake_ghost = state.actors[target_idx].kind == ActorKind::Animal(Animal::Ghost)
+            && !state.actors[target_idx].asleep;
+        let ghost_fled = if is_awake_ghost {
+            if state.strong_right_arm_wand >= 0 {
+                // Armed StrongRightArm kills non-cornered awake Ghost directly after its flee-direction shuffle
+                // (`[VERIFIED: fan_quirks c5a]`).
+                state.rng.shuffle(&mut state.ai_dirs);
+                false
+            } else {
+                try_ghost_flee(state, target_idx, wiz.pos)
+            }
+        } else {
+            false
+        };
+
+        if ghost_fled {
             // Ghost fled: Wizard moves into Ghost's former tile and Ghost skips its turn.
             let _ = state.rng.next_f32();
             state.actors[0].pos = next;
@@ -142,7 +156,7 @@ fn step_move<T: Trace>(state: &mut GameState, dir: Dir, trace: &mut T) -> bool {
             apply_wizard_thorns(state, next);
             skip_mask |= 1u32 << target_idx;
         } else {
-            // Direct melee strike (non-Ghost, or cornered Ghost).
+            // Direct melee strike (non-Ghost, sleeping Ghost, cornered Ghost, or StrongRightArm vs Ghost).
             let _ = state.rng.next_f32();
             let was_asleep = state.actors[target_idx].asleep;
             let dmg = if state.strong_right_arm_wand >= 0 {
@@ -180,18 +194,7 @@ fn step_move<T: Trace>(state: &mut GameState, dir: Dir, trace: &mut T) -> bool {
     tick_wizard_toxic(state);
 
     if state.outcome == Outcome::Playing {
-        let (cloak_active, cloak_golden) = artifact::escape_cloak_check(state);
-        let reflected = step_animals_with_cloak(
-            state,
-            false,
-            cloak_active,
-            cloak_golden,
-            skip_mask,
-            trace,
-        );
-        if cloak_active && reflected {
-            artifact::consume_escape_cloak(state, trace);
-        }
+        run_animal_phase(state, skip_mask, trace);
         if deferred_book {
             reveal_random_slot(state);
         }
@@ -200,6 +203,38 @@ fn step_move<T: Trace>(state: &mut GameState, dir: Dir, trace: &mut T) -> bool {
         resolve_wizard_sleep(state, trace);
     }
     true
+}
+
+/// Run the `Animal` turn phase, honoring any armed `Effect::Protect` (`state.protect_wand`,
+/// including across `Instant`) or passive `Artifact::EscapeCloak`, then clearing `protect_wand`.
+pub(crate) fn run_animal_phase<T: Trace>(state: &mut GameState, skip_mask: u32, trace: &mut T) {
+    let protect_wand = state.protect_wand;
+    let protect_active = protect_wand >= 0;
+    let (cloak_active, cloak_golden) = if protect_active {
+        (false, false)
+    } else {
+        artifact::escape_cloak_check(state)
+    };
+    let reflected = step_animals_with_cloak(
+        state,
+        protect_active,
+        cloak_active,
+        cloak_golden,
+        skip_mask,
+        trace,
+    );
+    state.protect_wand = -1;
+    if reflected {
+        if protect_active {
+            if let Ok(pw) = usize::try_from(protect_wand)
+                && pw < 6
+            {
+                state.wands[pw].reveal(Effect::Protect);
+            }
+        } else if cloak_active {
+            artifact::consume_escape_cloak(state, trace);
+        }
+    }
 }
 
 /// Tick `Wizard` `Toxic` counter (`0..=9 -> 0`, dealing 1 damage every 10 actions,
@@ -233,18 +268,7 @@ pub(crate) fn resolve_wizard_sleep<T: Trace>(state: &mut GameState, trace: &mut 
             break;
         }
         let hp_before = state.actors[0].hp;
-        let (cloak_active, cloak_golden) = artifact::escape_cloak_check(state);
-        let reflected = step_animals_with_cloak(
-            state,
-            false,
-            cloak_active,
-            cloak_golden,
-            0,
-            trace,
-        );
-        if cloak_active && reflected {
-            artifact::consume_escape_cloak(state, trace);
-        }
+        run_animal_phase(state, 0, trace);
         tick_action_counter(state, trace);
         if state.actors[0].hp < hp_before || state.outcome != Outcome::Playing {
             break;
@@ -262,8 +286,8 @@ pub(crate) fn auto_unlock_if_treasure_gone<T: Trace>(state: &mut GameState, trac
 }
 
 fn apply_wizard_thorns(state: &mut GameState, pos: Pos) {
-    if state.tiles[pos.index()].thorns {
-        state.tiles[pos.index()].thorns = false;
+    if state.tiles[pos.index()].has_thorns() {
+        state.tiles[pos.index()].thorns_wand = -1;
         if state.actors[0].hp > 1 {
             state.actors[0].hp -= 1;
         } else {
@@ -313,7 +337,7 @@ pub(crate) fn collect_item_at<T: Trace>(
             state.score += 1;
             if state.locked_treasure.is_some() {
                 unlock_all_locks(state, trace);
-            } else {
+            } else if state.keys < 5 {
                 state.keys += 1;
             }
         }
@@ -374,7 +398,27 @@ pub(crate) fn tick_action_counter<T: Trace>(state: &mut GameState, trace: &mut T
 }
 
 fn exit_zone<T: Trace>(state: &mut GameState, trace: &mut T) {
+    // Milestone-2 Trait `19` (*Persegue para próxima zona*) & Scarecrow Upgrade `44`:
+    // carry matching living actors forward via `warped_actors` (including across Victory into Game k+1,
+    // `[VERIFIED: oracle #065, fan_quirks c4_zone5_exit_victory]`).
+    let scarecrow_follows = state
+        .artifacts
+        .find_owned(Artifact::Scarecrow)
+        .is_some_and(|s| state.artifacts.slot_has_upgrade(s, 44));
+    for i in 1..state.actor_len as usize {
+        let a = state.actors[i];
+        let follows = state.actor_has_trait(&a, AnimalUpgrade::FollowNextZone)
+            || (scarecrow_follows && a.kind == ActorKind::Scarecrow);
+        if follows && (state.warped_actor_len as usize) < MAX_ACTORS {
+            let wl = state.warped_actor_len as usize;
+            state.warped_actors[wl] = a;
+            state.warped_actor_len += 1;
+        }
+    }
+
     if state.zone >= 4 {
+        state.streak_score += u32::from(state.score);
+        state.streak = state.streak.saturating_add(1);
         state.outcome = Outcome::Won;
         return;
     }
@@ -403,7 +447,8 @@ fn exit_zone<T: Trace>(state: &mut GameState, trace: &mut T) {
     state.tiles = [Tile::default(); TILE_COUNT];
     state.action_counter = 24;
     state.reinforcements_spawned = 0;
-    state.strong_right_arm_wand = -1;
+    state.protect_wand = -1;
+    state.extra_treasures_spawned = 0;
     state.in_secret_room = false;
 
     // Recharge active wands (+1, capped at 1 unless `34` Savings).
@@ -411,25 +456,8 @@ fn exit_zone<T: Trace>(state: &mut GameState, trace: &mut T) {
         recharge_wand(w);
     }
 
-    // Milestone-2 Trait `19` (*Persegue para próxima zona*) & Scarecrow Upgrade `44`:
-    // carry matching living actors forward via `warped_actors` (`[VERIFIED: oracle #065]`).
-    let scarecrow_follows = state
-        .artifacts
-        .find_owned(Artifact::Scarecrow)
-        .is_some_and(|s| state.artifacts.slot_has_upgrade(s, 44));
-    for i in 1..state.actor_len as usize {
-        let a = state.actors[i];
-        let follows = state.actor_has_trait(&a, AnimalUpgrade::FollowNextZone)
-            || (scarecrow_follows && a.kind == ActorKind::Scarecrow);
-        if follows && (state.warped_actor_len as usize) < MAX_ACTORS {
-            let wl = state.warped_actor_len as usize;
-            state.warped_actors[wl] = a;
-            state.warped_actor_len += 1;
-        }
-    }
-
-    // Preserve Wizard HP & Toxic status (`[VERIFIED: m2_oracle_batch a2b]`), clear root,
-    // reset actors to Wizard + 5 generated Animals + warped_actors.
+    // Preserve Wizard HP, Toxic status (`[VERIFIED: m2_oracle_batch a2b]`), and StrongRightArm
+    // (`[VERIFIED: fan_quirks c5b]`), clear root, reset actors to Wizard + 5 generated Animals + warped_actors.
     // Re-materializing warped Actors and warped Items happens BEFORE the 2 shimmer draws of the
     // newly created Key and locked Treasure (`[VERIFIED: oracle #048, #053, #054a-d]`, 11/11).
     let prev_wiz = state.actors[0];
@@ -486,7 +514,7 @@ fn exit_zone<T: Trace>(state: &mut GameState, trace: &mut T) {
 
 /// Find the closest unoccupied tile (by Manhattan distance) to `origin`, breaking ties
 /// via column-major `MonkeyRng::shuffle` (`[VERIFIED: oracle #053, #054a-d]`).
-fn nearest_free_tile(rng: &mut MonkeyRng, origin: Pos, occupied_mask: u32) -> Pos {
+pub(crate) fn nearest_free_tile(rng: &mut MonkeyRng, origin: Pos, occupied_mask: u32) -> Pos {
     let mut pool = [origin; TILE_COUNT];
     for dist in 0..=8u8 {
         let mut len = 0usize;
@@ -596,14 +624,21 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dir,
         .tiles()
         .iter()
         .any(|&p| state.actor_at(p).is_some_and(|i| i > 0));
+    let initial_end_occupied = beam
+        .end_tile()
+        .is_some_and(|end| state.actor_at(end).is_some());
 
     let mut ctx = CastCtx {
         wand_idx,
         dir,
         beam,
-        has_golden,
-        golden_triggered: false,
+        golden: if has_golden {
+            GoldenState::Armed
+        } else {
+            GoldenState::Inactive
+        },
         initial_beam_had_animals,
+        initial_end_occupied,
         skip_mask: 0,
         prev_affected_tiles: 0,
         cur_affected_tiles: 0,
@@ -636,8 +671,13 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dir,
         auto_unlock_if_treasure_gone(state, trace);
     }
 
-    if ctx.golden_triggered {
+    if ctx.golden == GoldenState::Triggered {
         state.wands[wi].reveal(Effect::Golden);
+    }
+    // `45` Protect (*Proteger*): arms `protect_wand` (`header_15_19[2]`) and persists across
+    // `44` Instant skips until the next `Animal` phase (`[VERIFIED: fan_quirks c11]`).
+    if has_protect {
+        state.protect_wand = wand_idx as i8;
     }
 
     auto_unlock_if_treasure_gone(state, trace);
@@ -655,39 +695,27 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dir,
         return true;
     }
 
-    let (cloak_active, cloak_golden) = if has_protect {
-        (false, false)
-    } else {
-        artifact::escape_cloak_check(state)
-    };
-    let protect_triggered = step_animals_with_cloak(
-        state,
-        has_protect,
-        cloak_active,
-        cloak_golden,
-        ctx.skip_mask,
-        trace,
-    );
-    if protect_triggered {
-        if has_protect {
-            state.wands[wi].reveal(Effect::Protect);
-        } else if cloak_active {
-            artifact::consume_escape_cloak(state, trace);
-        }
-    }
+    run_animal_phase(state, ctx.skip_mask, trace);
     tick_action_counter(state, trace);
     artifact::check_five_gem_offer(state);
     resolve_wizard_sleep(state, trace);
     true
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GoldenState {
+    Inactive,
+    Armed,
+    Triggered,
+}
+
 struct CastCtx {
     wand_idx: u8,
     dir: Dir,
     beam: Beam,
-    has_golden: bool,
-    golden_triggered: bool,
+    golden: GoldenState,
     initial_beam_had_animals: bool,
+    initial_end_occupied: bool,
     skip_mask: u32,
     prev_affected_tiles: u32,
     cur_affected_tiles: u32,
@@ -703,15 +731,16 @@ fn hit_animal_from_wand<T: Trace>(
     ctx.cur_affected_tiles |= 1u32 << state.actors[idx].pos.index();
     let items_before = state.item_len;
     let actors_before = state.actor_len;
-    let killed = damage_animal(state, idx, dmg, false, ctx.has_golden, trace);
+    let is_golden = ctx.golden != GoldenState::Inactive;
+    let killed = damage_animal(state, idx, dmg, false, is_golden, trace);
     // If Trait `10` (`GhostOnDeath`) spawned a replacement Ghost, skip its turn on the spawn turn
     // and protect it from later slots of the same wand cast (`[VERIFIED: oracle #067]`).
     if killed && state.actor_len >= actors_before {
         let spawned_idx = state.actor_len as usize - 1;
         ctx.skip_mask |= 1u32 << spawned_idx;
     }
-    if killed && ctx.has_golden && state.item_len > items_before {
-        ctx.golden_triggered = true;
+    if killed && is_golden && state.item_len > items_before {
+        ctx.golden = GoldenState::Triggered;
     }
     killed
 }
@@ -725,7 +754,7 @@ fn beam_tile_mask(beam: &Beam) -> u32 {
 }
 
 pub(crate) fn spawn_extra_treasure(state: &mut GameState, pos: Pos) -> bool {
-    if state.item_at(pos).is_some() {
+    if state.extra_treasures_spawned >= MAX_EXTRA_TREASURES || state.item_at(pos).is_some() {
         return false;
     }
     let kind = state.pop_extra_treasure();
@@ -830,12 +859,20 @@ fn apply_effect<T: Trace>(
         Effect::ThePillar => apply_the_pillar(state, ctx),
         Effect::Identify => {
             let wiz = state.wizard().pos;
-            state.wands[wiz.x as usize].slots[wiz.y as usize].revealed = true;
-            true
+            let slot = &mut state.wands[wiz.x as usize].slots[wiz.y as usize];
+            if slot.revealed {
+                false
+            } else {
+                slot.revealed = true;
+                true
+            }
         }
         Effect::Forget => {
             let wiz = state.wizard().pos;
             let (wx, wy) = (wiz.x as usize, wiz.y as usize);
+            if !state.wands[wx].slots[wy].revealed {
+                return false;
+            }
             let cur_slots = state.wands[wx].slots.map(|s| s.effect);
             let next_eff = sample_slot(&mut state.rng, cur_slots, wy, state.has_upgraded_animals);
             state.wands[wx].slots[wy] = WandSlot {
@@ -886,11 +923,16 @@ fn apply_fire_or_debris<T: Trace>(
     ctx: &mut CastCtx,
     trace: &mut T,
 ) -> bool {
-    let bmask = beam_tile_mask(&ctx.beam);
+    let beam = ctx.beam;
+    let bmask = beam_tile_mask(&beam);
     let wiz_pos = state.actors[0].pos;
-    let mut target_mask = 0u32;
+    let mut hit = false;
 
-    for &pos in ctx.beam.tiles() {
+    for &pos in beam.tiles() {
+        // `O Fogo` (1) radiates only from beam tiles empty of actors (`[VERIFIED: fan_quirks c13c]`).
+        if want_open && state.actor_at(pos).is_some() {
+            continue;
+        }
         for dir in Dir::ALL {
             let is_open = edge_wall(&state.h_walls, &state.v_walls, pos, dir) == WallKind::Open;
             if is_open != want_open {
@@ -899,23 +941,13 @@ fn apply_fire_or_debris<T: Trace>(
             if let Some(n) = pos.step(dir)
                 && n != wiz_pos
                 && (bmask & (1u32 << n.index())) == 0
+                && let Some(idx) = state.actor_at(n)
+                && idx > 0
             {
-                target_mask |= 1u32 << n.index();
+                hit = true;
+                let _ = hit_animal_from_wand(state, idx, 1, ctx, trace);
             }
         }
-    }
-
-    let mut hit = false;
-    let mut i = 1usize;
-    while i < state.actor_len as usize {
-        if !state.actors[i].entering && (target_mask & (1u32 << state.actors[i].pos.index())) != 0
-        {
-            hit = true;
-            if hit_animal_from_wand(state, i, 1, ctx, trace) {
-                continue;
-            }
-        }
-        i += 1;
     }
     hit
 }
@@ -958,6 +990,9 @@ fn apply_shrimp_cocktail<T: Trace>(
     let beam = ctx.beam;
     let mut hit = false;
     for &pos in beam.tiles() {
+        if state.actors[0].hp >= WIZARD_MAX_HP {
+            break;
+        }
         if let Some(idx) = state.actor_at(pos)
             && idx > 0
             && state.actors[idx].kind == ActorKind::Animal(Animal::Shrimp)
@@ -1061,7 +1096,7 @@ fn apply_teleport<T: Trace>(state: &mut GameState, ctx: &CastCtx, trace: &mut T)
     let Some(end) = ctx.beam.end_tile() else {
         return false;
     };
-    if state.actor_at(end).is_some() {
+    if ctx.initial_end_occupied || state.actor_at(end).is_some() {
         return false;
     }
     let from = state.actors[0].pos;
@@ -1223,31 +1258,34 @@ fn apply_polymorph<T: Trace>(state: &mut GameState, ctx: &mut CastCtx, trace: &m
     hit
 }
 
-/// `24` *Duplicar*: verified 5/5 bit-for-bit (`[VERIFIED: oracle #047, #051, #052]`).
+/// `24` *Duplicar*: uses per-step local beam direction (post-`Reflection`) and enforces the
+/// 10-`Treasure`-per-`Zone` cap for `Item`s (`[VERIFIED: oracle #047, #051, #052, fan_quirks c1_cap10_duplicate, c13d]`).
 fn apply_duplicate(state: &mut GameState, ctx: &mut CastCtx) -> bool {
     let mut hit = false;
-    // Perpendicular directions in canonical order (`[South, North]` for horizontal, `[East, West]` for vertical).
-    let perp = match ctx.dir {
-        Dir::West | Dir::East => [Dir::South, Dir::North],
-        Dir::North | Dir::South => [Dir::East, Dir::West],
+    // Perpendicular candidates in `[+90° CW, -90° CCW]` (`[(d+1)%4, (d+3)%4]`) order.
+    let perp_for = |d: Dir| match d {
+        Dir::West => [Dir::North, Dir::South],
+        Dir::North => [Dir::East, Dir::West],
+        Dir::East => [Dir::South, Dir::North],
+        Dir::South => [Dir::West, Dir::East],
     };
 
     // 1. Duplicate Animals on beam.
-    let mut a_pos = [Pos::new(0, 0); MAX_ACTORS];
+    let mut a_steps = [(Pos::new(0, 0), ctx.dir); MAX_ACTORS];
     let mut a_len = 0usize;
-    for &pos in ctx.beam.tiles() {
+    for (&pos, &step_dir) in ctx.beam.tiles().iter().zip(ctx.beam.dirs()) {
         if state.actor_at(pos).is_some_and(|i| i > 0) {
-            a_pos[a_len] = pos;
+            a_steps[a_len] = (pos, step_dir);
             a_len += 1;
         }
     }
-    for &pos in &a_pos[..a_len] {
+    for &(pos, step_dir) in &a_steps[..a_len] {
         let Some(idx) = state.actor_at(pos) else {
             continue;
         };
         let mut cands = [pos; 2];
         let mut clen = 0usize;
-        for d in perp {
+        for d in perp_for(step_dir) {
             if edge_wall(&state.h_walls, &state.v_walls, pos, d) == WallKind::Open
                 && let Some(n) = pos.step(d)
                 && state.actor_at(n).is_none()
@@ -1272,23 +1310,26 @@ fn apply_duplicate(state: &mut GameState, ctx: &mut CastCtx) -> bool {
         }
     }
 
-    // 2. Duplicate Items on beam.
-    let mut i_pos = [Pos::new(0, 0); MAX_ITEMS];
+    // 2. Duplicate Items on beam (capped at MAX_EXTRA_TREASURES per Zone).
+    let mut i_steps = [(Pos::new(0, 0), ctx.dir); MAX_ITEMS];
     let mut i_len = 0usize;
-    for &pos in ctx.beam.tiles() {
+    for (&pos, &step_dir) in ctx.beam.tiles().iter().zip(ctx.beam.dirs()) {
         if state.item_at(pos).is_some() {
-            i_pos[i_len] = pos;
+            i_steps[i_len] = (pos, step_dir);
             i_len += 1;
         }
     }
-    for &pos in &i_pos[..i_len] {
+    for &(pos, step_dir) in &i_steps[..i_len] {
+        if state.extra_treasures_spawned >= MAX_EXTRA_TREASURES {
+            break;
+        }
         let Some(idx) = state.item_at(pos) else {
             continue;
         };
         let kind = state.items[idx].kind;
         let mut cands = [pos; 2];
         let mut clen = 0usize;
-        for d in perp {
+        for d in perp_for(step_dir) {
             if edge_wall(&state.h_walls, &state.v_walls, pos, d) == WallKind::Open
                 && let Some(n) = pos.step(d)
                 && state.item_at(n).is_none()
@@ -1480,18 +1521,36 @@ fn apply_build(state: &mut GameState, ctx: &CastCtx) -> bool {
 }
 
 fn apply_demolition(state: &mut GameState, ctx: &CastCtx) -> bool {
-    let Some(end) = ctx.beam.end_tile() else {
-        return false;
-    };
-    let dir = ctx.beam.end_dir;
-    if end.step(dir).is_some()
-        && edge_wall(&state.h_walls, &state.v_walls, end, dir) == WallKind::Wall
-    {
-        set_edge_wall(&mut state.h_walls, &mut state.v_walls, end, dir, WallKind::Open);
-        true
-    } else {
-        false
+    let mut hit = false;
+    let tiles = ctx.beam.tiles();
+    let dirs = ctx.beam.dirs();
+    // 1. Break all inner Walls pierced along the beam (`40` Penetration + `31` Demolition,
+    // `[VERIFIED: fan_quirks c12a, c12c]`).
+    for i in 0..tiles.len() {
+        if ctx.beam.pierced_after(i)
+            && edge_wall(&state.h_walls, &state.v_walls, tiles[i], dirs[i]) == WallKind::Wall
+        {
+            set_edge_wall(
+                &mut state.h_walls,
+                &mut state.v_walls,
+                tiles[i],
+                dirs[i],
+                WallKind::Open,
+            );
+            hit = true;
+        }
     }
+    // 2. Break blocking inner Wall at beam end (never outer walls or Locks).
+    if let Some(end) = ctx.beam.end_tile() {
+        let dir = ctx.beam.end_dir;
+        if end.step(dir).is_some()
+            && edge_wall(&state.h_walls, &state.v_walls, end, dir) == WallKind::Wall
+        {
+            set_edge_wall(&mut state.h_walls, &mut state.v_walls, end, dir, WallKind::Open);
+            hit = true;
+        }
+    }
+    hit
 }
 
 fn apply_the_exit(state: &mut GameState, ctx: &CastCtx) -> bool {
@@ -1519,8 +1578,11 @@ fn apply_thorns(state: &mut GameState, ctx: &CastCtx) -> bool {
         let all_open = Dir::ALL
             .iter()
             .all(|&d| edge_wall(&state.h_walls, &state.v_walls, pos, d) == WallKind::Open);
-        if all_open && !state.tiles[pos.index()].thorns {
-            state.tiles[pos.index()].thorns = true;
+        if all_open
+            && !state.tiles[pos.index()].has_thorns()
+            && state.actor_at(pos).is_none()
+        {
+            state.tiles[pos.index()].thorns_wand = ctx.wand_idx as i8;
             hit = true;
         }
     }
@@ -1593,18 +1655,31 @@ pub(crate) fn is_isolated_wall(
 }
 
 fn apply_the_pillar(state: &mut GameState, ctx: &CastCtx) -> bool {
-    let Some(end) = ctx.beam.end_tile() else {
-        return false;
-    };
-    let dir = ctx.beam.end_dir;
-    let Some(behind) = end.step(dir) else {
-        return false;
-    };
-    if is_isolated_wall(&state.h_walls, &state.v_walls, end, dir) {
-        spawn_extra_treasure(state, behind)
-    } else {
-        false
+    let mut hit = false;
+    let tiles = ctx.beam.tiles();
+    let dirs = ctx.beam.dirs();
+    // 1. Trigger behind any isolated inner Wall pierced along the beam (`40` Penetration + `38` ThePillar,
+    // `[VERIFIED: fan_quirks c12b]`).
+    for i in 0..tiles.len() {
+        if ctx.beam.pierced_after(i)
+            && is_isolated_wall(&state.h_walls, &state.v_walls, tiles[i], dirs[i])
+            && let Some(behind) = tiles[i].step(dirs[i])
+            && spawn_extra_treasure(state, behind)
+        {
+            hit = true;
+        }
     }
+    // 2. Trigger behind blocking isolated inner Wall at beam end.
+    if let Some(end) = ctx.beam.end_tile() {
+        let dir = ctx.beam.end_dir;
+        if let Some(behind) = end.step(dir)
+            && is_isolated_wall(&state.h_walls, &state.v_walls, end, dir)
+            && spawn_extra_treasure(state, behind)
+        {
+            hit = true;
+        }
+    }
+    hit
 }
 
 fn apply_expensive_kill<T: Trace>(state: &mut GameState, ctx: &mut CastCtx, trace: &mut T) -> bool {
@@ -1670,8 +1745,14 @@ fn apply_earthquake<T: Trace>(state: &mut GameState, ctx: &mut CastCtx, trace: &
     true
 }
 
-/// Generate a fresh `Wand` using the exact pairwise `HardBan`/`SoftBan` rules from `effect.rs`.
-fn generate_wand(rng: &mut MonkeyRng, charges: u8, has_upgraded: bool) -> Wand {
+/// Generate a fresh `Wand` using the exact pairwise `HardBan`/`SoftBan` rules and optional
+/// cross-wand copy limits across `wands[0..5]` (`None` for independent `wands[5]` *Varinha Pessoal*).
+fn generate_wand(
+    rng: &mut MonkeyRng,
+    charges: u8,
+    has_upgraded: bool,
+    mut cross_counts: Option<&mut [u8; Effect::COUNT]>,
+) -> Wand {
     let mut slots = [WandSlot {
         effect: Effect::Attack,
         revealed: false,
@@ -1694,6 +1775,12 @@ fn generate_wand(rng: &mut MonkeyRng, charges: u8, has_upgraded: bool) -> Wand {
             if cand == Effect::Golden && slot_idx == 4 {
                 ok = false;
             }
+            if cross_counts
+                .as_deref()
+                .is_some_and(|c| c[raw] >= max_cross_wand_copies(cand))
+            {
+                ok = false;
+            }
             for &earlier in &chosen[..slot_idx] {
                 if cand == earlier || crate::effect::is_hard_ban(earlier, cand) {
                     ok = false;
@@ -1710,6 +1797,9 @@ fn generate_wand(rng: &mut MonkeyRng, charges: u8, has_upgraded: bool) -> Wand {
             }
         }
         let picked = pool[rng.next_index(len)];
+        if let Some(counts) = cross_counts.as_deref_mut() {
+            counts[picked.id()] += 1;
+        }
         chosen[slot_idx] = picked;
         slots[slot_idx] = WandSlot {
             effect: picked,
@@ -1719,101 +1809,113 @@ fn generate_wand(rng: &mut MonkeyRng, charges: u8, has_upgraded: bool) -> Wand {
     Wand { slots, charges }
 }
 
+/// Construct a fresh 5-`Zone` `Game` starting at `entrance` with `has_upgraded_animals`
+/// (shared by [`GameState::new`] and [`crate::artifact::start_next_streak_game`]).
+pub(crate) fn new_game_with_entrance(
+    seed: i32,
+    entrance: Door,
+    has_upgraded_animals: bool,
+) -> GameState {
+    let mut rng = MonkeyRng::new(seed);
+    let secret_zone = rng.next_index(5) as u8;
+
+    let mut zone_deck = [Item::Gem, Item::Potion, Item::Book, Item::Book, Item::Chest];
+    rng.shuffle(&mut zone_deck);
+
+    let extra_t = Item::from_u8(1 + rng.next_index(4) as u8).unwrap_or(Item::Gem);
+    let mut extra_deck = [extra_t, Item::Gem, Item::Potion, Item::Book, Item::Chest];
+    rng.shuffle(&mut extra_deck);
+
+    let mut counts = [0u8; Effect::COUNT];
+    let wands = [
+        generate_wand(&mut rng, 1, has_upgraded_animals, Some(&mut counts)),
+        generate_wand(&mut rng, 1, has_upgraded_animals, Some(&mut counts)),
+        generate_wand(&mut rng, 1, has_upgraded_animals, Some(&mut counts)),
+        generate_wand(&mut rng, 1, has_upgraded_animals, Some(&mut counts)),
+        generate_wand(&mut rng, 1, has_upgraded_animals, Some(&mut counts)),
+        generate_wand(&mut rng, 2, has_upgraded_animals, None),
+    ];
+
+    let wiz_pos = entrance.tile();
+    let generated = zone::generate(&mut rng, 0, entrance.side, wiz_pos, secret_zone == 0);
+
+    let locked_kind = zone_deck[0];
+    for i in 0..4 {
+        zone_deck[i] = zone_deck[i + 1];
+    }
+
+    let mut actors = [Actor::wizard(wiz_pos, WIZARD_MAX_HP); MAX_ACTORS];
+    for (i, (animal, pos)) in generated.animals.into_iter().enumerate() {
+        actors[i + 1] = Actor::animal(animal, pos);
+    }
+
+    let mut items = [FloorItem {
+        kind: Item::Key,
+        pos: generated.key,
+    }; MAX_ITEMS];
+    items[1] = FloorItem {
+        kind: locked_kind,
+        pos: generated.treasure,
+    };
+
+    let mut art_deck = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    rng.shuffle(&mut art_deck);
+    let animal_upgrades = artifact::generate_animal_upgrades(&mut rng);
+
+    GameState {
+        rng,
+        ai_dirs: Dir::ALL,
+        zone: 0,
+        score: 0,
+        gems: 0,
+        keys: 0,
+        entrance,
+        exit: generated.exit,
+        secret_door: generated.secret,
+        locked_treasure: Some(generated.treasure),
+        action_counter: 24,
+        reinforcements_spawned: 0,
+        strong_right_arm_wand: -1,
+        protect_wand: -1,
+        extra_treasures_spawned: 0,
+        in_secret_room: false,
+        h_walls: generated.h_walls,
+        v_walls: generated.v_walls,
+        tiles: [Tile::default(); TILE_COUNT],
+        wands,
+        actors,
+        actor_len: 6,
+        warped_actors: [Actor::wizard(wiz_pos, WIZARD_MAX_HP); MAX_ACTORS],
+        warped_actor_len: 0,
+        items,
+        item_len: 2,
+        warped_items: [FloorItem {
+            kind: Item::Key,
+            pos: wiz_pos,
+        }; MAX_ITEMS],
+        warped_item_len: 0,
+        extra_deck,
+        extra_deck_len: 5,
+        zone_deck,
+        zone_deck_len: 4,
+        secret_zone,
+        streak: 0,
+        streak_score: 0,
+        animal_upgrades,
+        has_upgraded_animals,
+        artifacts: ArtifactState {
+            deck: art_deck,
+            ..ArtifactState::default()
+        },
+        outcome: Outcome::Playing,
+    }
+}
+
 impl GameState {
     /// Start a new single 5-`Zone` *Cinco Paus* `Game` from `seed`.
     #[must_use]
     pub fn new(seed: i32) -> Self {
-        let mut rng = MonkeyRng::new(seed);
-        let secret_zone = rng.next_index(5) as u8;
-
-        let mut zone_deck = [Item::Gem, Item::Potion, Item::Book, Item::Book, Item::Chest];
-        rng.shuffle(&mut zone_deck);
-
-        let extra_t = Item::from_u8(1 + rng.next_index(4) as u8).unwrap_or(Item::Gem);
-        let mut extra_deck = [extra_t, Item::Gem, Item::Potion, Item::Book, Item::Chest];
-        rng.shuffle(&mut extra_deck);
-
-        let wands = [
-            generate_wand(&mut rng, 1, false),
-            generate_wand(&mut rng, 1, false),
-            generate_wand(&mut rng, 1, false),
-            generate_wand(&mut rng, 1, false),
-            generate_wand(&mut rng, 1, false),
-            generate_wand(&mut rng, 2, false),
-        ];
-
-        let entrance = Door::new(Dir::West, 0);
-        let wiz_pos = entrance.tile();
-        let generated = zone::generate(&mut rng, 0, entrance.side, wiz_pos, secret_zone == 0);
-
-        let locked_kind = zone_deck[0];
-        for i in 0..4 {
-            zone_deck[i] = zone_deck[i + 1];
-        }
-
-        let mut actors = [Actor::wizard(wiz_pos, WIZARD_MAX_HP); MAX_ACTORS];
-        for (i, (animal, pos)) in generated.animals.into_iter().enumerate() {
-            actors[i + 1] = Actor::animal(animal, pos);
-        }
-
-        let mut items = [FloorItem {
-            kind: Item::Key,
-            pos: generated.key,
-        }; MAX_ITEMS];
-        items[1] = FloorItem {
-            kind: locked_kind,
-            pos: generated.treasure,
-        };
-
-        let mut art_deck = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-        rng.shuffle(&mut art_deck);
-        let animal_upgrades = artifact::generate_animal_upgrades(&mut rng);
-
-        Self {
-            rng,
-            ai_dirs: Dir::ALL,
-            zone: 0,
-            score: 0,
-            gems: 0,
-            keys: 0,
-            entrance,
-            exit: generated.exit,
-            secret_door: generated.secret,
-            locked_treasure: Some(generated.treasure),
-            action_counter: 24,
-            reinforcements_spawned: 0,
-            strong_right_arm_wand: -1,
-            extra_treasures_spawned: 0,
-            in_secret_room: false,
-            h_walls: generated.h_walls,
-            v_walls: generated.v_walls,
-            tiles: [Tile::default(); TILE_COUNT],
-            wands,
-            actors,
-            actor_len: 6,
-            warped_actors: [Actor::wizard(wiz_pos, WIZARD_MAX_HP); MAX_ACTORS],
-            warped_actor_len: 0,
-            items,
-            item_len: 2,
-            warped_items: [FloorItem {
-                kind: Item::Key,
-                pos: wiz_pos,
-            }; MAX_ITEMS],
-            warped_item_len: 0,
-            extra_deck,
-            extra_deck_len: 5,
-            zone_deck,
-            zone_deck_len: 4,
-            secret_zone,
-            streak: 0,
-            animal_upgrades,
-            has_upgraded_animals: false,
-            artifacts: ArtifactState {
-                deck: art_deck,
-                ..ArtifactState::default()
-            },
-            outcome: Outcome::Playing,
-        }
+        new_game_with_entrance(seed, Door::new(Dir::West, 0), false)
     }
 }
 
@@ -1834,18 +1936,31 @@ mod tests {
 
         for seed in 1..=5_000i32 {
             let mut state = GameState::new(seed);
-            // Verify fresh-game wand invariants.
-            for wand in &state.wands {
+            // Verify fresh-game wand invariants (including cross-wand copy caps across `wands[0..5]`).
+            let mut cross_counts = [0u8; Effect::COUNT];
+            for (wi, wand) in state.wands.iter().enumerate() {
                 assert_ne!(wand.slots[0].effect, Effect::Additional);
                 assert_ne!(wand.slots[4].effect, Effect::Golden);
                 for i in 0..5 {
                     assert_ne!(wand.slots[i].effect, Effect::Drain);
+                    assert!(!wand.slots[i].revealed);
+                    if wi < 5 {
+                        cross_counts[wand.slots[i].effect.id()] += 1;
+                    }
                     for j in (i + 1)..5 {
                         assert_ne!(wand.slots[i].effect, wand.slots[j].effect);
                         assert!(!is_hard_ban(wand.slots[i].effect, wand.slots[j].effect));
                     }
                 }
             }
+            for (raw, &cnt) in cross_counts.iter().enumerate() {
+                let eff = Effect::from_u8(raw as u8).unwrap();
+                assert!(
+                    cnt <= crate::effect::max_cross_wand_copies(eff),
+                    "seed={seed}: {eff:?} appeared {cnt} times across wands[0..5]"
+                );
+            }
+            assert_eq!(state.wands[5].charges, 2);
 
             for _ in 0..500 {
                 if state.outcome != Outcome::Playing {

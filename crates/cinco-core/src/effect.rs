@@ -317,6 +317,27 @@ pub const fn soft_ban_after(earlier: Effect) -> u64 {
     SOFTBAN[earlier.id()]
 }
 
+/// Maximum copies of `effect` permitted across the 5 active `Wand`s (`wands[0..5]`)
+/// during fresh `Game` generation (`wands[5]` *Varinha Pessoal* is sampled independently).
+#[must_use]
+#[inline]
+pub const fn max_cross_wand_copies(effect: Effect) -> u8 {
+    match effect {
+        Effect::Attack => 3,
+        Effect::Password
+        | Effect::RoosterDeath
+        | Effect::Duplicate
+        | Effect::Drain
+        | Effect::TimeWarp
+        | Effect::TheExit
+        | Effect::Thorns
+        | Effect::Identify
+        | Effect::Forget
+        | Effect::TheEarthquake => 1,
+        _ => 2,
+    }
+}
+
 /// Bitmask of `Effect`s soft-banned BEFORE `later` (`SoftBan(*, later)`).
 #[must_use]
 #[inline]

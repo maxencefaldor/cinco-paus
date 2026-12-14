@@ -6,12 +6,14 @@ use crate::ai::damage_animal;
 use crate::beam::edge_wall;
 use crate::effect::sample_slot;
 use crate::state::{
-    Actor, ActorKind, FloorItem, GameState, MAX_ACTORS, Tile, Trace, TraceEvent, WandSlot,
+    Actor, ActorKind, FloorItem, GameState, MAX_ACTORS, MAX_EXTRA_TREASURES, Tile, Trace,
+    TraceEvent, WandSlot,
 };
 use crate::step::{
     MAX_SAVINGS_CHARGES, auto_unlock_if_treasure_gone, collect_item_at, is_isolated_wall,
-    recharge_wand, resolve_wizard_sleep, reveal_random_slot, spawn_extra_treasure, step_cast,
-    tick_action_counter, unlock_all_locks,
+    nearest_free_tile, new_game_with_entrance, recharge_wand, resolve_wizard_sleep,
+    reveal_random_slot, run_animal_phase, spawn_extra_treasure, step_cast, tick_action_counter,
+    unlock_all_locks,
 };
 use crate::zone;
 use crate::{Animal, AnimalUpgrade, Artifact, Dir, Door, Item, Outcome, Pos, TILE_COUNT, WallKind};
@@ -142,11 +144,11 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
             if owned.has_upgrade(12) {
                 state.score += if collected == Item::Chest { 5 } else { 1 };
             }
-            // Upgrade `13` (*A Chave*): store +1 Key (or unlock locks).
+            // Upgrade `13` (*A Chave*): store +1 Key (capped at 5) or unlock locks.
             if owned.has_upgrade(13) {
                 if state.locked_treasure.is_some() {
                     unlock_all_locks(state, trace);
-                } else {
+                } else if state.keys < 5 {
                     state.keys += 1;
                 }
             }
@@ -384,6 +386,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
     let _ = slot;
     if !keep_active {
         let _ = state.artifacts.pop_front();
+        reveal_personal_wand_if_front(state);
     }
     trace.on_event(TraceEvent::ArtifactUsed { artifact: kind });
     auto_unlock_if_treasure_gone(state, trace);
@@ -449,6 +452,7 @@ pub fn use_artifact_wand<T: Trace>(state: &mut GameState, wand_idx: u8, trace: &
 
     let is_instant = owned.has_upgrade(23);
     let _ = state.artifacts.pop_front();
+    reveal_personal_wand_if_front(state);
     trace.on_event(TraceEvent::ArtifactUsed {
         artifact: Artifact::RechargeLantern,
     });
@@ -489,9 +493,10 @@ pub fn use_artifact_slot<T: Trace>(state: &mut GameState, target_slot: u8, trace
             state.artifacts.active[0] = target_slot;
         }
 
-        // If restoring `PersonalWand`, restore its base charges.
+        // If restoring `PersonalWand`, restore its base charges and reveal if newly front.
         if state.artifacts.owned[target_slot as usize].kind == Some(Artifact::PersonalWand) {
             state.wands[5].charges = personal_wand_max_charges(&state.artifacts.owned[target_slot as usize]);
+            reveal_personal_wand_if_front(state);
         }
 
         if owned.has_upgrade(72) {
@@ -537,6 +542,7 @@ pub fn use_artifact_slot<T: Trace>(state: &mut GameState, target_slot: u8, trace
         return false;
     };
     state.artifacts.active.swap(0, pos_in_active);
+    reveal_personal_wand_if_front(state);
     trace.on_event(TraceEvent::ArtifactUsed { artifact: kind });
     finish_artifact_turn(state, 0, false, trace);
     true
@@ -615,6 +621,7 @@ pub fn consume_escape_cloak<T: Trace>(state: &mut GameState, trace: &mut T) {
         state.gems -= 1;
     } else {
         let _ = state.artifacts.pop_front();
+        reveal_personal_wand_if_front(state);
     }
     trace.on_event(TraceEvent::ArtifactUsed {
         artifact: Artifact::EscapeCloak,
@@ -645,7 +652,8 @@ pub fn enter_secret_door<T: Trace>(state: &mut GameState, trace: &mut T) {
     state.tiles = [Tile::default(); TILE_COUNT];
     state.action_counter = 25;
     state.reinforcements_spawned = 0;
-    state.strong_right_arm_wand = -1;
+    state.protect_wand = -1;
+    state.extra_treasures_spawned = 0;
 
     for w in &mut state.wands[..5] {
         recharge_wand(w);
@@ -673,31 +681,8 @@ pub fn enter_secret_door<T: Trace>(state: &mut GameState, trace: &mut T) {
     });
 
     // Open Secret Room modal BEFORE the 2 item shimmer draws (`[VERIFIED: m2_oracle_batch b2_secret_enter_*]`):
-    // - 0 upgradeable artifacts -> `[25, -1, -1, 0]` (*Escolha tesouro*)
-    // - 1 upgradeable artifact  -> `8`-draw upgrade offer directly
-    // - >=2 upgradeable artifacts -> `ulen`-draw slot shuffle (`[slot_a, slot_b, -1, 1]`)
-    let mut upg_slots = [0u8; 5];
-    let mut ulen = 0usize;
-    for (i, slot) in state
-        .artifacts
-        .owned
-        .iter()
-        .enumerate()
-        .take(state.artifacts.owned_count as usize)
-    {
-        if slot.kind.is_some() && slot.upgrade_count() < 4 {
-            upg_slots[ulen] = i as u8;
-            ulen += 1;
-        }
-    }
-    if ulen == 0 {
-        state.artifacts.modal = [25, -1, -1, 0];
-    } else if ulen == 1 {
-        open_upgrade_offer_for_slot(state, upg_slots[0]);
-    } else {
-        state.rng.shuffle(&mut upg_slots[..ulen]);
-        state.artifacts.modal = [upg_slots[0] as i8, upg_slots[1] as i8, -1, 1];
-    }
+    state.artifacts.secret_room_modal = true;
+    open_upgrade_or_treasure_modal(state);
 
     let _ = state.rng.next_f32();
     let _ = state.rng.next_f32();
@@ -711,7 +696,10 @@ pub fn choose_modal<T: Trace>(state: &mut GameState, choice: u8, trace: &mut T) 
         return false;
     }
 
-    // 0-Artifact Secret Room: `[25, -1, -1, 0]` (0=Duas Poções, 1=Dois Livros, 2=Duas Gemas; +2 score, ac 25->24).
+    // Treasure Choice modal: `[25, -1, -1, 0]` (*Escolha tesouro*).
+    // - 0-Artifact Secret Room: choice 2 = *Duas Gemas* (+2 gems, +2 score, ac 25->24).
+    // - 5-Maxed-Artifacts 5-Gem Stage 3: choice 2 = *O Cofre* (+5 score, gems & ac unchanged)
+    //   (`[VERIFIED: fan_quirks c3c_5gem_5maxed_opt0..2]`).
     if m[3] == 0 && m[0] == 25 {
         match choice {
             0 => {
@@ -724,19 +712,26 @@ pub fn choose_modal<T: Trace>(state: &mut GameState, choice: u8, trace: &mut T) 
                 state.score += 2;
             }
             2 => {
-                state.gems += 2;
-                state.score += 2;
+                if state.artifacts.owned_count >= 5 {
+                    state.score += 5;
+                } else {
+                    state.gems += 2;
+                    state.score += 2;
+                }
             }
             _ => return false,
         }
         state.artifacts.modal = [-1, -1, -1, 0];
-        state.action_counter = state.action_counter.saturating_sub(1);
+        if state.artifacts.secret_room_modal {
+            state.artifacts.secret_room_modal = false;
+            state.action_counter = state.action_counter.saturating_sub(1);
+        }
         check_five_gem_offer(state);
         trace.on_event(TraceEvent::ModalResolved { choice });
         return true;
     }
 
-    // 5-Gem Artifact Choice: `[art_a, art_b, -1, 0]`.
+    // 5-Gem Stage 1 Artifact Choice: `[art_a, art_b, -1, 0]`.
     if m[3] == 0 && m[2] < 0 && choice < 2 {
         let art_id = m[choice as usize];
         let Some(art) = Artifact::from_u8(art_id as u8) else {
@@ -748,16 +743,22 @@ pub fn choose_modal<T: Trace>(state: &mut GameState, choice: u8, trace: &mut T) 
             state.artifacts.owned[slot].upgrades = [None; 4];
             state.artifacts.owned_count += 1;
             let alen = state.artifacts.active_len as usize;
-            if alen < 5 {
-                state.artifacts.active[alen] = slot as u8;
+            if alen == 0 {
+                state.artifacts.active[0] = slot as u8;
+                state.artifacts.active_len = 1;
+            } else if alen < 5 {
+                // Insert into `active[1..=alen]` (never evicting `active[0]`), 1 RNG draw
+                // (`[VERIFIED: fan_quirks c3a_5gem_2owned_insert_*]`).
+                let ins = 1 + state.rng.next_index(alen);
+                for i in (ins..alen).rev() {
+                    state.artifacts.active[i + 1] = state.artifacts.active[i];
+                }
+                state.artifacts.active[ins] = slot as u8;
                 state.artifacts.active_len += 1;
             }
             if art == Artifact::PersonalWand {
                 state.wands[5].charges = 2;
-                // Acquiring PersonalWand shuffles `[0..5]` and reveals `arr[0]` (`[VERIFIED: m2_oracle_batch b2_cont_fifth_gem_choose_1]`).
-                let mut slots = [0usize, 1, 2, 3, 4];
-                state.rng.shuffle(&mut slots);
-                state.wands[5].slots[slots[0]].revealed = true;
+                reveal_personal_wand_if_front(state);
             }
         }
         state.artifacts.modal = [-1, -1, -1, 0];
@@ -766,7 +767,7 @@ pub fn choose_modal<T: Trace>(state: &mut GameState, choice: u8, trace: &mut T) 
         return true;
     }
 
-    // Secret Room Step 1: `[slot_a, slot_b, -1, 1]` -> pick which owned Artifact slot to upgrade.
+    // Upgrade Step 1: `[slot_a, slot_b, -1, 1]` -> pick which owned Artifact slot to upgrade.
     if m[3] == 1 && m[2] < 0 && choice < 2 {
         let target_slot = m[choice as usize] as u8;
         open_upgrade_offer_for_slot(state, target_slot);
@@ -774,7 +775,9 @@ pub fn choose_modal<T: Trace>(state: &mut GameState, choice: u8, trace: &mut T) 
         return true;
     }
 
-    // Secret Room Step 2: `[upg_a, upg_b, target_slot, 1]` -> apply chosen upgrade ID (`0..=79`), ac 25->24.
+    // Upgrade Step 2: `[upg_a, upg_b, target_slot, 1]` -> apply chosen upgrade ID (`0..=79`).
+    // Secret Room modal decrements `action_counter` (`25 -> 24`); 5-Gem Stage 2 leaves it unchanged
+    // (`[VERIFIED: m2_oracle_batch b2_cont_secret_*, fan_quirks c3b_5gem_5owned_unmaxed_upgrade]`).
     if m[3] == 1 && m[2] >= 0 && choice < 2 {
         let upg_id = m[choice as usize] as u8;
         let slot = m[2] as usize;
@@ -794,7 +797,10 @@ pub fn choose_modal<T: Trace>(state: &mut GameState, choice: u8, trace: &mut T) 
         }
         state.artifacts.modal[0] = -1;
         state.artifacts.modal[1] = -1;
-        state.action_counter = state.action_counter.saturating_sub(1);
+        if state.artifacts.secret_room_modal {
+            state.artifacts.secret_room_modal = false;
+            state.action_counter = state.action_counter.saturating_sub(1);
+        }
         trace.on_event(TraceEvent::ModalResolved { choice });
         return true;
     }
@@ -802,41 +808,87 @@ pub fn choose_modal<T: Trace>(state: &mut GameState, choice: u8, trace: &mut T) 
     false
 }
 
-/// Start the next `Game` in a `Streak` after winning (`Outcome::Won`), preserving owned `Artifact`s,
-/// shuffling `active` honoring `Embaralhar` (`0` first, `19` second-to-last, `79` last, `[VERIFIED: oracle #066]`),
-/// recharging `PersonalWand`, and incrementing `streak`.
+/// Start the next `Game` in a `Streak` after winning (`Outcome::Won`), preserving `gems`, `keys`,
+/// cumulative `streak_score`, owned `Artifact`s, inter-`Game` `warped_actors`/`warped_items`,
+/// opposite `entrance` from Zone 5 `exit`, shuffling `active` honoring `Embaralhar` (`0` first,
+/// `19` second-to-last, `79` last) and non-front `TrashRod` (`9`), and applying the `PersonalWand`
+/// front-of-tray reveal law (`[VERIFIED: oracle #066, fan_quirks c4_*]`).
 pub fn start_next_streak_game(state: &mut GameState) {
-    let next_streak = state.streak.saturating_add(1);
+    let (next_streak, next_streak_score) = if state.outcome == Outcome::Won {
+        (state.streak, state.streak_score)
+    } else {
+        (
+            state.streak.saturating_add(1),
+            state.streak_score + u32::from(state.score),
+        )
+    };
+    let gems = state.gems;
+    let keys = state.keys;
     let owned = state.artifacts.owned;
     let owned_count = state.artifacts.owned_count;
     let deck = state.artifacts.deck;
     let animal_upgrades = state.animal_upgrades;
-    let personal_wand = state.wands[5];
+    let warped_actors = state.warped_actors;
+    let warped_actor_len = state.warped_actor_len as usize;
+    let warped_items = state.warped_items;
+    let warped_item_len = state.warped_item_len as usize;
+    let next_entrance = Door::new(state.exit.side.opposite(), state.exit.pos);
     let has_upgraded = ((next_streak as usize + 1) / 5) > 0;
 
     let seed = state.rng.seed();
-    let mut next = GameState::new(seed);
+    let mut next = new_game_with_entrance(seed, next_entrance, has_upgraded);
+    next.gems = gems;
+    next.keys = keys;
     next.streak = next_streak;
+    next.streak_score = next_streak_score;
     next.animal_upgrades = animal_upgrades;
     next.has_upgraded_animals = has_upgraded;
     next.artifacts.owned = owned;
     next.artifacts.owned_count = owned_count;
     next.artifacts.deck = deck;
-    next.wands[5] = personal_wand;
 
-    // Recharge PersonalWand if owned.
+    // Materialize inter-game `warped_actors` and `warped_items` into Game `k+1` Zone 1.
+    for a in warped_actors.iter().take(warped_actor_len) {
+        let mut carried = *a;
+        let mut occ = 0u32;
+        for existing in next.actors() {
+            occ |= 1u32 << existing.pos.index();
+        }
+        carried.pos = nearest_free_tile(&mut next.rng, carried.pos, occ);
+        next.push_actor(carried);
+    }
+    for it in warped_items.iter().take(warped_item_len) {
+        let mut carried = *it;
+        let mut occ = 0u32;
+        for existing in next.items() {
+            occ |= 1u32 << existing.pos.index();
+        }
+        carried.pos = nearest_free_tile(&mut next.rng, carried.pos, occ);
+        next.push_item(carried);
+    }
+
+    // Recharge fresh `PersonalWand` (`wands[5]`, 0 revealed slots) if owned.
     if let Some(pw_slot) = next.artifacts.find_owned(Artifact::PersonalWand) {
         next.wands[5].charges = personal_wand_max_charges(&next.artifacts.owned[pw_slot as usize]);
     }
 
-    // Build ordered active artifact queue honoring Embaralhar upgrades (`0`, `19`, `79`).
+    shuffle_active_artifacts(&mut next);
+    reveal_personal_wand_if_front(&mut next);
+    *state = next;
+}
+
+/// Build ordered active `Artifact` queue honoring `Embaralhar` upgrades (`0` first, `19`
+/// second-to-last, `79` last) and the non-front `TrashRod` (`9`) law (`owned_count >= 2`).
+fn shuffle_active_artifacts(next: &mut GameState) {
+    let owned = next.artifacts.owned;
+    let owned_count = next.artifacts.owned_count as usize;
     let mut first_slot = None;
     let mut penult_slot = None;
     let mut last_slot = None;
     let mut middle = [0u8; 5];
     let mut mlen = 0usize;
 
-    for (i, slot) in owned.iter().enumerate().take(owned_count as usize) {
+    for (i, slot) in owned.iter().enumerate().take(owned_count) {
         let s = i as u8;
         if slot.has_upgrade(0) {
             first_slot = Some(s);
@@ -882,8 +934,27 @@ pub fn start_next_streak_game(state: &mut GameState) {
             idx += 1;
         }
     }
+    // Even without Upgrade `79`, `TrashRod (9)` NEVER lands at `active[0]` when `owned_count >= 2`
+    // (can land at any valid `active[1..]`, preserving `Embaralhar` constraints).
+    if idx >= 2 && owned[next.artifacts.active[0] as usize].kind == Some(Artifact::TrashRod) {
+        let swap_hi = if last_slot.is_some() { idx - 1 } else { idx };
+        let mut cands = [0usize; 4];
+        let mut clen = 0usize;
+        for pos in 1..swap_hi {
+            if penult_slot.is_some() && pos == idx - 2 {
+                continue;
+            }
+            cands[clen] = pos;
+            clen += 1;
+        }
+        let target = if clen > 0 {
+            cands[next.rng.next_index(clen)]
+        } else {
+            1
+        };
+        next.artifacts.active.swap(0, target);
+    }
     next.artifacts.active_len = idx as u8;
-    *state = next;
 }
 
 /// Generate a valid 10-entry `Streak` `animal_upgrades` schedule (`5` Wand + `5` Trait,
@@ -898,6 +969,67 @@ pub fn generate_animal_upgrades(rng: &mut crate::MonkeyRng) -> [u8; 10] {
     }
     rng.shuffle(&mut out);
     out
+}
+
+/// Open either the Artifact Upgrade modal (if `>= 1` owned artifact has `< 4` upgrades)
+/// or the `[25, -1, -1, 0]` (*Escolha tesouro*) modal (when 0 artifacts or all 5 maxed).
+fn open_upgrade_or_treasure_modal(state: &mut GameState) {
+    let mut upg_slots = [0u8; 5];
+    let mut ulen = 0usize;
+    for (i, slot) in state
+        .artifacts
+        .owned
+        .iter()
+        .enumerate()
+        .take(state.artifacts.owned_count as usize)
+    {
+        if slot.kind.is_some() && slot.upgrade_count() < 4 {
+            upg_slots[ulen] = i as u8;
+            ulen += 1;
+        }
+    }
+    if ulen == 0 {
+        state.artifacts.modal = [25, -1, -1, 0];
+    } else if ulen == 1 {
+        open_upgrade_offer_for_slot(state, upg_slots[0]);
+    } else {
+        state.rng.shuffle(&mut upg_slots[..ulen]);
+        state.artifacts.modal = [upg_slots[0] as i8, upg_slots[1] as i8, -1, 1];
+    }
+}
+
+/// Whenever `PersonalWand` sits at `active[0]` with fewer revealed slots than `1 + IdentifyUpgrades`,
+/// run a `5`-draw `rng.shuffle(&mut [0, 1, 2, 3, 4])` and reveal `wands[5].slots[arr[0]]` (etc.)
+/// (`[VERIFIED: m2_oracle_batch b2_cont_fifth_gem_choose_1, fan_quirks c4_*]`).
+pub(crate) fn reveal_personal_wand_if_front(state: &mut GameState) {
+    let Some((_, owned)) = state.artifacts.front() else {
+        return;
+    };
+    if owned.kind != Some(Artifact::PersonalWand) {
+        return;
+    }
+    let extra_id = owned
+        .upgrades
+        .iter()
+        .flatten()
+        .filter(|&&u| (64..=67).contains(&u))
+        .count();
+    let target = (1 + extra_id).min(5);
+    let cur = state.wands[5].slots.iter().filter(|s| s.revealed).count();
+    if cur < target {
+        let mut slots = [0usize, 1, 2, 3, 4];
+        state.rng.shuffle(&mut slots);
+        let mut rem = target - cur;
+        for idx in slots {
+            if !state.wands[5].slots[idx].revealed {
+                state.wands[5].slots[idx].revealed = true;
+                rem -= 1;
+                if rem == 0 {
+                    break;
+                }
+            }
+        }
+    }
 }
 
 fn open_upgrade_offer_for_slot(state: &mut GameState, slot: u8) {
@@ -938,30 +1070,36 @@ fn finish_artifact_turn<T: Trace>(
         check_five_gem_offer(state);
         return;
     }
-    let (cloak_active, cloak_golden) = escape_cloak_check(state);
-    let reflected = crate::ai::step_animals_with_cloak(
-        state,
-        false,
-        cloak_active,
-        cloak_golden,
-        skip_mask,
-        trace,
-    );
-    if cloak_active && reflected {
-        consume_escape_cloak(state, trace);
-    }
+    run_animal_phase(state, skip_mask, trace);
     tick_action_counter(state, trace);
     check_five_gem_offer(state);
     resolve_wizard_sleep(state, trace);
 }
 
-/// Open the 5-`Gem` `Artifact` choice modal at turn end if `gems >= 5` and `owned_count < 5`,
-/// drawing contrasting RGB card colors (`6` draws per attempt, `[VERIFIED: turn_basics tb3_02, m2_oracle_batch b2_fifth_gem_*]`).
+#[inline]
+const fn rgb_chroma_l1_x3(c: [u16; 3]) -> u16 {
+    let s = c[0] + c[1] + c[2];
+    (3 * c[0]).abs_diff(s) + (3 * c[1]).abs_diff(s) + (3 * c[2]).abs_diff(s)
+}
+
+/// Open the 5-`Gem` progression modal at turn end (`gems >= 5` and no modal open):
+/// - Stage 1 (`owned_count < 5`): offer next 2 `Artifact`s from `deck`, drawing contrasting RGB
+///   card colors (`|r-m|+|g-m|+|b-m| >= 64` each and L1 distance `>= 128`, verified 28/28 across
+///   `tb3_02`, `b2_fifth_gem_*`, and `fan_quirks c3a_*`).
+/// - Stage 2 (`owned_count == 5`, unmaxed): open Artifact Upgrade modal (`c3b`).
+/// - Stage 3 (`owned_count == 5`, all 20/20 maxed): open `[25, -1, -1, 0]` (*Escolha tesouro*, `c3c`).
 pub(crate) fn check_five_gem_offer(state: &mut GameState) {
-    if state.gems < 5 || state.artifacts.owned_count >= 5 || state.artifacts.modal_open() {
+    if state.gems < 5 || state.artifacts.modal_open() {
         return;
     }
     state.gems -= 5;
+    state.artifacts.secret_room_modal = false;
+
+    if state.artifacts.owned_count >= 5 {
+        open_upgrade_or_treasure_modal(state);
+        return;
+    }
+
     let base = (state.artifacts.owned_count as usize) * 2;
     let a_raw = state.artifacts.deck[base];
     let b_raw = state.artifacts.deck[base + 1];
@@ -980,10 +1118,8 @@ pub(crate) fn check_five_gem_offer(state: &mut GameState) {
             128 + state.rng.next_index(128) as u16,
             128 + state.rng.next_index(128) as u16,
         ];
-        let (min0, max0) = (c0[0].min(c0[1]).min(c0[2]), c0[0].max(c0[1]).max(c0[2]));
-        let (min1, max1) = (c1[0].min(c1[1]).min(c1[2]), c1[0].max(c1[1]).max(c1[2]));
         let l1 = c0[0].abs_diff(c1[0]) + c0[1].abs_diff(c1[1]) + c0[2].abs_diff(c1[2]);
-        if max0 >= 200 && max0 - min0 >= 50 && max1 >= 200 && max1 - min1 >= 50 && l1 >= 128 {
+        if rgb_chroma_l1_x3(c0) >= 192 && rgb_chroma_l1_x3(c1) >= 192 && l1 >= 128 {
             break;
         }
     }
@@ -1042,6 +1178,12 @@ fn kill_mirror_species<T: Trace>(
 }
 
 fn spawn_n_treasures_near(state: &mut GameState, origin: Pos, count: usize) {
+    let count = count.min(usize::from(
+        MAX_EXTRA_TREASURES.saturating_sub(state.extra_treasures_spawned),
+    ));
+    if count == 0 {
+        return;
+    }
     // Pick all `count` destination tiles BEFORE drawing item shimmers (`[VERIFIED: oracle #067]`).
     // Tile 0 is `origin` if free (0 shuffle draws); additional tiles search nearest free distances
     // via column-major `shuffle`, and items are popped in order with `origin` first in `items`.

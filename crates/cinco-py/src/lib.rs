@@ -730,7 +730,7 @@ fn render_state_ascii(state: &GameState) -> String {
                     Item::Book => " ? ".to_string(),
                     Item::Chest => " $ ".to_string(),
                 }
-            } else if state.tiles[pos.index()].thorns {
+            } else if state.tiles[pos.index()].has_thorns() {
                 " # ".to_string()
             } else if state.tiles[pos.index()].blood > 0 {
                 " , ".to_string()

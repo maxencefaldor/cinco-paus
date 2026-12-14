@@ -34,6 +34,10 @@ pub struct BeamModifiers {
 pub struct Beam {
     /// Ordered tiles traversed by the beam (excludes the `Wizard`'s origin tile).
     tiles: [Pos; TILE_COUNT],
+    /// Local travel direction upon entering each tile (`dirs[i]` corresponds to `tiles[i]`).
+    dirs: [Dir; TILE_COUNT],
+    /// Bit `i` is set iff the step leaving `tiles[i]` pierced an inner `Wall` or `Lock`.
+    pierced_mask: u32,
     /// Number of valid entries in `tiles` (`0..=25`).
     len: u8,
     /// Direction of travel at termination.
@@ -58,6 +62,20 @@ impl Beam {
     #[inline]
     pub fn tiles(&self) -> &[Pos] {
         &self.tiles[..self.len as usize]
+    }
+
+    /// Local travel direction at each traversed tile (parallel to [`Self::tiles`]).
+    #[must_use]
+    #[inline]
+    pub fn dirs(&self) -> &[Dir] {
+        &self.dirs[..self.len as usize]
+    }
+
+    /// True iff the step leaving `tiles[step_idx]` in `dirs[step_idx]` pierced an inner `Wall`/`Lock`.
+    #[must_use]
+    #[inline]
+    pub const fn pierced_after(&self, step_idx: usize) -> bool {
+        step_idx < (self.len as usize) && (self.pierced_mask & (1u32 << step_idx)) != 0
     }
 
     /// Last tile reached by the beam, if non-empty.
@@ -211,6 +229,8 @@ pub fn trace(
 ) -> Beam {
     let mut beam = Beam {
         tiles: [origin; TILE_COUNT],
+        dirs: [initial_dir; TILE_COUNT],
+        pierced_mask: 0,
         len: 0,
         end_dir: initial_dir,
         end_outer: None,
@@ -236,8 +256,10 @@ pub fn trace(
         if (visited & (1 << cur.index())) != 0 || (beam.len as usize) >= TILE_COUNT {
             break;
         }
+        let step_idx = beam.len as usize;
         visited |= 1 << cur.index();
-        beam.tiles[beam.len as usize] = cur;
+        beam.tiles[step_idx] = cur;
+        beam.dirs[step_idx] = dir;
         beam.len += 1;
         beam.end_dir = dir;
 
@@ -280,6 +302,9 @@ pub fn trace(
                         beam.used_reflection = true;
                     }
                     break;
+                }
+                if pen {
+                    beam.pierced_mask |= 1u32 << step_idx;
                 }
                 beam.used_penetration |= pen;
                 beam.used_wrap |= wrap;

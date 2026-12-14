@@ -17,6 +17,9 @@ pub const MAX_ITEMS: usize = TILE_COUNT;
 /// Maximum `Health` of the `Wizard`.
 pub const WIZARD_MAX_HP: u8 = 5;
 
+/// Maximum extra `Treasure`s that may be spawned within a single `Zone` (`header_15_19[3]`).
+pub const MAX_EXTRA_TREASURES: u8 = 10;
+
 /// Single `Wand` `Effect` slot with its player-visibility flag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WandSlot {
@@ -176,12 +179,31 @@ pub struct FloorItem {
 }
 
 /// Per-tile surface hazards and stains (`tiles[pos.index()]`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tile {
-    /// `true` when *Os Espinhos* (`Effect 33`) covers this tile (`save.0 == 0`).
-    pub thorns: bool,
+    /// `-1` = clean, `0..=5` = `Wand` index that placed *Os Espinhos* (`Effect 33`, `save.0`).
+    pub thorns_wand: i8,
     /// `0` = clean, `1..=8` = bloodstain sprite (`save.1`).
     pub blood: u8,
+}
+
+impl Default for Tile {
+    #[inline]
+    fn default() -> Self {
+        Self {
+            thorns_wand: -1,
+            blood: 0,
+        }
+    }
+}
+
+impl Tile {
+    /// True when *Os Espinhos* (`Effect 33`) covers this tile.
+    #[must_use]
+    #[inline]
+    pub const fn has_thorns(self) -> bool {
+        self.thorns_wand >= 0
+    }
 }
 
 /// One owned `Artifact` slot (Section 5: `Artifact` ID + up to 4 upgrade IDs in `0..=79`).
@@ -234,6 +256,9 @@ pub struct ArtifactState {
     /// Pending modal parameters `[offer_a, offer_b, upgrade_slot, modal_type]`.
     /// `[-1, -1, -1, 0]` = closed.
     pub modal: [i8; 4],
+    /// `true` when the currently open modal was opened by entering the `SecretZone`
+    /// (decrements `action_counter` `25 -> 24` on completion, unlike 5-`Gem` modals).
+    pub secret_room_modal: bool,
     /// Cached 5-`Gem` `Artifact` offer (`Some((a, b))` when `modal = [a, b, -1, 0]` with `a < 10`).
     pub pending_offer: Option<(Artifact, Artifact)>,
 }
@@ -247,6 +272,7 @@ impl Default for ArtifactState {
             active: [0; 5],
             active_len: 0,
             modal: [-1, -1, -1, 0],
+            secret_room_modal: false,
             pending_offer: None,
         }
     }
@@ -368,9 +394,11 @@ pub struct GameState {
     pub action_counter: u8,
     /// `header_15_19[0]`: number of anti-stall Frog reinforcements spawned in this `Zone`.
     pub reinforcements_spawned: u8,
-    /// `header_15_19[1]`: `-1` when inactive, or `0..=4` wand index (*Braço Direito Forte*).
+    /// `header_15_19[1]`: `-1` when inactive, or `0..=5` wand index (*Braço Direito Forte*).
     pub strong_right_arm_wand: i8,
-    /// `header_15_19[3]`: extra `Treasure`s created counter.
+    /// `header_15_19[2]`: `-1` when inactive, or `0..=5` wand index (*Proteger* armed across `Instant`).
+    pub protect_wand: i8,
+    /// `header_15_19[3]`: extra `Treasure`s created counter (capped at `MAX_EXTRA_TREASURES = 10` per `Zone`).
     pub extra_treasures_spawned: u8,
     /// `header_15_19[4] != 0`: `true` while inside the Secret Room (`SecretZone`).
     pub in_secret_room: bool,
@@ -396,6 +424,8 @@ pub struct GameState {
     pub secret_zone: u8,
     /// Milestone-2 Streak win count (`meta[2]`: active animal upgrades = `((streak + 1) / 5).min(10)`).
     pub streak: u16,
+    /// Milestone-2 cumulative `Score` across won `Game`s in the current `Streak` (`meta[1]`).
+    pub streak_score: u32,
     /// Milestone-2 Section 6: 10 encoded `Streak` `Animal` upgrades (`kind * 5 + species`, `0..=99`).
     pub animal_upgrades: [u8; 10],
     /// Milestone-2 Streak flag (`true` unlocks `Effect::Drain` in wand sampling).
