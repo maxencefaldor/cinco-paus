@@ -244,6 +244,7 @@ fn full_step_parity_audit() {
         "milestone2.jsonl",
         "m2_oracle_batch.jsonl",
         "fan_quirks.jsonl",
+        "artifact_upgrades.jsonl",
     ];
 
     let mut total = 0usize;

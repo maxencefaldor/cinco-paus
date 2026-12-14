@@ -66,6 +66,18 @@ pub fn damage_animal<T: Trace>(
     golden: bool,
     trace: &mut T,
 ) -> bool {
+    damage_animal_tracked(state, idx, damage, wake_if_asleep, golden, None, trace)
+}
+
+fn damage_animal_tracked<T: Trace>(
+    state: &mut GameState,
+    idx: usize,
+    damage: u8,
+    wake_if_asleep: bool,
+    golden: bool,
+    mut id_of_slot: Option<&mut [usize; MAX_ACTORS]>,
+    trace: &mut T,
+) -> bool {
     debug_assert!(idx > 0 && idx < state.actor_len as usize);
     let pos = state.actors[idx].pos;
     let dying_actor = state.actors[idx];
@@ -93,7 +105,13 @@ pub fn damage_animal<T: Trace>(
         damage,
         killed: true,
     });
+    let prev_len = state.actor_len as usize;
     state.remove_actor(idx);
+    if let Some(ids) = id_of_slot.as_deref_mut() {
+        for i in idx..prev_len - 1 {
+            ids[i] = ids[i + 1];
+        }
+    }
 
     let drops_treasure = is_rooster || golden;
     let dropped_kind = if drops_treasure
@@ -116,7 +134,12 @@ pub fn damage_animal<T: Trace>(
 
     // Milestone-2 Trait `10` (*Fantasma quando morre*): spawns a Ghost on death (`[VERIFIED: oracle #064]`).
     if spawn_ghost && state.actor_at(pos).is_none() {
-        state.push_actor(Actor::animal(Animal::Ghost, pos));
+        let new_idx = state.actor_len as usize;
+        if state.push_actor(Actor::animal(Animal::Ghost, pos))
+            && let Some(ids) = id_of_slot.as_deref_mut()
+        {
+            ids[new_idx] = usize::MAX;
+        }
     }
 
     // Milestone-2 Scarecrow Upgrade `45` (*Explosão*): hits nearby actors on death.
@@ -132,7 +155,15 @@ pub fn damage_animal<T: Trace>(
             if !state.actors[i].entering
                 && p.x.abs_diff(pos.x) <= 1
                 && p.y.abs_diff(pos.y) <= 1
-                && damage_animal(state, i, 1, false, false, trace)
+                && damage_animal_tracked(
+                    state,
+                    i,
+                    1,
+                    false,
+                    false,
+                    id_of_slot.as_deref_mut(),
+                    trace,
+                )
             {
                 continue;
             }
@@ -150,12 +181,13 @@ fn damage_animal_from_wand_source<T: Trace>(
     idx: usize,
     damage: u8,
     source_wand: i8,
+    id_of_slot: &mut [usize; MAX_ACTORS],
     trace: &mut T,
 ) -> bool {
     let wi = usize::try_from(source_wand).ok().filter(|&w| w < 6);
     let has_golden = wi.is_some_and(|w| state.wands[w].has_effect(Effect::Golden));
     let items_before = state.item_len;
-    let killed = damage_animal(state, idx, damage, false, has_golden, trace);
+    let killed = damage_animal_tracked(state, idx, damage, false, has_golden, Some(id_of_slot), trace);
     if killed
         && has_golden
         && state.item_len > items_before
@@ -366,7 +398,7 @@ fn fire_animal_wand<T: Trace>(
     species: Animal,
     wand_kind: AnimalUpgrade,
     beam_tiles: &[Pos],
-    removed_slot: &mut Option<usize>,
+    id_of_slot: &mut [usize; MAX_ACTORS],
     trace: &mut T,
 ) {
     let origin = state.actors[idx].pos;
@@ -414,7 +446,10 @@ fn fire_animal_wand<T: Trace>(
             if let Some(&end) = beam_tiles.last()
                 && state.actor_at(end).is_none()
             {
-                state.push_actor(Actor::animal(Animal::Shrimp, end));
+                let new_idx = state.actor_len as usize;
+                if state.push_actor(Actor::animal(Animal::Shrimp, end)) {
+                    id_of_slot[new_idx] = usize::MAX;
+                }
             }
         }
         AnimalUpgrade::WandSleep => {
@@ -502,8 +537,8 @@ fn fire_animal_wand<T: Trace>(
             .artifacts
             .find_owned(Artifact::Scarecrow)
             .is_some_and(|s| state.artifacts.slot_has_upgrade(s, 47));
-    if has_scarecrow_retal && damage_animal(state, idx, 1, false, false, trace) {
-        *removed_slot = Some(idx);
+    if has_scarecrow_retal {
+        let _ = damage_animal_tracked(state, idx, 1, false, false, Some(id_of_slot), trace);
     }
 }
 
@@ -514,7 +549,7 @@ fn try_single_actor<T: Trace>(
     protect_active: bool,
     protect_triggered: &mut bool,
     fled_actor_id: &mut u32,
-    removed_slot: &mut Option<usize>,
+    id_of_slot: &mut [usize; MAX_ACTORS],
     trace: &mut T,
 ) -> ActResult {
     // 0. Reinforcement Frog standing in entrance doorway: step onto entrance.tile() (0 RNG draws).
@@ -529,9 +564,7 @@ fn try_single_actor<T: Trace>(
             if state.tiles[entry.index()].has_thorns() {
                 let thorns_wand = state.tiles[entry.index()].thorns_wand;
                 state.tiles[entry.index()].thorns_wand = -1;
-                if damage_animal_from_wand_source(state, idx, 1, thorns_wand, trace) {
-                    *removed_slot = Some(idx);
-                }
+                let _ = damage_animal_from_wand_source(state, idx, 1, thorns_wand, id_of_slot, trace);
             }
         }
         return ActResult::Done;
@@ -553,9 +586,7 @@ fn try_single_actor<T: Trace>(
         if state.actors[idx].toxic_counter >= 4 {
             state.actors[idx].toxic_counter = 0;
             let poison_wand = state.actors[idx].poison_wand;
-            if damage_animal_from_wand_source(state, idx, 1, poison_wand, trace) {
-                *removed_slot = Some(idx);
-            }
+            let _ = damage_animal_from_wand_source(state, idx, 1, poison_wand, id_of_slot, trace);
             return ActResult::Done;
         }
         state.actors[idx].toxic_counter += 1;
@@ -584,9 +615,15 @@ fn try_single_actor<T: Trace>(
                         if auto_hit {
                             // Fake-Wizard melee draw before `damage_animal` (`[VERIFIED: oracle #067]`).
                             let _ = state.rng.next_f32();
-                            if damage_animal(state, t_idx, 1, true, false, trace) {
-                                *removed_slot = Some(t_idx);
-                            }
+                            let _ = damage_animal_tracked(
+                                state,
+                                t_idx,
+                                1,
+                                true,
+                                false,
+                                Some(id_of_slot),
+                                trace,
+                            );
                             break;
                         }
                     }
@@ -635,9 +672,9 @@ fn try_single_actor<T: Trace>(
                     if is_ghost {
                         state.rng.shuffle(&mut state.ai_dirs);
                     }
-                    if damage_animal(state, idx, 1, false, false, trace) {
-                        *removed_slot = Some(idx);
-                    } else if tp_after {
+                    if !damage_animal_tracked(state, idx, 1, false, false, Some(id_of_slot), trace)
+                        && tp_after
+                    {
                         teleport_actor_single_draw(state, idx, 0);
                     }
                 } else {
@@ -676,9 +713,15 @@ fn try_single_actor<T: Trace>(
                     // consuming both attacker and target Ghost `ai_dirs` shuffles (`[VERIFIED: fan_quirks c14a]`).
                     state.rng.shuffle(&mut state.ai_dirs);
                     state.rng.shuffle(&mut state.ai_dirs);
-                    if damage_animal(state, t_idx, 1, true, false, trace) {
-                        *removed_slot = Some(t_idx);
-                    }
+                    let _ = damage_animal_tracked(
+                        state,
+                        t_idx,
+                        1,
+                        true,
+                        false,
+                        Some(id_of_slot),
+                        trace,
+                    );
                 } else {
                     // Non-Ghost bumping an awake Ghost: Ghost flees & attacker steps into its tile!
                     let gpos = state.actors[t_idx].pos;
@@ -689,8 +732,16 @@ fn try_single_actor<T: Trace>(
                             from: start,
                             to: gpos,
                         });
-                    } else if damage_animal(state, t_idx, 1, true, false, trace) {
-                        *removed_slot = Some(t_idx);
+                    } else {
+                        let _ = damage_animal_tracked(
+                            state,
+                            t_idx,
+                            1,
+                            true,
+                            false,
+                            Some(id_of_slot),
+                            trace,
+                        );
                     }
                 }
             } else {
@@ -698,9 +749,8 @@ fn try_single_actor<T: Trace>(
                 if is_ghost {
                     state.rng.shuffle(&mut state.ai_dirs);
                 }
-                if damage_animal(state, t_idx, 1, true, false, trace) {
-                    *removed_slot = Some(t_idx);
-                }
+                let _ =
+                    damage_animal_tracked(state, t_idx, 1, true, false, Some(id_of_slot), trace);
             }
             return ActResult::Done;
         }
@@ -716,7 +766,7 @@ fn try_single_actor<T: Trace>(
         state.rng.shuffle(&mut state.ai_dirs);
         let pierce = state.actor_has_trait(&state.actors[idx], AnimalUpgrade::WandPiercesWalls);
         if let Some((tiles, len)) = select_animal_wand_beam(state, idx, wand_kind, pierce) {
-            fire_animal_wand(state, idx, species, wand_kind, &tiles[..len], removed_slot, trace);
+            fire_animal_wand(state, idx, species, wand_kind, &tiles[..len], id_of_slot, trace);
             return ActResult::Done;
         }
     }
@@ -781,9 +831,7 @@ fn try_single_actor<T: Trace>(
                 return ActResult::Done;
             }
         }
-        if move_animal_to(state, idx, step, trace) {
-            *removed_slot = Some(idx);
-        }
+        let _ = move_animal_to(state, idx, step, id_of_slot, trace);
         return ActResult::Done;
     }
 
@@ -846,9 +894,7 @@ fn try_single_actor<T: Trace>(
         if let Some(goal) = found {
             let step = first_step_from(start, goal, &parent);
             if (occ_mask & (1u32 << step.index())) == 0 {
-                if move_animal_to(state, idx, step, trace) {
-                    *removed_slot = Some(idx);
-                }
+                let _ = move_animal_to(state, idx, step, id_of_slot, trace);
                 return ActResult::Done;
             }
             // First step is occupied by an ally: move to first open unblocked neighbor
@@ -858,9 +904,7 @@ fn try_single_actor<T: Trace>(
                     && let Some(next) = start.step(dir)
                     && ((occ_mask | target_mask) & (1u32 << next.index())) == 0
                 {
-                    if move_animal_to(state, idx, next, trace) {
-                        *removed_slot = Some(idx);
-                    }
+                    let _ = move_animal_to(state, idx, next, id_of_slot, trace);
                     return ActResult::Done;
                 }
             }
@@ -875,16 +919,20 @@ fn try_single_actor<T: Trace>(
             && let Some(next) = start.step(dir)
             && ((occ_mask | target_mask) & (1u32 << next.index())) == 0
         {
-            if move_animal_to(state, idx, next, trace) {
-                *removed_slot = Some(idx);
-            }
+            let _ = move_animal_to(state, idx, next, id_of_slot, trace);
             break;
         }
     }
     ActResult::Done
 }
 
-fn move_animal_to<T: Trace>(state: &mut GameState, idx: usize, dest: Pos, trace: &mut T) -> bool {
+fn move_animal_to<T: Trace>(
+    state: &mut GameState,
+    idx: usize,
+    dest: Pos,
+    id_of_slot: &mut [usize; MAX_ACTORS],
+    trace: &mut T,
+) -> bool {
     let from = state.actors[idx].pos;
     state.actors[idx].pos = dest;
     trace.on_event(TraceEvent::AnimalMoved { from, to: dest });
@@ -894,7 +942,7 @@ fn move_animal_to<T: Trace>(state: &mut GameState, idx: usize, dest: Pos, trace:
     if state.tiles[dest.index()].has_thorns() {
         let thorns_wand = state.tiles[dest.index()].thorns_wand;
         state.tiles[dest.index()].thorns_wand = -1;
-        return damage_animal_from_wand_source(state, idx, 1, thorns_wand, trace);
+        return damage_animal_from_wand_source(state, idx, 1, thorns_wand, id_of_slot, trace);
     }
     false
 }
@@ -910,26 +958,20 @@ fn run_actor_turn<T: Trace>(
 ) -> ActResult {
     let prev_len = state.actor_len as usize;
     let mut fled_slots = 0u32;
-    let mut removed_slot = None;
     let res = try_single_actor(
         state,
         cur_idx,
         protect_active,
         protect_triggered,
         &mut fled_slots,
-        &mut removed_slot,
+        id_of_slot,
         trace,
     );
     if fled_slots != 0 {
         for (s, &id) in id_of_slot.iter().enumerate().take(prev_len) {
-            if (fled_slots & (1u32 << s)) != 0 {
+            if (fled_slots & (1u32 << s)) != 0 && id < 32 {
                 *fled_mask |= 1u32 << id;
             }
-        }
-    }
-    if let Some(rm) = removed_slot {
-        for i in rm..prev_len - 1 {
-            id_of_slot[i] = id_of_slot[i + 1];
         }
     }
     res
@@ -1004,12 +1046,15 @@ pub fn step_animals_with_cloak<T: Trace>(
                     from: a.pos,
                     reflected: true,
                 });
-                let prev_len = state.actor_len as usize;
-                if damage_animal(state, cur_idx, 1, false, cloak_golden, trace) {
-                    for i in cur_idx..prev_len - 1 {
-                        id_of_slot[i] = id_of_slot[i + 1];
-                    }
-                }
+                let _ = damage_animal_tracked(
+                    state,
+                    cur_idx,
+                    1,
+                    false,
+                    cloak_golden,
+                    Some(&mut id_of_slot),
+                    trace,
+                );
             }
         }
     }
@@ -1038,22 +1083,15 @@ pub fn step_animals_with_cloak<T: Trace>(
             state.rng.shuffle(&mut state.ai_dirs);
             let pierce = state.actor_has_trait(&a, AnimalUpgrade::WandPiercesWalls);
             if let Some((tiles, len)) = select_animal_wand_beam(state, cur_idx, wand_kind, pierce) {
-                let prev_len = state.actor_len as usize;
-                let mut removed_slot = None;
                 fire_animal_wand(
                     state,
                     cur_idx,
                     species,
                     wand_kind,
                     &tiles[..len],
-                    &mut removed_slot,
+                    &mut id_of_slot,
                     trace,
                 );
-                if let Some(rm) = removed_slot {
-                    for i in rm..prev_len - 1 {
-                        id_of_slot[i] = id_of_slot[i + 1];
-                    }
-                }
                 fled_mask |= 1u32 << actor_id;
             }
         }

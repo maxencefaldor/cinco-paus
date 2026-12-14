@@ -394,7 +394,8 @@ pub struct GameState {
     pub action_counter: u8,
     /// `header_15_19[0]`: number of anti-stall Frog reinforcements spawned in this `Zone`.
     pub reinforcements_spawned: u8,
-    /// `header_15_19[1]`: `-1` when inactive, or `0..=5` wand index (*Braço Direito Forte*).
+    /// `header_15_19[1]`: `-1` when inactive, `0..=5` wand index (*Braço Direito Forte*),
+    /// or `6` when granted by an `Artifact` *Braço Forte* upgrade (`14, 21, 30, 32, 63, 76`).
     pub strong_right_arm_wand: i8,
     /// `header_15_19[2]`: `-1` when inactive, or `0..=5` wand index (*Proteger* armed across `Instant`).
     pub protect_wand: i8,

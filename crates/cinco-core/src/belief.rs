@@ -58,6 +58,18 @@ impl WandBelief {
             return;
         }
 
+        // Reset belief on any slot that was re-rolled / hidden (e.g. `Haruspex 2`, `TrashRod 73`,
+        // or `AnimalUpgrade::WandForget`) so stale negative evidence is never retained.
+        for ww in 0..5 {
+            for ss in 0..5 {
+                let pre_s = pre.wands[ww].slots[ss];
+                let post_s = post.wands[ww].slots[ss];
+                if pre_s.revealed && (!post_s.revealed || pre_s.effect != post_s.effect) {
+                    self.eliminated[ww][ss] = 0;
+                }
+            }
+        }
+
         let Action::Cast { wand, dir } = action else {
             return;
         };

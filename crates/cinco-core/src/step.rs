@@ -325,12 +325,22 @@ pub(crate) fn collect_item_at<T: Trace>(
 ) -> Option<Item> {
     let idx = state.item_at(pos)?;
     let item = state.remove_item(idx);
-    if state.locked_treasure == Some(pos) {
+    apply_collected_item(state, item, defer_book_reveal, trace);
+    Some(item.kind)
+}
+
+pub(crate) fn apply_collected_item<T: Trace>(
+    state: &mut GameState,
+    item: FloorItem,
+    defer_book_reveal: bool,
+    trace: &mut T,
+) {
+    if state.locked_treasure == Some(item.pos) {
         unlock_all_locks(state, trace);
     }
     trace.on_event(TraceEvent::ItemCollected {
         kind: item.kind,
-        pos,
+        pos: item.pos,
     });
     match item.kind {
         Item::Key => {
@@ -359,7 +369,6 @@ pub(crate) fn collect_item_at<T: Trace>(
             state.score += 5;
         }
     }
-    Some(item.kind)
 }
 
 pub(crate) fn reveal_random_slot(state: &mut GameState) {
