@@ -33,7 +33,7 @@ Every entry below combines the **verbatim official Portuguese name** from *Cinco
 | 20 | **Teleporte** | Teleport | Teleports Wizard to the beam's end tile — **blocked** if that tile was occupied at cast start (even if an earlier slot killed the occupant). |
 | 21 | **Teleporte Outro** | Teleport Other | Randomly teleports every animal and item on the beam off the beam (animals avoid Wizard + orthogonal neighbors). |
 | 22 | **Dormir** | Sleep | Puts **all animals** on the beam to sleep (immobilized until hit, or — for foes — until Wizard/Scarecrow stands open-adjacent). |
-| 23 | **Polimorfo** | Polymorph | Transforms animals on the beam into random other species (preserving damage taken; lethal if `new_max_hp <= damage`) and items into random other non-Key treasures. |
+| 23 | **Polimorfo** | Polymorph | Transforms animals on the beam into random other species (preserving damage taken; lethal if `new_max_hp <= damage`) and items into random other items (**including `Key`**!). |
 | 24 | **Duplicar** | Duplicate | Clones animals (preserving HP, status, faction) and items (respecting 10-treasure cap) onto an open tile perpendicular to the **local beam direction**. |
 | 25 | **Esgotar** | Drain | Strips all active `Streak` upgrades from upgraded animals on the beam (only sampled when `Streak` animal upgrades are active). |
 | 26 | **O Tóxico** | Toxic | Poisons **all animals** on the beam: deals 1 dmg and skips their turn every **5 actions** (ticks even while asleep; triggers `Golden` if lethal!). |

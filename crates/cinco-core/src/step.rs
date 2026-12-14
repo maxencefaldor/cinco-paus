@@ -1258,13 +1258,14 @@ fn apply_polymorph<T: Trace>(state: &mut GameState, ctx: &mut CastCtx, trace: &m
         }
     }
 
-    // 2. Polymorph Items on beam into `{1..=4} \ {old_kind}` (never `Key = 0`).
+    // 2. Polymorph Items on beam into `{0..=4} \ {old_kind}` (CAN roll `Key = 0`!
+    // `[VERIFIED: effects eff_o71_23_poly_gem_roll0]`).
     for &pos in ctx.beam.tiles() {
         if let Some(idx) = state.item_at(pos) {
             let old = state.items[idx].kind as usize;
             let new_id = loop {
                 let k = state.rng.next_index(5);
-                if k != 0 && k != old {
+                if k != old {
                     break k as u8;
                 }
             };

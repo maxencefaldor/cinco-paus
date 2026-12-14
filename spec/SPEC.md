@@ -252,7 +252,7 @@ function beam_trace(origin, dir, mods, animal_mask):
   - **`LeftRoot (19)`:** Refuses to root (and stays unrevealed) on the last remaining `Charge` across `wands[0..5]`.
   - **`Blood (14)`:** Resets triggering tile's `blood = 1` before `splatter_blood`.
   - **`TeleportOther (21)`:** `Animal`s then `Item`s in beam order; row-major free pool excluding beam, `Wizard` + orthogonal neighbors, and occupied tiles; `Shuffle(pool) -> pool[0]`.
-  - **`Polymorph (23)`:** `Animal`s (`next_index(5) != old`, preserving damage taken), then `Item`s (`next_index(5) not in {0, old}`), then deaths of polymorphed `Animal`s.
+  - **`Polymorph (23)`:** `Animal`s (`next_index(5) != old`, preserving damage taken), then `Item`s (`next_index(5) != old`, **can roll `Key = 0`** `[VERIFIED: effects eff_o71_23_poly_gem_roll0]`), then deaths of polymorphed `Animal`s.
   - **`TheEarthquake (49)`:** If beam touches `(2, 2)` and `>= 1` on-board non-`Wizard` actor exists, consumes **`18` fixed shake floats** before dealing `1` dmg to every non-`Wizard` actor.
 - **Ghost & Sleeping Combat (`[VERIFIED: fan_quirks c5a, c14a–c14e]`):**
   - Hostile `Ghost` attacking awake Friendly `Ghost` **kills it directly** (no flee/push; consumes both attacker & target `ai_dirs` shuffles).

@@ -584,6 +584,19 @@ fn effect_23_polymorph_preserves_damage_handles_lethal_and_transforms_items() {
     set_wand(&mut s2, 0, 1, &[Effect::Polymorph, Effect::Instant]);
     cast(&mut s2, 0, Dir::East);
     assert_eq!(s2.actor_len, 1, "3-damage Rooster must die on polymorph");
+
+    // 3. Item Polymorph CAN roll `Item::Key (0)` (`[VERIFIED: effects eff_o71_23_poly_gem_roll0]`).
+    let mut s3 = open_zone(Pos::new(0, 2));
+    s3.rng = MonkeyRng::new(520_208);
+    let _ = s3.rng.next_f32(); // match cold shimmer before draw 1 (`int(f*5) == 0`)
+    add_item(&mut s3, Item::Gem, Pos::new(2, 2));
+    set_wand(&mut s3, 0, 1, &[Effect::Polymorph, Effect::Savings]);
+    cast(&mut s3, 0, Dir::East);
+    assert_eq!(
+        s3.items[0].kind,
+        Item::Key,
+        "Polymorph on a Gem must accept 0 (Key) when Int(Rnd()*5) == 0"
+    );
 }
 
 #[test]

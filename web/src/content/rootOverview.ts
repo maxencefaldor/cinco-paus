@@ -66,8 +66,8 @@ export const ROOT_CHAPTER: DocChapter = {
         {
           type: 'callout',
           variant: 'warning',
-          title: 'Why the Portuguese Text Splits "animais" from "inimigos"',
-          body: 'Michael Brough’s Portuguese tooltips are **mechanically literal**. Whenever an effect text says **`animais`** (*"Bate os animais"*, *"Mata os animais..."*), the engine targets **every non-`Wizard` actor (`idx > 0`) — including your own `Friend`s and `Scarecrow`!** Only **four** `Wand` `Effect`s literally check `!friendly` (*`inimigos`*, i.e. strictly `Foe`-only): **`4 Password`** (*"Duplo-bate os inimigos"*), **`28 TheMirror`** (*"Mata um inimigo"* for its off-beam victim, though a `Friend` on the beam still triggers it), **`29 Additional`** (*"Bate inimigo"*), and **`48 ExpensiveKill`** (*"Matar inimigo com mais de uma saúde"*). Every other offensive effect — `Attack (0)`, `Fire (1)`, `Debris (2)`, `Explosion (3)`, `FinishOff (10)`, `Goliath (11)`, `OddAndEven (12)`, `ExactTarget (13)`, `Blood (14)`, `Sleep (22)`, `Toxic (26)`, `TheEarthquake (49)`, and `Haruspex +6` — hits `Friend`s and `Scarecrow` indiscriminately.',
+          title: 'Friendly Fire Law: Why the Portuguese Text Splits "animais" from "inimigos"',
+          body: 'Normally every creature on the board is hostile — **except** when you create allies via `Mask (6)` (charmed `Ghost`), `Frog Statue (4)` (charmed `Frog`/`Lizard`/`Rooster`), or `Scarecrow (5)` (5-HP decoy). Most wands have **friendly fire ON**, and Michael Brough’s Portuguese wording tells you *literally* which ones spare your allies: whenever a tooltip says **`animais`** (*"Bate os animais"*, *"Impede os animais"* — `Attack`, `Fire`, `Debris`, `Explosion`, `FinishOff`, `Goliath`, `OddAndEven`, `ExactTarget`, `Blood`, `Sleep`, `Toxic`, `TheEarthquake`, `Haruspex +6`), it hits **your own Friends and Scarecrow too**. Only **four** `Wand` `Effect`s say **`inimigos`** and safely spare allies: **`Password (4)`**, **`Additional (29)`**, **`ExpensiveKill (48)`**, and **`TheMirror (28)`** (its off-beam victim is strictly a `Foe`, though shooting a `Friend` on the beam still triggers it!).',
           traceIds: [
             'b1_friendly_eff0_attack',
             'b1_friendly_eff4_password',
@@ -93,7 +93,7 @@ export const ROOT_CHAPTER: DocChapter = {
             '**Root (This Chapter):** Canonical ontology, the `animais` vs. `inimigos` law, and the v1.10 bit-exact verification standard.',
             '**Trunk (7 Core Mechanics Chapters):** Step-by-step formal specifications of the `Turn Resolution Pipeline`, `Wand Sampling & Bayesian Deduction`, `Beam Geometry & Cast Laws`, `Animal AI & Bipartite Parity`, `Procedural Zone 1–5 & Secret Room Atlas`, `Treasure Economy, Caps & Modals`, and `50-Game Streak Meta-Strategy` — each paired with verified pseudocode and interactive labs.',
             '**Wide Leaves (Complete Reference Catalogs):** Searchable bilingual (`PT` / `EN`) reference databases for all **50 `Effect`s**, **5 `Animal`s** + **`Scarecrow`** + **20 `Streak` `Animal` Upgrades**, **10 `Artifact`s** + **80 `Artifact` Upgrades**, and **5 `Item`s**.',
-            '**Formal Theorems, Expert Playbook & Weird Situations:** All **7 mathematical theorems** with exact KaTeX proofs and Monte Carlo benchmarks, **25 phase-indexed mastery heuristics**, and **18 verified engine edge cases** with exact live trace IDs.',
+            '**Formal Theorems, Expert Playbook & Weird Situations:** All **7 mathematical theorems** with exact KaTeX proofs and Monte Carlo benchmarks, **28 phase-indexed mastery heuristics**, **25 debunked myths**, and **21 verified engine edge cases** with exact live trace IDs.',
           ],
         },
         {
