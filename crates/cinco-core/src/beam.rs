@@ -294,10 +294,9 @@ pub fn trace(
                     beam.touched_outer |= 1 << (side as u8);
                 }
                 if (visited & (1 << next.index())) != 0 {
-                    // Terminates right before re-entering Wizard / loop tile.
-                    if wrap {
-                        beam.used_wrap = true;
-                    }
+                    // Terminates right before re-entering Wizard / loop tile without
+                    // advancing onto a new tile, so `41` Wrap is NOT revealed
+                    // (`[VERIFIED: full_game_replay full_game_unsynced_run1_01_z1]`).
                     if refl {
                         beam.used_reflection = true;
                     }

@@ -164,6 +164,11 @@ impl WandBelief {
                 .end_tile()
                 .is_some_and(|e| pre.actor_at(e).is_some_and(|i| i > 0));
 
+        let mut obs_visited = 1u32 << wiz.index();
+        for &p in obs_beam.tiles() {
+            obs_visited |= 1u32 << p.index();
+        }
+
         // Beam-modifier eliminations from the observed beam stop condition.
         if !obs_beam.used_short
             && !short_stopped_on_animal
@@ -173,7 +178,7 @@ impl WandBelief {
             let blocked_edge = edge_wall(&pre.h_walls, &pre.v_walls, end, end_dir) != WallKind::Open;
             if blocked_edge {
                 if let Some(next) = end.step(end_dir) {
-                    if next != wiz {
+                    if (obs_visited & (1u32 << next.index())) == 0 {
                         elim |= 1u64 << (Effect::Penetration as u8);
                     }
                 } else {
@@ -183,7 +188,7 @@ impl WandBelief {
                         Dir::North => Pos::new(end.x, 4),
                         Dir::South => Pos::new(end.x, 0),
                     };
-                    if wrapped != wiz {
+                    if (obs_visited & (1u32 << wrapped.index())) == 0 {
                         elim |= 1u64 << (Effect::Wrap as u8);
                     }
                 }
@@ -251,12 +256,23 @@ impl WandBelief {
             if let Some(side) = obs_beam.end_outer
                 && let Some(end) = obs_beam.end_tile()
             {
+                let wrapped = match side {
+                    Dir::West => Pos::new(4, end.y),
+                    Dir::East => Pos::new(0, end.y),
+                    Dir::North => Pos::new(end.x, 4),
+                    Dir::South => Pos::new(end.x, 0),
+                };
                 let slot = match side {
                     Dir::West | Dir::East => end.y,
                     Dir::North | Dir::South => end.x,
                 };
                 let new_exit = crate::Door::new(side, slot);
-                if new_exit != pre.exit && new_exit != post.exit {
+                // An unrevealed `Wrap` wrapping onto an already-visited tile stays unrevealed
+                // AND suppresses `end_outer`, so only eliminate `TheExit` when wrap target is unvisited.
+                if (obs_visited & (1u32 << wrapped.index())) == 0
+                    && new_exit != pre.exit
+                    && new_exit != post.exit
+                {
                     elim |= 1u64 << (Effect::TheExit as u8);
                 }
             }

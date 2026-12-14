@@ -2413,8 +2413,8 @@ fn belief_exact_positional_hardban_softban_weights_and_deductive_eliminations() 
     assert!(belief.slot_distribution(&s, 1, 0)[Effect::Drain as usize] > 0.0);
 
     // Deductive eliminations on cast + zone exit + Forget reset:
-    let mut s2 = open_zone(Pos::new(0, 2));
-    add_animal(&mut s2, Animal::Frog, Pos::new(2, 2)); // mid-beam
+    let mut s2 = open_zone(Pos::new(1, 2));
+    add_animal(&mut s2, Animal::Frog, Pos::new(3, 2)); // mid-beam (with interior (2,2) open for Thorns)
     set_wand(&mut s2, 0, 2, &[]); // all hidden Password (dud cast)
     let mut b = WandBelief::new();
     let pre = s2;
@@ -2453,6 +2453,7 @@ fn belief_exact_positional_hardban_softban_weights_and_deductive_eliminations() 
     );
 
     // Zone exit with 1 charge remaining unchanged -> eliminates Savings!
+    s2.actors[0].pos = Pos::new(0, 2);
     s2.exit = Door::new(Dir::West, 2);
     let pre_exit = s2;
     assert!(step(&mut s2, Action::Move(Dir::West), &mut NoopTrace));
@@ -3687,4 +3688,110 @@ fn batch_d_mushrooms_scarecrow_exclusion_and_upgrades() {
     assert!(s_50.actors[f_slp].poisoned);
     assert_eq!(s_50.actors[f_slp].poison_wand, 6);
     assert_eq!(s_50.actors[f_slp].toxic_counter, 1, "Toxic ticked on turn 1 while Frog slept");
+}
+
+#[test]
+fn full_game_replay_wrap_onto_visited_origin_does_not_reveal() {
+    // Verified on `full_game_replay.jsonl` (`full_game_unsynced_run1_01_z1`):
+    // When a `Wrap` (`41`) beam crosses an outer border directly onto an already-visited
+    // tile (`origin`), it terminates without advancing onto a new tile and does NOT reveal `Wrap`.
+    let mut s = open_zone(Pos::new(0, 0));
+    s.wands[0].slots[0] = WandSlot {
+        effect: Effect::Wrap,
+        revealed: false,
+    };
+    assert!(step(&mut s, Action::Cast { wand: 0, dir: Dir::East }, &mut NoopTrace));
+    assert!(
+        !s.wands[0].slots[0].revealed,
+        "Wrap onto visited origin must NOT reveal Wrap"
+    );
+
+    // Contrast: wrapping across an outer border onto an unvisited tile DOES reveal `Wrap`.
+    let mut s2 = open_zone(Pos::new(2, 0));
+    s2.wands[0].slots[0] = WandSlot {
+        effect: Effect::Wrap,
+        revealed: false,
+    };
+    assert!(step(&mut s2, Action::Cast { wand: 0, dir: Dir::West }, &mut NoopTrace));
+    assert!(
+        s2.wands[0].slots[0].revealed,
+        "Wrap onto unvisited tile across outer border must reveal Wrap"
+    );
+}
+
+#[test]
+fn full_game_replay_bfs2_multiwave_prefers_fewer_ally_blockers() {
+    // Verified on `full_game_replay.jsonl` (`full_game_unsynced_run1_02_z2`, `_03_z3`):
+    // Multi-wave ally-avoidance BFS defers further `occ_mask` tiles inside Wave 1 to Wave 2,
+    // preferring a route through 1 ally blocker over a shorter route through 2 ally blockers.
+    //
+    // Layout (row 0 = Wizard at (4,0)):
+    // Mover Frog at (0,2); open choices: North -> (0,1) (blocked by TWO sleeping Frogs at (1,1) & (2,1)
+    // inside a walled tunnel to (4,0)), or South -> (0,3) (longer tunnel through only ONE sleeping Frog at (2,3)
+    // leading to (4,0)).
+    let mut s = open_zone(Pos::new(4, 0));
+    // Wall off all rows except two isolated corridors from (0,2):
+    // Upper corridor: (0,2) -> (0,1) -> (1,1)[sleep] -> (2,1)[sleep] -> (3,1) -> (4,1) -> (4,0)
+    // Lower corridor: (0,2) -> (0,3) -> (1,3) -> (2,3)[sleep] -> (3,3) -> (4,3) -> (4,2) -> (4,1) -> (4,0)
+    set_wall(&mut s, Pos::new(0, 2), Dir::East, WallKind::Wall);
+    set_wall(&mut s, Pos::new(0, 1), Dir::North, WallKind::Wall);
+    set_wall(&mut s, Pos::new(1, 1), Dir::North, WallKind::Wall);
+    set_wall(&mut s, Pos::new(2, 1), Dir::North, WallKind::Wall);
+    set_wall(&mut s, Pos::new(3, 1), Dir::North, WallKind::Wall);
+    set_wall(&mut s, Pos::new(1, 1), Dir::South, WallKind::Wall);
+    set_wall(&mut s, Pos::new(2, 1), Dir::South, WallKind::Wall);
+    set_wall(&mut s, Pos::new(3, 1), Dir::South, WallKind::Wall);
+    set_wall(&mut s, Pos::new(1, 3), Dir::North, WallKind::Wall);
+    set_wall(&mut s, Pos::new(2, 3), Dir::North, WallKind::Wall);
+    set_wall(&mut s, Pos::new(3, 3), Dir::North, WallKind::Wall);
+    set_wall(&mut s, Pos::new(0, 3), Dir::South, WallKind::Wall);
+    set_wall(&mut s, Pos::new(1, 3), Dir::South, WallKind::Wall);
+    set_wall(&mut s, Pos::new(2, 3), Dir::South, WallKind::Wall);
+    set_wall(&mut s, Pos::new(3, 3), Dir::South, WallKind::Wall);
+    set_wall(&mut s, Pos::new(4, 3), Dir::South, WallKind::Wall);
+    set_wall(&mut s, Pos::new(4, 2), Dir::West, WallKind::Wall);
+
+    let mover = add_animal(&mut s, Animal::Frog, Pos::new(0, 2));
+    for p in [Pos::new(1, 1), Pos::new(2, 1), Pos::new(2, 3)] {
+        let idx = add_animal(&mut s, Animal::Frog, p);
+        s.actors[idx].asleep = true;
+    }
+
+    // Wizard casts harmlessly West (stays at (4,0)); mover Frog runs multi-wave BFS #2.
+    cast(&mut s, 0, Dir::West);
+    assert_eq!(
+        s.actors[mover].pos,
+        Pos::new(0, 3),
+        "Multi-wave BFS #2 must pick the 1-blocker Wave-1 corridor over the 2-blocker Wave-2 corridor"
+    );
+}
+
+#[test]
+fn full_game_replay_teleport_other_reappends_teleported_actor() {
+    // Verified on `full_game_replay.jsonl` (`full_game_unsynced_run1_03_z3`):
+    // `TeleportOther` (`21`) removes each teleported animal from `actors` and re-appends it
+    // to the end, matching Cinco Paus's `List.Remove` + `List.AddLast`.
+    let mut s = open_zone(Pos::new(0, 0));
+    s.wands[0].slots[0] = WandSlot {
+        effect: Effect::TeleportOther,
+        revealed: false,
+    };
+    s.wands[0].slots[1] = WandSlot {
+        effect: Effect::Instant,
+        revealed: true,
+    };
+    let _frog = add_animal(&mut s, Animal::Frog, Pos::new(2, 0)); // idx 1 (on East beam)
+    let _lizard = add_animal(&mut s, Animal::Lizard, Pos::new(4, 4)); // idx 2 (off beam)
+    assert!(step(&mut s, Action::Cast { wand: 0, dir: Dir::East }, &mut NoopTrace));
+    assert_eq!(s.actor_len, 3);
+    assert_eq!(
+        s.actors[1].kind,
+        ActorKind::Animal(Animal::Lizard),
+        "untouched Lizard shifted down to idx 1"
+    );
+    assert_eq!(
+        s.actors[2].kind,
+        ActorKind::Animal(Animal::Frog),
+        "teleported Frog re-appended to end (idx 2)"
+    );
 }

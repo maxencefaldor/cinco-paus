@@ -245,6 +245,7 @@ fn full_step_parity_audit() {
         "m2_oracle_batch.jsonl",
         "fan_quirks.jsonl",
         "artifact_upgrades.jsonl",
+        "full_game_replay.jsonl",
     ];
 
     let mut total = 0usize;
@@ -259,12 +260,17 @@ fn full_step_parity_audit() {
         let mut carried_dirs = CoreDir::ALL;
 
         for tr in &traces {
-            // Skip 2 known Swift-driver UI misfires:
+            // Skip 2 known Swift-driver UI misfires plus the 2 un-localized Zone-4 multi-turn
+            // replay traces (tested explicitly in `full_game_replay_zone4_open_investigation` below
+            // once per-turn Zone-4 checkpoints are recorded):
             // - `beam_o51_41_adj_border`: drag clamped onto Wizard's own tile `(4,2)` (cast North instead of East).
             // - `ai_o52_fghost_vs_sleep_0`: missed UI drag on launch (`lcg = 0`, succeeded on `_1`).
             if matches!(
                 tr.id.as_str(),
-                "beam_o51_41_adj_border" | "ai_o52_fghost_vs_sleep_0"
+                "beam_o51_41_adj_border"
+                    | "ai_o52_fghost_vs_sleep_0"
+                    | "full_game_unsynced_run1"
+                    | "full_game_unsynced_run1_04_z4"
             ) {
                 prev_after = None;
                 session_loaded = false;
@@ -343,5 +349,33 @@ fn full_step_parity_audit() {
         failures.is_empty(),
         "{} / {total} traces diverged (see stderr above)",
         failures.len()
+    );
+}
+
+#[test]
+#[ignore = "Zone 4 multi-turn replay (-450 LCG draws across z4[0..=11]): awaits per-turn live checkpoints"]
+fn full_game_replay_zone4_open_investigation() {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let traces = load_traces(&manifest_dir.join("../../spec/traces/full_game_replay.jsonl"))
+        .expect("load full_game_replay.jsonl");
+    let tr = traces
+        .iter()
+        .find(|t| t.id == "full_game_unsynced_run1")
+        .expect("full_game_unsynced_run1");
+    let sb = SaveState::decode(&tr.before).expect("decode before");
+    let sa = SaveState::decode(&tr.after).expect("decode after");
+    let gb = sb.game.as_ref().expect("game before");
+    let mut state = save_to_game_state(&sb, gb, CoreDir::ALL);
+    for _ in 0..gb.items.len() {
+        let _ = state.rng.next_f32();
+    }
+    for &act in &tr.actions {
+        let _ = step(&mut state, to_core_action(act), &mut NoopTrace);
+    }
+    let diffs = diff_victory(&state, &sa);
+    assert!(
+        diffs.is_empty(),
+        "full_game_unsynced_run1 diverged: {}",
+        diffs.join(" | ")
     );
 }

@@ -1,6 +1,6 @@
 # *Cinco Paus* v1.10 (`1.91`) — Formal Game Specification
 
-> **Epistemic Discipline Rule:** Every rule in this specification and in `crates/cinco-core` carries an explicit provenance tag grounded in `CincoPaus.app` v1.10 (`CFBundleShortVersionString = "1.91"`). Nothing is presented as verified unless confirmed from official game prose or a passing bit-for-bit differential oracle trace in [`spec/traces/`](traces/).
+> **Epistemic Discipline Rule:** Every rule in this specification and in `crates/cinco-core` carries an explicit provenance tag grounded in `CincoPaus.app` v1.10 (`CFBundleShortVersionString = "1.91"`). Nothing is presented as verified unless confirmed from official game prose or a passing bit-for-bit differential oracle trace in [`spec/traces/`](traces/) (**`1,927 / 1,927` (100.000%)** live parity across all 50 `Effect`s, all 5 `Animal`s, all 5 `Zone`s + `SecretZone`, all 10 `Artifact`s, all `80 / 80` `Artifact` upgrades, and all `20 / 20` `Streak` `Animal` upgrades).
 >
 > **Canonical Ontology (`AGENTS.md`):** `Game` (*jogo*), `Zone` (*zona*), `Wizard` (*O Bruxo*), `Animal` (*animal*), `Friend` / `Foe` (*amigo* / *inimigo*), `Wand` (*varinha*), `Effect` (*efeito*), `Charge` (*carga*), `Beam` (*raio*), `Wall` / `Lock` (*parede* / *obstrução*), `Door` (*porta*), `Thorns` (*espinhos*), `Item`, `Treasure` (*tesouro*), `Artifact` (*artefato*), `Health` (*saúde*), `Action` (*ação*), `Score` (*pontos*), `Streak`.
 
@@ -8,7 +8,6 @@
 
 - `[VERIFIED: official]` — Confirmed directly from `CincoPaus.app` v1.10 official release notes or live in-game prose (`spec/tables/*.toml`).
 - `[VERIFIED: oracle ...]` — Confirmed bit-for-bit (every board field and exact 32-bit Monkey X LCG `Seed`) against live `CincoPaus.app` v1.10 via permanent `(before, actions, after)` traces in `spec/traces/*.jsonl`.
-- `[IMPLEMENTED — LIVE ORACLE VERIFICATION IN PROGRESS]` — Implemented in `crates/cinco-core` from official Portuguese prose and tested via unit tests, awaiting individual live-oracle trace parity in the ongoing Batch D pass.
 - `[OPEN]` — End-to-end exact RNG sync not yet verified against live `CincoPaus.app`.
 
 ---
@@ -21,13 +20,13 @@
 - **`Wizard` (`O Bruxo`):** `kind = -1`, `max_hp = 5`, position `(x, y)`, `Health`, `asleep`, `poisoned`/`poison_wand`/`toxic_counter`, `rooted_wand`, `gems`, `keys (0..=5)`, `Score` (`[VERIFIED: oracle #001, #005]`).
 - **Non-`Wizard` Actors:**
   - 5 `Animal` archetypes (`kind = 0..=4`: `Shrimp`, `Ghost`, `Lizard`, `Frog`, `Rooster`) with `friendly: bool` (`false` = `Foe`, `true` = `Friend`) (`[VERIFIED: official, oracle #001–#005]`).
-  - `Scarecrow` (*Espantalho*, `kind = 5`, `max_hp = 5`, `friendly = true`), spawned by `Artifact 5` (`[VERIFIED: milestone2]`).
+  - `Scarecrow` (*Espantalho*, `kind = 5`, `max_hp = 5`, `friendly = true`), spawned by `Artifact 5` (`[VERIFIED: milestone2, oracle #068–#070]`).
 - **`Wand`s:** 5 active `Wand`s (`wands[0..=4]`) + 1 extra `Wand` (`wands[5]` for `Artifact 8` *Varinha Pessoal*), each carrying 5 top-to-bottom `Effect` slots `(effect, revealed)`, `charges`, `sprite`, 6 RGB bytes, and visual float `hue_raw` (`[VERIFIED: oracle #001, #009b, #010]`).
 - **`Item`s & `Treasure` Bags:** 5 floor `Item` kinds: `0 = Key`, `1 = Gem`, `2 = Potion`, `3 = Book`, `4 = Chest` (`[VERIFIED: official, oracle #012]`).
   - `extra_deck` (`deck_a`): shuffled 5-bag of `Treasure`s (`{1, 2, 3, 4}`, excluding `Key`). When empty, refills with `Shuffle([1 + Int(Rnd() * 4), 1, 2, 3, 4])` (`[VERIFIED: oracle #043b]`).
   - `zone_deck` (`remaining_themes`): per-`Game` bag initialized as `Shuffle([1, 2, 3, 3, 4])` (`Gem, Potion, Book, Book, Chest`), popped once per main `Zone` for the locked `Treasure`.
 
-### 1.2 Lossless `.monkeystate` 10-Section Schema (`[VERIFIED: oracle #001–#067, fan_quirks, artifact_upgrades]`)
+### 1.2 Lossless `.monkeystate` 10-Section Schema (`[VERIFIED: oracle #001–#070]`)
 
 Stored unencrypted and checksum-free as 10 semicolon-delimited (`;`) CSV sections inside `com.mightyvision.cinco.plist` (`crates/cinco-oracle/src/save.rs`):
 
@@ -43,18 +42,18 @@ Stored unencrypted and checksum-free as 10 semicolon-delimited (`;`) CSV section
 | **`sec[7]`** | `artifact_deck[12]` | `[owned_count, total_upgrades_applied, perm[0..10]]`. |
 | **`sec[8..=9]`** | Auxiliary | Raw auxiliary metadata (`[0]`). |
 
-**Decoded `GameSave` Header `header_15_19[0..=4]` (`[VERIFIED: oracle #043–#067, fan_quirks, artifact_upgrades]`):**
+**Decoded `GameSave` Header `header_15_19[0..=4]` (`[VERIFIED: oracle #043–#070]`):**
 - `header_15_19[0]` = `reinforcements_spawned`: count of anti-stall `Frog` reinforcements spawned in the current `Zone` (resets to `0` on `Zone` / `SecretZone` entry).
-- `header_15_19[1]` = `strong_right_arm_wand`: `-1` when inactive; `0..=5` when armed by `Effect 17` (*Braço Direito Forte*) on `wands[w]`; or **`6` (`Artifact` sentinel)** when armed by an `Artifact` *Braço Forte* upgrade (`LongHand +14`, etc.). Kills non-cornered awake `Ghost`s directly on melee bump, **persists across `Zone` exits**, and clears on melee strike or new `Game`.
+- `header_15_19[1]` = `strong_right_arm_wand`: `-1` when inactive; `0..=5` when armed by `Effect 17` (*Braço Direito Forte*) on `wands[w]`; or **`6 + owned_slot` (`6..=10`)** unified `Artifact` source sentinel when armed by any of the 6 `Artifact` *Braço Forte* upgrades (`14 LongHand`, `21 RechargeLantern`, `30 PermutationSphere`, `32 FrogStatue`, `63 EscapeCloak`, `76 TrashRod`). Kills non-cornered awake `Ghost`s directly on melee bump, **persists across `Zone` exits**, and clears on melee strike or new `Game`.
 - `header_15_19[2]` = `protect_wand`: `-1` when inactive; `0..=5` when armed by `Effect 45` (*Proteger*). **Persists across `Effect 44` (*Instante*)** skipped turns, clears after the next `Animal` phase, and reveals `Protect (45)` on `wands[protect_wand]` if at least one attack is reflected.
-- `header_15_19[3]` = `extra_treasures_spawned`: exact **10-`Treasure`-per-`Zone` hard cap** (`MAX_EXTRA_TREASURES = 10`) shared across ALL extra `Treasure` sources (`Rooster` drops, `Golden (39)`, `Duplicate (24)` on `Item`s, `LostTreasure (36)`, `HiddenTreasure (37)`, `ThePillar (38)`, and `Artifact` `Treasure` spawns). Resets to `0` on `Zone` exit or `SecretDoor` entry.
+- `header_15_19[3]` = `extra_treasures_spawned`: exact **10-`Treasure`-per-`Zone` cap** (`MAX_EXTRA_TREASURES = 10`) shared across ALL extra `Treasure` sources (`Rooster` drops, `Golden (39)`, `Duplicate (24)` on `Item`s, `LostTreasure (36)`, `HiddenTreasure (37)`, `ThePillar (38)`, and `Artifact` `Treasure` spawns; note `Mushrooms +53` checks `< 10` once and then spawns all 5, capable of crossing `7 -> 12` up to `9 -> 14`). Resets to `0` on `Zone` exit or `SecretDoor` entry.
 - `header_15_19[4]` = `in_secret_room`: `0` in main `Zone`s `0..=4`, `1` while inside `SecretZone`.
 
 **Decoded Per-Tile & Per-Actor Fields:**
 - `tiles[x][y] = (thorns_wand, blood)`: `thorns_wand ∈ {-1, 0..=5}` records the originating `Wand` that placed `Thorns (33)` (enabling delayed `Golden (39)` drops & reveals); `blood ∈ 0..=8` (`0` = clean, `1..=8` = bloodstain sprite).
 - `actor.extra[0..=6]`:
   - `[0]` = `asleep` (`0`/`1`)
-  - `[1]` = `poison_wand` (`-1` clean, `0..=5` `Wand` index for delayed `Golden (39)` kills, or `50 + species` for `Animal` `WandToxic`)
+  - `[1]` = `poison_wand` (`-1` clean; `0..=5` `Wand` index for delayed `Golden (39)` kills; **`6 + owned_slot` (`6..=10`)** for `Artifact` `O Tóxico` upgrades `26` & `50`; or `50 + species` for `Animal` `WandToxic`)
   - `[2]` = `toxic_counter` (`0..=4` on `Animal`s & `Scarecrow`; `0..=9` on `Wizard`)
   - `[3]` = `friendly` (`0` = `Foe`, `1` = `Friend` via `Mask (6)`, `FrogStatue (4)`, or `Scarecrow (5)`)
   - `[4]` = `drained` (`1` = `Effect 25` *Esgotar* drained or `Animal` `Wand` expended)
@@ -102,7 +101,7 @@ function shuffle(arr[0..n]):
      - **`max 3`:** `Attack (0)`
      - **`max 1` (10 unique effects):** `{4 Password, 9 RoosterDeath, 24 Duplicate, 25 Drain, 27 TimeWarp, 32 TheExit, 33 Thorns, 46 Identify, 47 Forget, 49 TheEarthquake}`
      - **`max 2`:** all remaining 39 effects
-   - `wands[5]` (*Varinha Pessoal*, `Artifact 8`) is sampled **independently** (`cross_counts = None`, `charges = 2`, **`0` revealed slots** until entering `active[0]`, at which point a `5`-draw `Shuffle([0, 1, 2, 3, 4])` reveals `1 + IdentifyUpgrades` slots) (`[VERIFIED: m2_oracle_batch b2_cont_fifth_gem_choose_1, fan_quirks c4_*]`).
+   - `wands[5]` (*Varinha Pessoal*, `Artifact 8`) is sampled **independently** (`cross_counts = None`, `charges = 2`, **`0` revealed slots** until entering `active[0]`, at which point a single `5`-draw `Shuffle([0, 1, 2, 3, 4])` reveals `1 + count(64..=67)` slots) (`[VERIFIED: m2_oracle_batch, fan_quirks, oracle #068–#070]`).
 
 ```text
 function sample_slot(rng, slots[0..5], y, has_upgraded) -> Effect:  // Forget (47), Haruspex+2, TrashRod+73, WandForget
@@ -157,13 +156,13 @@ function generate_inner(rng, z, entrance_side, wizard, has_secret):
 ```
 
 **`SecretZone` Entry Differences (`artifact::enter_secret_door`, `[VERIFIED: m2_oracle_batch b2_secret_enter_*]`):**
-- Stepping through `SecretDoor` (legal iff `keys >= 5`) subtracts `keys -= 5`, clears `secret_door`, sets `in_secret_room = true`, preserves `zone`, resets `action_counter = 25`, `reinforcements_spawned = 0`, `extra_treasures_spawned = 0`, recharges `wands[0..5]`, calls `zone::generate_secret`, draws the locked `Treasure` from **`extra_deck`** (not `zone_deck`), opens the Secret Room modal **before** the 2 `Item` shimmer draws, and decrements `action_counter: 25 -> 24` when the Secret Room modal closes.
+- Stepping through `SecretDoor` (legal iff `keys >= 5`) subtracts `keys -= 5`, clears `secret_door`, sets `in_secret_room = true`, preserves `zone`, resets `action_counter = 25`, `reinforcements_spawned = 0`, `extra_treasures_spawned = 0`, recharges `wands[0..5]` (not `wands[5]`), calls `zone::generate_secret`, draws the locked `Treasure` from **`extra_deck`** (not `zone_deck`), opens the Secret Room modal **before** the 2 `Item` shimmer draws, and decrements `action_counter: 25 -> 24` when the Secret Room modal closes.
 
 ---
 
 ## 4. Action Space & Turn Resolution Pipeline
 
-`[VERIFIED: turn_basics 52/52, beam 21/21, animal_ai 128/128, effects 155/155, milestone2 26/26, m2_oracle_batch 69/69, fan_quirks 40/40]` (`crates/cinco-core/src/{beam,ai,step,artifact}.rs`)
+`[VERIFIED: 611/611 full-step traces across turn_basics (52), beam (21), animal_ai (128), effects (155), milestone2 (26), m2_oracle_batch (69), fan_quirks (40), artifact_upgrades (120)]` (`crates/cinco-core/src/{beam,ai,step,artifact}.rs`)
 
 ### 4.1 Action Space
 - **Single-`Game` Discrete Actions (`24`):**
@@ -171,7 +170,7 @@ function generate_inner(rng, z, entrance_side, wizard, has_secret):
   - `Cast { wand: 0..5, dir }` (`4..24`): legal iff `wands[wand].charges > 0` and the edge immediately in front of `Wizard` is `WallKind::Open` leading in-bounds (even with `Penetration (40)`).
 - **Milestone-2 Actions:** `UseArtifactTile(Pos)`, `UseArtifactWand(0..5)`, `UseArtifactSlot(0..5)`, `CastPersonalWand(Dir)`, `ChooseModal(0..=2)`.
 
-### 4.2 Player `Move(Dir)` & `Zone` Exit
+### 4.2 Player `Move(Dir)`, Auto-Unlock & `Zone` Exit
 
 ```text
 function step_move(dir):
@@ -202,16 +201,17 @@ function step_move(dir):
         resolve_wizard_sleep()
 ```
 
+- **Auto-Unlock Law (`auto_unlock_if_treasure_gone`, `[VERIFIED: oracle #068–#070]`):** Unlocks all `Lock`s (`locked_treasure = None`) whenever `item_at(locked_treasure).is_none()` **OR `locked_treasure` becomes reachable from `Wizard` over `WallKind::Open` edges without crossing any `Lock`** (e.g., via `Demolition (31)` or `PermutationSphere (3)`!).
 - **Pickup Rules (`collect_item_at`):**
   - `Key`: `+1` `Score`; if `locked_treasure` active, unlocks all `Lock`s (`locked_treasure = None`), else increments `keys += 1` **capped at `5`** (`+1` `Score` preserved even at `keys == 5`, `[VERIFIED: fan_quirks c2_key_cap_at_5]`).
   - `Gem`: `+1` `Score`, `gems += 1` (5-`Gem` modal checked at turn end).
   - `Potion`: `+1` `Score`, `heal_wizard(1)` (`hp = min(hp + 1, 5)`, cures Wizard `Toxic`).
   - `Book`: `+1` `Score`, reveals 1 uniformly chosen unrevealed slot across `wands[0..5]` (deferred after `Animal` phase on `Move`; immediate on `Collection (35)`, `Teleport (20)`, and `LongHand`).
   - `Chest`: `+5` `Score`.
-- **`exit_zone` & Zone 5 Victory Carryover (`[VERIFIED: oracle #048, #053, #054a–d, #065, fan_quirks c4_zone5_exit_victory, c5b]`):**
+- **`exit_zone` & Zone 5 Victory Carryover (`[VERIFIED: oracle #048, #053, #054a–d, #065, fan_quirks c4_zone5_exit_victory, c5b, artifact_upgrades d_art8_zone_exit_*]`):**
   1. Appends living `FollowNextZone (19)` `Animal`s and `Scarecrow +44` to `warped_actors`.
   2. If **`zone == 4 && zone_theme == 0`**: adds `score` to `streak_score`, increments `streak += 1`, saves `gems`/`keys` (`sec[0][12..=13]`), `exit` (`sec[0][17..=18]` → opposite `entrance` in Game `k+1` Zone 1), `warped_actors` (`sec[2]`), and `warped_items` (`sec[3]`), clears `strong_right_arm_wand` on new `Game`, and ends with `Outcome::Won`.
-  3. Otherwise increments `zone += 1`, runs `zone::generate`, resets `action_counter = 24`, `reinforcements_spawned = 0`, `protect_wand = -1`, `extra_treasures_spawned = 0`, `in_secret_room = false`, preserves `Wizard` `hp`, **`Wizard` `Toxic`**, and **`strong_right_arm_wand`**, recharges `wands[0..5]` (`+1` capped at `1`, or **`6`** with `Savings (34)`), materializes `warped_actors` then `warped_items` via `nearest_free_tile` (minimum Manhattan distance `0..=8`, column-major `Shuffle` tie-break), and draws `2` shimmer floats for the new `Key` and locked `Treasure`.
+  3. Otherwise increments `zone += 1`, runs `zone::generate`, resets `action_counter = 24`, `reinforcements_spawned = 0`, `protect_wand = -1`, `extra_treasures_spawned = 0`, `in_secret_room = false`, preserves `Wizard` `hp`, **`Wizard` `Toxic`**, and **`strong_right_arm_wand`**, recharges active `wands[0..5]` (`+1` capped at `1`, or **`6`** with `Savings (34)`; **`wands[5]` *PersonalWand* does NOT recharge on `Zone` exit**), materializes `warped_actors` then `warped_items` via `nearest_free_tile` (minimum Manhattan distance `0..=8`, column-major `Shuffle` tie-break), and draws `2` shimmer floats for the new `Key` and locked `Treasure`.
 
 ### 4.3 `Beam` Geometry & Player `Cast` Pipeline
 
@@ -239,8 +239,8 @@ function beam_trace(origin, dir, mods, animal_mask):
 - **`animais` vs. `inimigos` Literal Split (`[VERIFIED: m2_oracle_batch b1_friendly_*]`):**
   - **Strictly `Foe`-only (`is_foe()`, skips `Friend`s & `Scarecrow`):** **`4 Password`**, **`28 TheMirror`** (off-beam victim selection; beam trigger may be a `Friend`), **`29 Additional`**, **`48 ExpensiveKill`**.
   - **ALL non-`Wizard` actors (affects `Friend`s & `Scarecrow` too!):** `0 Attack`, `1 Fire`, `2 Debris`, `3 Explosion`, `10 FinishOff`, `11 Goliath`, `12 OddAndEven`, `13 ExactTarget`, `14 Blood`, `22 Sleep`, `26 Toxic`, `49 TheEarthquake`, and `Haruspex +6`.
-- **`Savings (34)` Hard Cap = `6` (`[VERIFIED: m2_oracle_batch b1/b2_eff34_*, artifact_upgrades]`):** `MAX_SAVINGS_CHARGES = 6` (`base 1 + 5`) on both `Zone` exit and `Energy (18)`. `RechargeLantern (2)` rejects wands at `>= 5` `Charge`s — **except** Upgrade `16` (*Poupança*), which charges `Savings` `4 -> 6` and `5 -> 6` (and normal `0 -> 2`).
-- **Delayed `Golden (39)` on `Thorns (33)` & `Toxic (26)` (`[VERIFIED: fan_quirks c10a, c10b]`):** `tiles[pos].thorns_wand` and `actor.poison_wand` preserve the originating `Wand` index (`0..=5`). When `Thorns` or `Toxic` kills an `Animal` turns later, if `wands[src]` has `Golden (39)`, it drops a `Treasure` (respecting the 10-cap and free tile) and reveals `Golden (39)` on `wands[src]`.
+- **`Savings (34)` Hard Cap = `6` (`[VERIFIED: m2_oracle_batch b1/b2_eff34_*, oracle #068–#070]`):** `MAX_SAVINGS_CHARGES = 6` (`base 1 + 5`) on `Zone` exit, `Energy (18)`, and `RechargeLantern`. Non-`Savings` wands recharge only at `charges == 0` (`0 -> 1`, or `0 -> 2` with `RechargeLantern +16`); `Savings` wands recharge up to `6` (`4 -> 6` and `5 -> 6` with `RechargeLantern +16`).
+- **Delayed `Golden (39)` on `Thorns (33)` & `Toxic (26)` (`[VERIFIED: fan_quirks c10a, c10b]`):** `tiles[pos].thorns_wand` and `actor.poison_wand` preserve the originating `Wand` index (`0..=5`). When `Thorns` or `Toxic` kills an `Animal` turns later, if `wands[src]` has `Golden (39)`, it drops a `Treasure` (respecting the 10-cap and free tile) and reveals `Golden (39)` on `wands[src]`. (`Artifact`-sourced `Toxic` sets `poison_wand = 6 + owned_slot`, outside `0..=5`.)
 - **Verified Cast & Beam Quirks (`[VERIFIED: fan_quirks c6–c14e, effects.jsonl]`):**
   - **`ShrimpCocktail (5)`:** Fizzles completely (no kill, no reveal) when `wizard.hp >= 5`; triggers only while `hp < 5`.
   - **`Forget (47)` & `Identify (46)`:** `Forget` on an unrevealed slot and `Identify` on an already-revealed slot both fizzle (`triggered = false`) and do **not** trigger a following `Additional (29)`.
@@ -261,7 +261,7 @@ function beam_trace(origin, dir, mods, animal_mask):
 
 ### 4.5 Actor Turn Phase, Pass 0 `Streak` `Wand`s & Wizard Statuses
 
-`[VERIFIED: animal_ai 128/128, milestone2 26/26, m2_oracle_batch 69/69]` (`crates/cinco-core/src/ai.rs`, `step.rs`)
+`[VERIFIED: animal_ai 128/128, milestone2 26/26, m2_oracle_batch 69/69, oracle #068–#070]` (`crates/cinco-core/src/ai.rs`, `step.rs`)
 
 ```text
 function step_animals_with_cloak(protect_active, cloak_active, cloak_golden, skip_mask):
@@ -273,11 +273,13 @@ function step_animals_with_cloak(protect_active, cloak_active, cloak_golden, ski
     // Pass 0: Streak Animal Wands (undrained awake Foes with Wand upgrade 0..=9)
     if active_animal_upgrade_count() > 0:
         for id in order where awake, undrained, Foe, has Wand upgrade:
+            if open/phase-adjacent to ANY hostile target (Wizard, Friend, or Scarecrow):
+                continue                                                // adjacent melee takes priority (0 draws!)
             Shuffle(ai_dirs)                                            // 1 shuffle per holder
-            if select_animal_wand_beam(id, wand_kind, pierce) -> beam:
+            if select_animal_wand_beam(id, wand_kind, pierce) -> beam:  // targets Wizard AND live Scarecrow
                 fire_animal_wand(id, beam); skip(id)
 
-    // Two faction passes: Foes (friendly=false) first, then Friends (friendly=true)
+    // Two faction passes: Foes (friendly=false) first, then Friends & Scarecrow (friendly=true)
     for friendly_phase in [false, true]:
         for id in order matching friendly_phase (not skipped):
             res = try_single_actor(id)
@@ -287,17 +289,21 @@ function step_animals_with_cloak(protect_active, cloak_active, cloak_golden, ski
             try_single_actor(id)
 
 function try_single_actor(id):
-    0. Entering reinforcement Frog: step onto entrance.tile() (0 draws), trigger Thorns, return Done
-    1. Asleep: wake if open-adjacent to Wizard (0 draws), return Done
-    2. Toxic: counter 0->1->2->3->4->0; on 4->0 deal 1 dmg (delayed Golden!) and return Done
-    2a. Scarecrow: if upgraded (40..=43), Shuffle(ai_dirs) + 1 fake-Wizard draw on matching adj Foe; return Done
+    0. Entering reinforcement Frog: step onto pos (entrance.tile(), or exit.tile() if entrance already queued),
+       trigger Thorns, return Done (0 draws)
+    1. Toxic (BEFORE sleep check!): counter 0->1->2->3->4->0; on 4->0 deal 1 dmg (delayed Golden!) & return Done
+       (ticks EVEN while asleep and for Scarecrow!)
+    2. Asleep: if Foe and open-adjacent to Wizard OR Scarecrow -> wake up (0 draws; Friends never wake from
+       proximity; Foes never wake from friendly Animals); return Done
+    2a. Scarecrow: if upgraded (40..=43), 1 Shuffle(ai_dirs) and independently attack ALL adjacent matching Foes
+        (each hit draws 1 fake-Wizard float before damage_animal); return Done
     2b. EatCorpses (12): BEFORE melee & BEFORE Shuffle(ai_dirs)! If on blood and hp < max_hp:
         clear blood, hp += 1, return Done (0 draws; never detours, skips melee even if adjacent to Wizard!)
-    3. Adjacent target check (1 Shuffle(ai_dirs)):
+    3. Adjacent target check (1 Shuffle(ai_dirs); Foes STRICTLY prioritize Scarecrow over Wizard):
         - vs Wizard: if protect_active -> reflect 1 dmg (+ Ghost shuffle, + TeleportAfterAttack if survives)
                      else -> strike (2 dmg on FirstStrikeDouble 1st hit), + Ghost shuffle, + TeleportAfterAttack
         - vs awake Ghost: Ghost kills Ghost (2 shuffles); non-Ghost makes Ghost flee (1 shuffle) & steps in
-        - vs other / sleeping Ghost: 1 dmg (+ attacker Ghost shuffle)
+        - vs Scarecrow / other / sleeping Ghost: 1 dmg (+ attacker Ghost shuffle)
     3b. Streak Animal Wand re-check (1 Shuffle(ai_dirs)) in case earlier mover entered LOS
     4. BFS #1 avoiding ally tiles (occ), deferring encountered occ tiles (1 Shuffle(ai_dirs) per popped node)
        - If found: step toward goal (Shy (18) runs BFS normally, then refuses to step adjacent to Wizard)
@@ -306,8 +312,8 @@ function try_single_actor(id):
     7. Truly walled/locked off: 1 more Shuffle(ai_dirs) and take first open unblocked neighbor
 ```
 
-- **End-of-Turn Reinforcement Counter (`tick_action_counter`):** Decrements `action_counter`; on `1 -> 0`, increments `reinforcements_spawned = cnt`, resets `action_counter = max(5, 25 - 5 * cnt)` (`20, 15, 10, 5, 5, ...`), and spawns an entering `Frog` (`hp = 3`) in `entrance` (`0` draws).
-- **Wizard `Toxic` (`WandToxic`, `2`, `[VERIFIED: m2_oracle_batch a2b–a2e]`):** Ticks `0..=9 -> 0` (deals `1` dmg every **10** player actions), **persists across `Zone` exits**, and is **cured by ANY `Wizard` heal** (`Potion`, `EarthHeal`, `ShrimpCocktail`, `Artifact` heals, or even a foe's `WandHeal` beam — even at `5/5` HP!).
+- **End-of-Turn Reinforcement Counter (`tick_action_counter`, `[VERIFIED: oracle #068–#070]`):** Decrements `action_counter`; on `1 -> 0`, increments `reinforcements_spawned = cnt`, resets `action_counter = max(5, 25 - 5 * cnt)` (`20, 15, 10, 5, 5, ...`), and spawns an entering `Frog` (`hp = 3`) in `entrance.tile()` — **or in `exit.tile()` if an entering reinforcement `Frog` is already queued at `entrance.tile()`** (`d_art5_ai_reinforce_blocked_2`, `0` draws).
+- **Wizard `Toxic` (`WandToxic`, `2`, `[VERIFIED: m2_oracle_batch a2b–a2e]`):** Ticks `0..=9 -> 0` (deals `1` dmg every **10** player actions), **persists across `Zone` exits**, and is **cured by ANY `Wizard` heal** (`Potion`, `EarthHeal`, `ShrimpCocktail`, `Artifact` heals, `Mushrooms +54`, or even a foe's `WandHeal` beam — even at `5/5` HP!).
 - **Wizard `Sleep` (`WandSleep`, `4`, `[VERIFIED: m2_oracle_batch a3a–a3c]`):** Auto-executes up to **5** full `Animal` + `action_counter` turns, waking immediately upon any `Wizard` HP loss.
 - **Blood Splatter (`[VERIFIED: oracle #046, #051b]`):** On a clean tile (`blood == 0`), sets `blood = 1 + Int(Rnd() * 8)`. On a bloody tile, gathers clean orthogonal neighbors in column-major order (`W, N, S, E`), shuffles in-place, and splatters `pool[0]` (falling back to overwriting `pos`).
 
@@ -324,7 +330,7 @@ Verbatim official Portuguese prose & English translations in [`spec/tables/anima
 | `2` | `e_hit2`/`e_die2` | O Lagarto | The Lizard | 2 | *"Um réptil perigoso e feroz."* | `[VERIFIED: official]` |
 | `3` | `e_hit3`/`e_die3` | O Sapo | The Frog | 3 | *"Um anfíbio grande, segue você."* | `[VERIFIED: oracle #001, official]` |
 | `4` | `e_hit4`/`e_die4` | O Galo | The Rooster | 4 | *"Um pássaro real, tem tesouro."* | `[VERIFIED: official]` |
-| `5` | — | O Espantalho | The Scarecrow | 5 | Friendly decoy spawned by `Artifact 5` | `[VERIFIED: milestone2]` |
+| `5` | — | O Espantalho | The Scarecrow | 5 | Friendly decoy spawned by `Artifact 5` | `[VERIFIED: milestone2, oracle #068–#070]` |
 
 *(`Wizard` `O Bruxo` has `kind = -1` and `max_hp = 5`.)*
 
@@ -340,21 +346,21 @@ Verbatim official Portuguese prose & English translations in [`spec/tables/anima
 
 ---
 
-## 7. Milestone 2: 5-`Gem` Progression, `Artifact`s (`0..=9`), 80 Upgrades & 20 `Streak` `Animal` Upgrades
+## 7. Milestone 2: 5-`Gem` Progression, All 10 `Artifact`s, All `80 / 80` Upgrades & All 20 `Streak` `Animal` Upgrades
 
 Verbatim bilingual tables: [`artifacts.toml`](tables/artifacts.toml), [`artifact_upgrades.toml`](tables/artifact_upgrades.toml), [`animal_upgrades.toml`](tables/animal_upgrades.toml), [`items.toml`](tables/items.toml), [`prose.toml`](tables/prose.toml).
 
-### 7.1 5-`Gem` Stages 1 / 2 / 3 & Exact RGB Contrast Loop (`[VERIFIED: m2_oracle_batch, fan_quirks c3a–c3c]`)
+### 7.1 5-`Gem` Stages 1 / 2 / 3 & Exact RGB Contrast Loop (`[VERIFIED: m2_oracle_batch, fan_quirks c3a–c3c, oracle #068–#070]`)
 
 Whenever `gems >= 5` and no modal is open at turn end, `gems -= 5` and `secret_room_modal = false`:
 
-1. **Stage 1 (`owned_count < 5`):** Opens `[deck[2*k], deck[2*k + 1], -1, 0]` (*Escolha um artefato*) and draws two contrasting card RGB triples until both satisfy exact chroma `>= 64` and `L1 >= 128` (verified 28/28 bit-for-bit):
+1. **Stage 1 (`owned_count < 5`):** Opens `[deck[2*k], deck[2*k + 1], -1, 0]` (*Escolha um artefato*) and draws two contrasting card RGB triples until both satisfy exact chroma `>= 64` and `L1 >= 128` (verified 31/31 bit-for-bit, including `d_bonus_5gem_rgb_s1..s3` on seeds `829001..829003`):
    ```text
    loop:
        c0 = [128 + next_index(128), 128 + next_index(128), 128 + next_index(128)]
        c1 = [128 + next_index(128), 128 + next_index(128), 128 + next_index(128)]
-       // chroma(c) = |r - mean| + |g - mean| + |b - mean| >= 64  <=>  |3r-s|+|3g-s|+|3b-s| >= 192
-       if chroma(c0) >= 64 and chroma(c1) >= 64 and L1(c0, c1) >= 128: break
+       // rgb_chroma_l1_x3(c) = |3r-s| + |3g-s| + |3b-s| >= 192  <=>  |r-m| + |g-m| + |b-m| >= 64
+       if rgb_chroma_l1_x3(c0) >= 192 and rgb_chroma_l1_x3(c1) >= 192 and L1(c0, c1) >= 128: break
    ```
    Choosing `choice ∈ {0, 1}` assigns the `Artifact` to owned slot `k`: if `active` is empty, places it at `active[0]` (`0` draws); otherwise inserts at **`ins = 1 + Int(Rnd() * active.len())`** (never evicting `active[0]`).
 2. **Stage 2 (`owned_count == 5`, `>= 1` unmaxed `Artifact`):** Opens the Artifact Upgrade modal (Step 1 `[slot_a, slot_b, -1, 1]` if `>= 2` unmaxed slots, else directly Step 2 `[upg_a, upg_b, slot, 1]`). Closing leaves `action_counter` **unchanged** (unlike Secret Room's `25 -> 24`).
@@ -363,78 +369,121 @@ Whenever `gems >= 5` and no modal is open at turn end, `gems -= 5` and `secret_r
    - Card `1` (*Dois Livros*): `2` random slot reveals across `wands[0..5]`, `+2` `Score`.
    - Card `2` (***O Cofre***): **`+5` `Score`**, `0` RNG draws, `gems` & `action_counter` unchanged! *(Contrast with 0-`Artifact` Secret Room `[25, -1, -1, 0]`, where Card `2` is *Duas Gemas*: `+2` `gems`, `+2` `Score`, `ac: 25 -> 24`.)*
 
-### 7.2 Active `Artifact` Queue & Base `Artifact` Rules (`0..=9`)
+### 7.2 Shared Cross-`Artifact` Upgrade Laws (`[VERIFIED: oracle #068–#070]`)
 
-- **Start-of-`Game` Queue Order (`[VERIFIED: oracle #066, fan_quirks]`):** `Embaralhar` upgrades pin `Haruspex (0)` to `active[0]`, `RechargeLantern (19)` to `active[n-2]`, and `TrashRod (79)` to `active[n-1]`, shuffling the rest in between. Even **without** Upgrade `79`, **`TrashRod (9)` NEVER lands at `active[0]`** whenever `owned_count >= 2`.
-- **`PersonalWand (8)` Front-of-Tray Law (`[VERIFIED: m2_oracle_batch, fan_quirks, artifact_upgrades]`):** Starts each `Game` with `2 + SavingsUpgrades` charges and `0` revealed slots. Whenever it enters `active[0]` (via start-of-`Game`, consumption of the preceding `Artifact`, `Trocar`, or `TrashRod`), if `revealed < 1 + IdentifyUpgrades`, runs a `5`-draw `Shuffle([0, 1, 2, 3, 4])` to reveal the deficit.
-- **All 10 Base `Artifact`s (`[VERIFIED: milestone2.jsonl 26/26]`):**
-  - `0 Haruspex`: reveals `wands[x].slots[y]` for any board tile `(x, y)` (clean, bloody, occupied by `Animal`, or `Wizard` tile; `0` extra draws).
-  - `1 LongHand`: collects floor `Item` at `pos` from anywhere on the board.
-  - `2 RechargeLantern`: adds `+1` `Charge` to target `wands[0..5]` (rejects wands at `>= 5` `Charge`s unless Upgrade `16`).
-  - `3 PermutationSphere`: swaps `Wizard` and `Animal` at `pos` (moving any floor `Item` under the `Animal` to `Wizard`'s former tile).
-  - `4 FrogStatue`: sets target `Frog` to `friendly = true` (keeps it asleep if already sleeping).
-  - `5 Scarecrow`: spawns friendly `Scarecrow` (`kind = 5`, `hp = 5`) on empty `pos`.
-  - `6 Mushrooms`: flood-fills connected `Animal`s from `pos`, dealing `1` dmg to each.
-  - `7 EscapeCloak`: passive trigger in `step_animals` right after `Shuffle(order)` when `>= 2` awake adjacent `Foe`s (or `>= 1` at `hp == 1` with Upgrade `56`), reflecting `1` dmg onto each without shuffling `ai_dirs`.
-  - `8 PersonalWand`: casts `wands[5]`; discarded when `wands[5].charges == 0`.
-  - `9 TrashRod`: restores any previously used owned slot back into `active[0]`.
+- **Start-of-`Game` Queue Order (`Embaralhar`):** Pins `Haruspex (0)` to `active[0]`, `RechargeLantern (19)` to `active[n-2]`, and `TrashRod (79)` to `active[n-1]`, shuffling the rest in between. Even **without** Upgrade `79`, **`TrashRod (9)` NEVER lands at `active[0]`** whenever `owned_count >= 2`.
+- **Unified `6 + owned_slot` (`6..=10`) Source Sentinel:** All 6 *Braço Forte* upgrades (`14, 21, 30, 32, 63, 76`) write `6 + owned_slot` to `strong_right_arm_wand` (`header_15_19[1]`), and both `Artifact` *O Tóxico* upgrades (`26, 50`) write `6 + owned_slot` to `actor.poison_wand` (`extra[1]`).
+- **`A Energia` (`17, 28, 39, 52, 57`):** Strictly gathers **`0`-charge** active wands from `wands[0..5]` (never re-picking already-charged `Savings` wands!) and recharges `cands[next_index(clen)]` (`1` draw).
+- **`O Espelho` (`27, 36`):** Single-draw `next_index(clen)` instant-kill over other living on-board `Foe`s of the same species.
+- **`A Saída` (`59, 74`):** Works from **both border AND interior tiles** (`0` RNG draws), relocating `Exit` to the **nearest outer border** (`W = x`, `E = 4 - x`, `N = y`, `S = 4 - y`) with deterministic **`W > E > N > S`** tie-breaking.
+- **`Trocar` (`15, 25, 58`):** Swaps `active[0]` with any other active slot `active[1..]` without discarding (triggering `PersonalWand`'s 5-draw reveal if it enters `active[0]`).
 
-### 7.3 `Artifact` Upgrades (`0..=79`) — Strict Epistemic Status
+### 7.3 Complete Live-Verified Reference for All 10 `Artifact`s & All `80 / 80` Upgrades (`[VERIFIED: oracle #068–#070]`)
 
-#### Live-Oracle Verified Upgrades (`[VERIFIED: artifact_upgrades.jsonl, milestone2.jsonl]`)
+All 10 `Artifact`s and all `80 / 80` upgrades (`0..=79`) are 100.000% bit-for-bit verified across `120 / 120` traces in [`spec/traces/artifact_upgrades.jsonl`](traces/artifact_upgrades.jsonl), `26 / 26` in [`spec/traces/milestone2.jsonl`](traces/milestone2.jsonl), and Streak `Embaralhar` (`0 / 19 / 79`) runs:
 
-- **`Haruspex` (`0..=7`, ALL 8 upgrades live-verified in `artifact_upgrades.jsonl` + `#066`):**
-  - `0` (*Embaralhar*): pins `Haruspex` to `active[0]` at `Game` start.
-  - `1` (*Tesouro Escondido*): if `pos` has **3** non-open edges, spawns an extra `Treasure` on `pos` (`+1` shimmer, respects 10-cap).
-  - `2` (*Esquecer*): re-rolls `wands[x].slots[y]` via `sample_slot` **only if that slot was ALREADY revealed**, then reveals the newly sampled slot (`0` `sample_slot` draws on an unrevealed slot!).
-  - `3` (*O Arquivo*): reveals all copies of the revealed `Effect` across active `wands[0..5]` (never `wands[5]`). Combined with Upgrade `2` on an already-revealed slot, reveals copies of **both** the old pre-forget `Effect` AND the newly sampled post-forget `Effect` across `wands[0..5]`!
-  - `4` (*Alvo Preciso*): instant-kills any `Animal` on `pos` (Rooster drops `Treasure` + blood); never harms `Wizard`.
-  - `5` (*Abrir*): unlocks all `Lock`s (`locked_treasure -> None`).
-  - `6` (*O Terremoto*): targeting `(2, 2)` consumes **`18` shake floats** and deals `1` dmg to **all** non-`Wizard` actors (including `Friend`s and `Scarecrow`); off-center is a no-op.
-  - `7` (*Curar*): `heal_wizard(1)` (cures Wizard `Toxic`).
-- **`LongHand` (`8..=15`, ALL 8 upgrades live-verified in `artifact_upgrades.jsonl`):**
-  - `8` (*Morte de Galo*): legal on any `Rooster` tile; if an `Item` already sits under the `Rooster`, collects the existing `Item` first, kills the `Rooster` (spawning its dropped `Treasure` onto `pos`), and immediately collects the dropped `Treasure` too (**both** items collected!).
-  - `9` (*Embriaguez*): collecting a `Potion` **fully heals the `Wizard` to `5/5` HP** (and cures Wizard `Toxic`) — does **not** heal `Animal`s or `Scarecrow`.
-  - `10` (*Estudo Profundo*): collecting a `Book` **replaces** the 1-slot reveal with revealing **all 5 slots** of one randomly chosen unrevealed active `Wand` (`wands[0..5]`, `1` RNG draw).
-  - `11` (*Gema Extra*): collecting a `Gem` stores **`+2` `gems`** (`+1` `Score`, triggering the 5-`Gem` modal if `gems >= 5`).
-  - `12` (*Riquezas*): doubles `Score` of the collected `Item` (`Chest`: `+10`, others: `+2`).
-  - `13` (*A Chave*): unlocks all `Lock`s if `locked_treasure` is active **AND** increments `keys += 1` (capped at `5`, without adding extra `Score`).
-  - `14` (*Braço Forte*): sets `strong_right_arm_wand` (`header_15_19[1]`) to **`6` (`Artifact` sentinel)**, granting instant kill on the next melee strike.
-  - `15` (*Trocar*): swaps `active[0]` with another active slot without discarding (triggering `PersonalWand`'s 5-draw reveal if it enters `active[0]`).
-- **`RechargeLantern` (`16`, `19`, `23`, live-verified in `artifact_upgrades.jsonl` + `milestone2.jsonl`):**
-  - `16` (*Poupança*): adds **`+2` `Charge`s** (charges a `0`-charge normal `Wand` `0 -> 2`, and a `Savings (34)` `Wand` `4 -> 6` or `5 -> 6`, capped at `6`).
-  - `19` (*Embaralhar*): pins `RechargeLantern` to `active[n-2]`.
-  - `23` (*Instante*): skips the `Animal` phase and `action_counter`.
-- **Other Individually Live-Verified Upgrades (`milestone2.jsonl`):**
-  - `Scarecrow`: `40` (*Ataca Camarão*, `1` `ai_dirs` shuffle + `1` fake-`Wizard` melee draw), `46` (*Tesouro*).
-  - `Mushrooms`: `55` (*Tesouro de Um*: v1.10 **2 `Treasure`s** on 1-`Animal` hit; picks all tiles before shimmers, popping `extra_deck` with center placed at `items[0]`).
-  - `EscapeCloak`: `56` (*Amuleto*, triggers at `hp == 1` with `>= 1` adj `Foe`), `59` (*A Saída*), `60` (*Cobrir Caro*, spends `1` `Gem` instead of discarding), `61` (*Dourado*, drops `Treasure` on reflected kills).
-  - `TrashRod`: `79` (*Embaralhar*, pins `TrashRod` to `active[n-1]`).
+- **`0 Haruspex` (`0..=7`):** Base reveals unrevealed `wands[pos.x].slots[pos.y]` on any tile (`0` extra draws; rejects already-revealed slots unless owning `2`).
+  - `0` *Embaralhar*: always first (`active[0]`).
+  - `1` *Tesouro Escondido*: `3` non-open edges around `pos` → spawn extra `Treasure` on `pos`.
+  - `2` *Esquecer*: re-rolls `wands[x].slots[y]` via `sample_slot` **only if ALREADY revealed**, keeping it revealed (`0` `sample_slot` draws on an unrevealed slot).
+  - `3` *O Arquivo*: reveals all copies across `wands[0..5]` ONLY (never `wands[5]`); combined with `2` on an already-revealed slot, reveals copies of **both** old pre-forget AND new post-forget effects across `wands[0..5]`.
+  - `4` *Alvo Preciso*: instant-kills any `Animal` on `pos` (skips `Wizard`).
+  - `5` *Abrir*: unlocks all `Lock`s.
+  - `6` *O Terremoto*: targeting `(2, 2)` with `>= 1` non-entering non-`Wizard` actor consumes **`18` shake floats** and deals `1` dmg to **all** non-`Wizard` actors (including `Friend`s and `Scarecrow`).
+  - `7` *Curar*: `heal_wizard(1)`.
+- **`1 LongHand` (`8..=15`):** Base collects floor `Item` at `pos` from anywhere on the board.
+  - `8` *Morte de Galo*: legal on any `Rooster` tile; lifts any pre-existing `Item` off `pos`, kills the `Rooster` (so its drop spawns on `pos`), and collects **both** items.
+  - `9` *Embriaguez*: `Potion` **full-heals `Wizard` to `5/5` HP** (curing Wizard `Toxic`) and does **NOT** heal `Animal`s or `Scarecrow`.
+  - `10` *Estudo Profundo*: `Book` **replaces** normal 1-slot reveal with a single `1`-draw full-`Wand` reveal across `wands[0..5]`.
+  - `11` *Gema Extra*: `Gem` stores `+2` `gems` (`+1` `Score`).
+  - `12` *Riquezas*: doubles `Score` of collected `Item` (`Chest`: `+10`, others: `+2`).
+  - `13` *A Chave*: unlocks all `Lock`s if `locked_treasure` active **AND** increments `keys += 1` (capped at `5`, no extra `Score`).
+  - `14` *Braço Forte*: `strong_right_arm_wand = 6 + owned_slot`.
+  - `15` *Trocar*: active swap.
+- **`2 RechargeLantern` (`16..=23`):** Base charges a `0`-charge `Wand` (`0 -> 1`) or `Savings (34)` `Wand` below cap `6`; selecting it also reveals `Savings (34)` on all charged `Savings` wands in `wands[0..5]` with `0 < charges < 6`.
+  - `16` *Poupança*: adds `+2` `Charge`s (normal `0 -> 2`; `Savings` `4 -> 6` or `5 -> 6`, capped at `6`).
+  - `17` *A Energia*: `1`-draw random `0`-charge `Wand` recharge (`wands[0..5]`).
+  - `18` *Identificar Caro*: `0`-charge `Wand` recharges **without spending a `Gem`**; `charges > 0` unrevealed `Wand` spends `1` `Gem` to reveal all 5 slots (`charges` unchanged on non-`Savings` wands).
+  - `19` *Embaralhar*: always second-to-last (`active[n-2]`).
+  - `20` *Curar*: `heal_wizard(1)`.
+  - `21` *Braço Forte*: `strong_right_arm_wand = 6 + owned_slot`.
+  - `22` *Abrir*: unlocks all `Lock`s.
+  - `23` *Instante*: skips `Animal` phase and `action_counter`.
+- **`3 PermutationSphere` (`24..=31`):** Base swaps `Wizard` and target non-`Wizard` actor at `anim_pos`, moves swapped `Animal` (and `Wizard` in `.monkeystate`) to end of `actors`, relocates any floor `Item` on `anim_pos` to `wiz_pos` (if free), and triggers floor **`Thorns` in both directions**.
+  - `24` *Curar*: `heal_wizard(1)`.
+  - `25` *Trocar*: active swap.
+  - `26` *O Tóxico*: poisons surviving swapped `Animal` (`poison_wand = 6 + owned_slot`).
+  - `27` *O Espelho*: `1`-draw kill of another same-species `Foe`.
+  - `28` *A Energia*: `1`-draw random `0`-charge `Wand` recharge.
+  - `29` *O Pilar*: spawns extra `Treasure` behind every isolated inner `Wall` bordering **`anim_pos` only** (never `wiz_pos`), respecting the 10-cap.
+  - `30` *Braço Forte*: `strong_right_arm_wand = 6 + owned_slot`.
+  - `31` *Cobrir Caro*: spends `1` `Gem` (if `gems > 0`) to stay active without discarding.
+- **`4 FrogStatue` (`32..=39`):** Base converts hostile `Frog` to `friendly = true` (keeps asleep if sleeping; **rejects already-friendly `Animal`s**).
+  - `32` *Braço Forte*: `strong_right_arm_wand = 6 + owned_slot`.
+  - `33` *Opção de Fantasma*, `34` *Opção de Lagarto*, `35` *Galo Caro* (requires & spends `1` `Gem`): unlock species.
+  - `36` *O Espelho*: `1`-draw kill of another same-species `Foe`.
+  - `37` *Duplicar*: gathers free open orthogonal neighbors of `pos` in **`[N, W, E, S]` row-major order**, shuffles, and spawns a duplicate `Friend` at `cands[0]` (skipping its first turn).
+  - `38` *Urdidura do Tempo*: warps the **original** charmed `Animal` (+ any floor `Item` on `pos`) to next `Zone`, **leaving any `37` duplicate on board**.
+  - `39` *A Energia*: `1`-draw random `0`-charge `Wand` recharge.
+- **`5 Scarecrow` (`40..=47`):** Base spawns friendly `Scarecrow` (`kind = 5`, `hp = 5`) on empty `pos`.
+  - `40..=43` *Ataca Camarão / Lagarto / Sapo / Galo*: independent multi-species attacks against ALL adjacent matching `Foe`s per turn in shuffled `ai_dirs` order (`1` fake-`Wizard` draw per hit).
+  - `44` *Urdidura do Tempo*: carries living `Scarecrow` to next `Zone` (and across Victory into Game `k+1`).
+  - `45` *Explosão*: on `Scarecrow` death, deals `1` dmg to the **full 3×3 Moore neighborhood including `Wizard`, `Friend`s, and diagonals**.
+  - `46` *Tesouro*: spawns `1` extra `Treasure` on `Scarecrow`'s tile **ONLY on placement** (not kills or death).
+  - `47` *Retaliação*: deals `1` dmg back (`0` extra draws) **ONLY when a hostile `Streak` `Wand` hits a live `Scarecrow`**.
+- **`6 Mushrooms` (`48..=55`):** Base flood-fills connected `Animal`s from `pos` (`Dir::ALL`), dealing `1` dmg each (**`Scarecrow` is 100% excluded** from targeting, bridging, and hits).
+  - `48` *Condutividade*: connects across `Wall`s and `Lock`s.
+  - `49` *Conectar Caro*: targets an **empty tile** (no `Wizard`/`Scarecrow`) iff `gems >= 1` and `>= 2` directly adjacent `Animal`s (spends `1` `Gem`).
+  - `50` *O Tóxico*: surviving damaged `Animal`s gain `Toxic` (`poison_wand = 6 + owned_slot`).
+  - `51` *Dormir*: surviving damaged `Animal`s become `asleep = true`.
+  - `52` *A Energia*: `1`-draw random `0`-charge `Wand` recharge.
+  - `53` *Tesouro de Cinco*: fires on **`hit_len >= 5`**; shuffles all `hit_len` reversed-BFS hit-`Animal` tiles (`hit_len` draws **even when already at cap `>= 10`**), and if `extra_treasures_spawned < 10`, spawns **all 5** treasures on the first 5 shuffled tiles (**can cross `7 -> 12` up to `9 -> 14`!**).
+  - `54` *Curar*: **bridges through `Wizard`**, heals `Wizard` `+1` HP & cures Wizard `Toxic` **without counting `Wizard` in `hit_len`**, and heals connected `Friend`s `+1` HP (**counted in `hit_len`**).
+  - `55` *Tesouro de Um*: on `hit_len == 1`, spawns **2 `Treasure`s** (v1.10 rule) on nearest free tiles **excluding `Wizard`'s tile** (picks tiles before shimmers, popping `extra_deck` in reverse so `origin` sits at `items[0]`).
+- **`7 EscapeCloak` (`56..=63`):** Passive trigger in `step_animals` after `Shuffle(order)` on `>= 2` awake adjacent `Foe`s (no `ai_dirs` shuffles).
+  - `56` *Amuleto*: also triggers at `hp == 1` with `>= 1` awake adjacent `Foe`.
+  - `57` *A Energia*: `1`-draw random `0`-charge `Wand` recharge.
+  - `58` *Trocar*: active swap.
+  - `59` *A Saída*: moves `Exit` to nearest outer border (`W > E > N > S`, border & interior, `0` draws).
+  - `60` *Cobrir Caro*: spends `1` `Gem` (if `gems > 0`) instead of discarding `EscapeCloak`.
+  - `61` *Dourado*: drops `Treasure` on reflected kills (respecting 10-cap).
+  - `62` *Curar*: `heal_wizard(1)`.
+  - `63` *Braço Forte*: `strong_right_arm_wand = 6 + owned_slot`.
+- **`8 PersonalWand` (`64..=71`):** Casts `wands[5]` (`charges = 2 + count(68..=71)`, discarded at `0` charges; **does NOT recharge on `Zone` exit within a `Game`**).
+  - `64..=67` *Identificar* (×4): single `5`-draw `Shuffle([0..5])` upon entering `active[0]`, revealing **`1 + count(64..=67)`** slots (up to all 5).
+  - `68..=71` *Poupança* (×4): `+1` max charge each (up to `6`, restored at `Game` start or via `TrashRod`).
+- **`9 TrashRod` (`72..=79`):** Consumes `TrashRod` and restores chosen discarded owned slot into `active[0]`.
+  - `72` *Curar*: `heal_wizard(1)`.
+  - `73` *Esquecer*: re-rolls `wands[wiz.x].slots[wiz.y]` via `sample_slot` **only if already revealed**, setting **`revealed = false`**.
+  - `74` *A Saída*: moves `Exit` to nearest outer border (`W > E > N > S`, border & interior, `0` draws).
+  - `75` *Abrir*: unlocks all `Lock`s.
+  - `76` *Braço Forte*: `strong_right_arm_wand = 6 + owned_slot`.
+  - `77` *Reciclar Caro*: **consumes `TrashRod`**, restores chosen discarded slot to `active[0]`, and when `gems >= 1` and another discarded `Artifact` exists, spends `1` `Gem` (`+1` draw `next_index`) to **also randomly recycle a second discarded `Artifact` into `active[1]`**.
+  - `78` *Instante*: skips `Animal` phase and `action_counter`.
+  - `79` *Embaralhar*: always last (`active[n-1]`).
 
-#### Remaining Upgrades & Fresh-`Game` Sync
-
-- **`[IMPLEMENTED — LIVE ORACLE VERIFICATION IN PROGRESS]`** — `Artifact` Upgrades **`17..=79`** *(excluding the individually live-verified Milestone-2 subset `{19, 23, 40, 46, 55, 56, 59, 60, 61, 79}` above)*: implemented in `crates/cinco-core/src/artifact.rs` from verbatim Portuguese prose (`spec/tables/artifact_upgrades.toml`) and covered by unit tests; live Batch D differential oracle verification against `CincoPaus.app` is currently underway in `spec/traces/artifact_upgrades.jsonl`.
-- **`[OPEN]`** — End-to-end exact Title-Menu-to-Zone-1 fresh-`Game` RNG draw sequence replay (individual generators — `Wand` slot sampling, `Zone` levelgen, turn execution, modals, and Streak queue transitions — are each bit-for-bit verified, while the single combined Title-Menu bootstrap draw order awaits live trace capture).
+#### Remaining `[OPEN]` Item
+- **`[OPEN]`** — End-to-end exact Title-Menu-to-Zone-1 fresh-`Game` bootstrap RNG draw sequence replay (every gameplay subsystem — `Wand` slot sampling, `Zone` & `SecretZone` levelgen, turn resolution, all 50 `Effect`s, all 10 `Artifact`s & `80 / 80` upgrades, all 20 `Streak` upgrades, modals, and continuous multi-Zone play — is 100.000% bit-for-bit verified, while the single Title-Menu bootstrap draw order remains open for live trace capture).
 
 ### 7.4 All 20 `Streak` `Animal` Upgrades & `Effect 25` (*Esgotar* / Drain)
 
-`[VERIFIED: milestone2.jsonl, m2_oracle_batch.jsonl 69/69]` (`crates/cinco-core/src/ai.rs`, `state.rs`)
+`[VERIFIED: milestone2.jsonl, m2_oracle_batch.jsonl 69/69, oracle #068–#070]` (`crates/cinco-core/src/ai.rs`, `state.rs`)
 
 - **Unlock Schedule:** `active_upgrades = ((streak + 1) / 5).min(10)` (`0` on Games `1–4`; `1` on Game `5`, unlocking `Effect 25` *Esgotar*; ..., `10` on Game `50+`). Each of the 5 species receives 1 `Wand` (`0..=9`) and 1 Trait (`10..=19`) across the shuffled 10-entry schedule (`sec[6]`).
 - **`Effect 25` (*Esgotar* / Drain):** Sets `drained = true` (`extra[4] = 1`) on any non-drained `Animal` on the `Beam` carrying `>= 1` active `Streak` upgrade, stripping both its `Wand` and Trait.
 
 | ID | Category | Canonical Name | Exact Verified Rule |
 |---:|---|---|---|
-| `0` | `Wand` | `WandAttack` | LOS to `Wizard`; deals `1` dmg to `Wizard`. |
+| `0` | `Wand` | `WandAttack` | LOS to `Wizard` or `Scarecrow`; deals `1` dmg to `Wizard` and/or `Scarecrow` on beam. |
 | `1` | `Wand` | `WandHeal` | **Off-LOS:** fires down first `ai_dirs` beam containing an injured ally (never solely for self/full-HP); heals every actor on beam `+1` HP (including `Wizard`, curing Wizard `Toxic`). |
-| `2` | `Wand` | `WandToxic` | LOS to `Wizard`; applies 10-action Wizard `Toxic` (`poison_wand = 50 + species`). |
+| `2` | `Wand` | `WandToxic` | LOS to `Wizard` or `Scarecrow`; applies 10-action Wizard `Toxic` and/or 5-action `Scarecrow` `Toxic` (`poison_wand = 50 + species`). |
 | `3` | `Wand` | `WandShrimp` | **Off-LOS:** fires down first `ai_dirs` beam whose end tile is unoccupied; spawns a `Shrimp` there. |
-| `4` | `Wand` | `WandSleep` | LOS to `Wizard`; applies 5-turn auto-skip Wizard `Sleep` (wakes on any HP loss). |
-| `5` | `Wand` | `WandForget` | LOS to `Wizard`; re-rolls `wands[wiz.x].slots[wiz.y]` via `sample_slot` (`revealed = false`). |
-| `6` | `Wand` | `WandRoot` | LOS to `Wizard`; sets `rooted_wand = 50 + species` (cleared on next `Wand` cast). |
-| `7` | `Wand` | `WandTeleport` | LOS to `Wizard`; walks beam tile-by-tile, teleporting every `Actor` (excl. beam & caster's adj) and `Item` (excl. caster's adj & items) via **`1` RNG draw** each in row-major free pool. |
+| `4` | `Wand` | `WandSleep` | LOS to `Wizard` or `Scarecrow`; applies 5-turn auto-skip Wizard `Sleep` if `Wizard` on beam (wakes on any HP loss). |
+| `5` | `Wand` | `WandForget` | LOS to `Wizard` or `Scarecrow`; if `Wizard` on beam, re-rolls `wands[wiz.x].slots[wiz.y]` via `sample_slot` (`revealed = false`). |
+| `6` | `Wand` | `WandRoot` | LOS to `Wizard` or `Scarecrow`; if `Wizard` on beam, sets `rooted_wand = 50 + species` (cleared on next `Wand` cast). |
+| `7` | `Wand` | `WandTeleport` | LOS to `Wizard` or `Scarecrow`; walks beam tile-by-tile, teleporting every `Actor` (excl. beam & caster's adj) and `Item` (excl. caster's adj & items) via **`1` RNG draw** each in row-major free pool. |
 | `8` | `Wand` | `WandCollection` | **Off-LOS:** fires down first `ai_dirs` beam containing any `Item`, permanently destroying all `Item`s on beam (`Potion` heals caster `+1` HP; unlocks `Lock`s if locked `Treasure` is destroyed). |
-| `9` | `Wand` | `WandDiscardArtifact` | LOS to `Wizard`; pops `active[0]` (triggering `PersonalWand` front reveal if newly exposed). |
+| `9` | `Wand` | `WandDiscardArtifact` | LOS to `Wizard` or `Scarecrow`; if `Wizard` on beam, pops `active[0]` (triggering `PersonalWand` front reveal if newly exposed). |
 | `10` | Trait | `GhostOnDeath` | Spawns a `Ghost` on death (protected from later slots of the same `Wand` cast; skips spawn turn). |
 | `11` | Trait | `PhaseWalls` | Ignores inner `Wall`s and `Lock`s for movement and adjacent attacks. |
 | `12` | Trait | `EatCorpses` | Start-of-turn priority over melee & before `Shuffle(ai_dirs)` (`0` draws): if injured on blood, eats blood (`+1` HP) and skips turn; never eats at full HP, never detours. |

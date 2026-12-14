@@ -1141,18 +1141,22 @@ fn apply_teleport_other(state: &mut GameState, ctx: &CastCtx) -> bool {
 
     let mut hit = false;
 
-    // 1. Teleport Animals on beam (in beam order).
-    let mut anim_idxs = [0usize; MAX_ACTORS];
+    // 1. Teleport Animals on beam (in beam order), moving each teleported actor to the end of `actors`
+    //    (matching CincoPaus.app's `List.Remove` + `List.AddLast` on teleport).
+    let mut anim_pos = [wiz; MAX_ACTORS];
     let mut anim_len = 0usize;
     for &pos in ctx.beam.tiles() {
         if let Some(idx) = state.actor_at(pos)
             && idx > 0
         {
-            anim_idxs[anim_len] = idx;
+            anim_pos[anim_len] = pos;
             anim_len += 1;
         }
     }
-    for &idx in &anim_idxs[..anim_len] {
+    for &pos in &anim_pos[..anim_len] {
+        let Some(idx) = state.actor_at(pos).filter(|&i| i > 0) else {
+            continue;
+        };
         let occ = forbidden_base | state.animal_mask();
         let mut pool = [wiz; TILE_COUNT];
         let mut len = 0usize;
@@ -1167,7 +1171,9 @@ fn apply_teleport_other(state: &mut GameState, ctx: &CastCtx) -> bool {
         }
         if len > 0 {
             state.rng.shuffle(&mut pool[..len]);
-            state.actors[idx].pos = pool[0];
+            let mut moved = state.remove_actor(idx);
+            moved.pos = pool[0];
+            state.push_actor(moved);
             hit = true;
         }
     }

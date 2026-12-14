@@ -958,17 +958,25 @@ fn try_single_actor<T: Trace>(
         return ActResult::Trapped;
     }
 
-    // 6. If blocked by allies (`deferred_len > 0`), continue BFS through `deferred`.
-    if deferred_len > 0 {
+    // 6. If blocked by allies (`deferred_len > 0`), continue multi-wave BFS through `deferred`
+    //    (crossing the minimum number of ally blockers: wave 1 = 1 ally, wave 2 = 2 allies, ...,
+    //    still deferring further `occ_mask` tiles to the next wave!
+    //    `[VERIFIED: full_game_replay full_game_unsynced_run1_02_z2, _03_z3]`).
+    while deferred_len > 0 && found.is_none() {
         let mut q2 = [start; TILE_COUNT];
         let mut h2 = 0usize;
         let mut t2 = 0usize;
         for &(occ_pos, occ_par) in &deferred[..deferred_len] {
-            visited |= 1u32 << occ_pos.index();
-            parent[occ_pos.index()] = occ_par.index() as u8;
-            q2[t2] = occ_pos;
-            t2 += 1;
+            let bit = 1u32 << occ_pos.index();
+            if (visited & bit) == 0 {
+                visited |= bit;
+                parent[occ_pos.index()] = occ_par.index() as u8;
+                q2[t2] = occ_pos;
+                t2 += 1;
+            }
         }
+        deferred_len = 0;
+        deferred_mask = 0;
         while h2 < t2 {
             let cur = q2[h2];
             h2 += 1;
@@ -989,6 +997,14 @@ fn try_single_actor<T: Trace>(
                 if (visited & bit) != 0 {
                     continue;
                 }
+                if (occ_mask & bit) != 0 {
+                    if (deferred_mask & bit) == 0 {
+                        deferred_mask |= bit;
+                        deferred[deferred_len] = (next, cur);
+                        deferred_len += 1;
+                    }
+                    continue;
+                }
                 visited |= bit;
                 parent[next.index()] = cur.index() as u8;
                 q2[t2] = next;
@@ -998,25 +1014,25 @@ fn try_single_actor<T: Trace>(
                 break;
             }
         }
-        if let Some(goal) = found {
-            let step = first_step_from(start, goal, &parent);
-            if (occ_mask & (1u32 << step.index())) == 0 {
-                let _ = move_animal_to(state, idx, step, id_of_slot, trace);
-                return ActResult::Done;
-            }
-            // First step is occupied by an ally: move to first open unblocked neighbor
-            // using the freshly shuffled `ai_dirs` (no extra shuffle).
-            for dir in state.ai_dirs {
-                if can_step_edge(state, phases, start, dir)
-                    && let Some(next) = start.step(dir)
-                    && ((occ_mask | target_mask) & (1u32 << next.index())) == 0
-                {
-                    let _ = move_animal_to(state, idx, next, id_of_slot, trace);
-                    return ActResult::Done;
-                }
-            }
+    }
+    if let Some(goal) = found {
+        let step = first_step_from(start, goal, &parent);
+        if (occ_mask & (1u32 << step.index())) == 0 {
+            let _ = move_animal_to(state, idx, step, id_of_slot, trace);
             return ActResult::Done;
         }
+        // First step is occupied by an ally: move to first open unblocked neighbor
+        // using the freshly shuffled `ai_dirs` (no extra shuffle).
+        for dir in state.ai_dirs {
+            if can_step_edge(state, phases, start, dir)
+                && let Some(next) = start.step(dir)
+                && ((occ_mask | target_mask) & (1u32 << next.index())) == 0
+            {
+                let _ = move_animal_to(state, idx, next, id_of_slot, trace);
+                return ActResult::Done;
+            }
+        }
+        return ActResult::Done;
     }
 
     // 7. Truly walled/locked off: shuffle `ai_dirs` once more and take first open neighbor.
