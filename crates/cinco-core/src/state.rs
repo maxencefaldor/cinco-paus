@@ -82,7 +82,9 @@ pub struct Actor {
     pub asleep: bool,
     /// `extra[1] >= 0` (*O Tóxico* / Toxic).
     pub poisoned: bool,
-    /// `extra[2]` (`0..=4`, ticks damage and skips turn on `4 -> 0`).
+    /// `extra[1]`: `-1` when not poisoned, `0..=4` when poisoned by a `Wand`, or `50..=54` by an `Animal`.
+    pub poison_wand: i8,
+    /// `extra[2]` (`0..=4` on `Animal`s, `0..=9` on `Wizard`).
     pub toxic_counter: u8,
     /// `extra[3] == 1` (*Máscara* / *Estátua de Sapo* / *Espantalho* friendly faction).
     pub friendly: bool,
@@ -108,6 +110,7 @@ impl Actor {
             hp,
             asleep: false,
             poisoned: false,
+            poison_wand: -1,
             toxic_counter: 0,
             friendly: false,
             drained: false,
@@ -127,6 +130,7 @@ impl Actor {
             hp: kind.max_hp(),
             asleep: false,
             poisoned: false,
+            poison_wand: -1,
             toxic_counter: 0,
             friendly: false,
             drained: false,
@@ -146,6 +150,7 @@ impl Actor {
             hp: WIZARD_MAX_HP,
             asleep: false,
             poisoned: false,
+            poison_wand: -1,
             toxic_counter: 0,
             friendly: true,
             drained: false,
@@ -155,10 +160,10 @@ impl Actor {
         }
     }
 
-    /// True if this actor is a hostile `Enemy` (an `Animal` that is not friendly).
+    /// True if this actor is a hostile foe (`Animal` with `friendly == false`).
     #[must_use]
     #[inline]
-    pub const fn is_enemy(&self) -> bool {
+    pub const fn is_foe(&self) -> bool {
         matches!(self.kind, ActorKind::Animal(_)) && !self.friendly
     }
 }
@@ -367,6 +372,8 @@ pub struct GameState {
     pub strong_right_arm_wand: i8,
     /// `header_15_19[3]`: extra `Treasure`s created counter.
     pub extra_treasures_spawned: u8,
+    /// `header_15_19[4] != 0`: `true` while inside the Secret Room (`SecretZone`).
+    pub in_secret_room: bool,
     pub h_walls: [WallKind; 30],
     pub v_walls: [WallKind; 30],
     pub tiles: [Tile; TILE_COUNT],
@@ -426,6 +433,17 @@ impl GameState {
     pub fn wizard_mut(&mut self) -> &mut Actor {
         debug_assert!(self.actor_len > 0 && self.actors[0].kind == ActorKind::Wizard);
         &mut self.actors[0]
+    }
+
+    /// Heal the `Wizard` by `amount` (capped at `WIZARD_MAX_HP`) and cure Wizard `Toxic`
+    /// (`[VERIFIED: m2_oracle_batch a2d, a2e]`).
+    #[inline]
+    pub fn heal_wizard(&mut self, amount: u8) {
+        let wiz = &mut self.actors[0];
+        wiz.hp = wiz.hp.saturating_add(amount).min(WIZARD_MAX_HP);
+        wiz.poisoned = false;
+        wiz.poison_wand = -1;
+        wiz.toxic_counter = 0;
     }
 
     /// Bitmask of tiles occupied by any on-board living `Animal` (excludes `Wizard` and entering Frogs).

@@ -115,12 +115,12 @@ def format_event(ev: dict[str, Any], catalog: Catalog) -> str:
         return f"  Animal moves {ev['from']} -> {ev['to']}"
     if kind == "animal_attacked":
         verb = "reflected!" if ev["reflected"] else "hits Wizard"
-        return f"  Enemy at {ev['from']} attacks ({verb})"
+        return f"  Animal at {ev['from']} attacks ({verb})"
     if kind == "animal_wand_cast":
         uid = int(ev["upgrade_id"])
         u = catalog.animal_upgrades.get(uid)
         label = f"{u.text_en} / {u.text_pt}" if u else ev["upgrade"]
-        return f"  Enemy at {ev['from']} casts Streak Wand ({label})"
+        return f"  Animal at {ev['from']} casts Streak Wand ({label})"
     if kind == "artifact_used":
         aid = int(ev["artifact_id"])
         a = catalog.artifacts.get(aid)

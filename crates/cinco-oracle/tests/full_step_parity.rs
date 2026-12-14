@@ -86,6 +86,12 @@ fn diff_state(actual: &GameState, expected: &GameState) -> Vec<String> {
             actual.extra_treasures_spawned, expected.extra_treasures_spawned
         ));
     }
+    if actual.in_secret_room != expected.in_secret_room {
+        diffs.push(format!(
+            "in_secret_room {} != {}",
+            actual.in_secret_room, expected.in_secret_room
+        ));
+    }
     if actual.h_walls != expected.h_walls || actual.v_walls != expected.v_walls {
         diffs.push("walls mismatch".to_string());
     }
@@ -140,6 +146,23 @@ fn diff_state(actual: &GameState, expected: &GameState) -> Vec<String> {
             expected.artifacts.active_slots()
         ));
     }
+    if actual.artifacts.modal != expected.artifacts.modal {
+        diffs.push(format!(
+            "modal {:?} != {:?}",
+            actual.artifacts.modal, expected.artifacts.modal
+        ));
+    }
+    if actual.artifacts.owned != expected.artifacts.owned
+        || actual.artifacts.owned_count != expected.artifacts.owned_count
+    {
+        diffs.push(format!(
+            "owned_artifacts ({}, {:?}) != ({}, {:?})",
+            actual.artifacts.owned_count,
+            actual.artifacts.owned,
+            expected.artifacts.owned_count,
+            expected.artifacts.owned
+        ));
+    }
     diffs
 }
 
@@ -152,6 +175,7 @@ fn full_step_parity_audit() {
         "animal_ai.jsonl",
         "effects.jsonl",
         "milestone2.jsonl",
+        "m2_oracle_batch.jsonl",
     ];
 
     let mut total = 0usize;
@@ -208,7 +232,6 @@ fn full_step_parity_audit() {
             }
 
             let zone_before = state.zone;
-            let offer_before = state.artifacts.pending_offer;
             for &act in &tr.actions {
                 let _ = step(&mut state, to_core_action(act), &mut NoopTrace);
             }
@@ -216,13 +239,6 @@ fn full_step_parity_audit() {
                 // Cold-loaded warped_items were off-screen on Frame 1 of the previous Zone, so
                 // their lazy shimmer float initializes on Frame 1 when materialized in the new Zone.
                 for _ in 0..cold_warped_items {
-                    let _ = state.rng.next_f32();
-                }
-            }
-            if offer_before.is_none() && state.artifacts.pending_offer.is_some() {
-                // Milestone-2 Artifact Choice modal draws 96 UI RNG floats on 5th Gem pickup
-                // (verified on `tb3_02_fifth_gem_offer`; gameplay state already matches 100%).
-                for _ in 0..96 {
                     let _ = state.rng.next_f32();
                 }
             }

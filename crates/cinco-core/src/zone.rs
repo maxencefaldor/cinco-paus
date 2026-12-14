@@ -1,6 +1,6 @@
 //! Exact bit-for-bit `Zone` procedural generator for *Cinco Paus* v1.10 (`1.91`).
 //!
-//! Verified 60/60 (100.000% exact walls, locks, doors, enemies, key, treasure,
+//! Verified 60/60 (100.000% exact walls, locks, doors, animals, key, treasure,
 //! and 32-bit `Seed`) across all 5 `Zone`s and all 4 entrance directions
 //! (`Oracle #007b, #039–#042`).
 
@@ -9,17 +9,18 @@ use crate::types::{Animal, BOARD_SIZE, Dir, Door, Pos, TILE_COUNT, WallKind};
 
 const UNREACHABLE: u8 = u8::MAX;
 
-/// Per-`Zone` (`0..=4`) initial `(horizontal, vertical)` inner-wall spawn probabilities.
-const WALL_THRESHOLDS: [(f32, f32); 5] = [
+/// Per-`Zone` (`0..=4`, plus `5` = `SecretZone`) initial `(horizontal, vertical)` inner-wall spawn probabilities.
+const WALL_THRESHOLDS: [(f32, f32); 6] = [
     (0.125, 0.125), // Zone 1 (z = 0): open (1/8, 1/8)
     (0.125, 0.375), // Zone 2 (z = 1): vertical corridors (1/8, 3/8)
     (0.375, 0.375), // Zone 3 (z = 2): dense maze + open shortcuts (3/8, 3/8)
     (0.375, 0.375), // Zone 4 (z = 3): dense maze + locked shortcuts (3/8, 3/8)
     (0.250, 0.250), // Zone 5 (z = 4): medium grid (2/8, 2/8)
+    (0.375, 0.250), // SecretZone (z = 5): Ghost-heavy secret room (3/8, 2/8) `[VERIFIED: m2_oracle_batch b2_secret_*]`
 ];
 
-/// Per-`Zone` (`0..=4`) `Animal` wave pairs (`Rnd() < 0.5` selects `.0`, else `.1`).
-const ZONE_WAVES: [([Animal; 5], [Animal; 5]); 5] = [
+/// Per-`Zone` (`0..=4`, plus `5` = `SecretZone`) `Animal` wave pairs (`Rnd() < 0.5` selects `.0`, else `.1`).
+const ZONE_WAVES: [([Animal; 5], [Animal; 5]); 6] = [
     (
         [
             Animal::Shrimp,
@@ -97,6 +98,22 @@ const ZONE_WAVES: [([Animal; 5], [Animal; 5]); 5] = [
             Animal::Shrimp,
             Animal::Ghost,
             Animal::Rooster,
+            Animal::Rooster,
+        ],
+    ),
+    (
+        [
+            Animal::Ghost,
+            Animal::Ghost,
+            Animal::Ghost,
+            Animal::Frog,
+            Animal::Rooster,
+        ],
+        [
+            Animal::Ghost,
+            Animal::Ghost,
+            Animal::Lizard,
+            Animal::Frog,
             Animal::Rooster,
         ],
     ),
@@ -120,7 +137,7 @@ pub struct Zone {
     /// Placed `Treasure` position (surrounded by `Lock`s on all open inner edges).
     pub treasure: Pos,
     /// The 5 spawned `Animal`s and their starting tiles in exact spawn order.
-    pub enemies: [(Animal, Pos); 5],
+    pub animals: [(Animal, Pos); 5],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -317,7 +334,7 @@ fn repair_connectivity(
     }
 }
 
-fn spawn_enemies(
+fn spawn_animals(
     rng: &mut MonkeyRng,
     zone_idx: usize,
     wizard: Pos,
@@ -330,8 +347,8 @@ fn spawn_enemies(
     };
     let mut occupied = [false; TILE_COUNT];
     occupied[wizard.index()] = true;
-    let mut enemies = [(Animal::Shrimp, Pos::new(0, 0)); 5];
-    for (slot, &animal) in enemies.iter_mut().zip(&wave) {
+    let mut animals = [(Animal::Shrimp, Pos::new(0, 0)); 5];
+    for (slot, &animal) in animals.iter_mut().zip(&wave) {
         let pos = loop {
             let p = Pos::new(rng.next_index(5) as u8, rng.next_index(5) as u8);
             if !occupied[p.index()] && dist_wiz[p.index()] > 2 {
@@ -341,7 +358,7 @@ fn spawn_enemies(
         occupied[pos.index()] = true;
         *slot = (animal, pos);
     }
-    (enemies, occupied)
+    (animals, occupied)
 }
 
 fn place_key_and_treasure(
@@ -502,7 +519,23 @@ pub fn generate(
     wizard: Pos,
     has_secret: bool,
 ) -> Zone {
-    let z = usize::from(zone_idx.min(4));
+    generate_inner(rng, usize::from(zone_idx.min(4)), entrance_side, wizard, has_secret)
+}
+
+/// Generate a `SecretZone` layout bit-for-bit identically to *Cinco Paus* v1.10
+/// (`[VERIFIED: m2_oracle_batch b2_secret_enter_*]`).
+#[must_use]
+pub fn generate_secret(rng: &mut MonkeyRng, entrance_side: Dir, wizard: Pos) -> Zone {
+    generate_inner(rng, 5, entrance_side, wizard, false)
+}
+
+fn generate_inner(
+    rng: &mut MonkeyRng,
+    z: usize,
+    entrance_side: Dir,
+    wizard: Pos,
+    has_secret: bool,
+) -> Zone {
 
     let exit = place_door(rng, entrance_side, None, wizard);
     let secret = has_secret.then(|| place_door(rng, entrance_side, Some(exit.side), wizard));
@@ -518,7 +551,7 @@ pub fn generate(
     );
 
     let dist_wiz = bfs_distances(&h_walls, &v_walls, wizard);
-    let (enemies, occupied) = spawn_enemies(rng, z, wizard, &dist_wiz);
+    let (animals, occupied) = spawn_animals(rng, z, wizard, &dist_wiz);
 
     let (key, treasure) = place_key_and_treasure(
         rng,
@@ -546,6 +579,6 @@ pub fn generate(
         wizard,
         key,
         treasure,
-        enemies,
+        animals,
     }
 }

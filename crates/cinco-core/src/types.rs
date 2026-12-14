@@ -298,7 +298,7 @@ pub enum Artifact {
     Scarecrow = 5,
     /// `6` — *Cogumelos* (Mushrooms — hits a connected group of animals).
     Mushrooms = 6,
-    /// `7` — *Casaco de Escape* (Escape Cloak — protects when two enemies are nearby).
+    /// `7` — *Casaco de Escape* (Escape Cloak — protects when two foes are nearby).
     EscapeCloak = 7,
     /// `8` — *Varinha Pessoal* (Personal Wand — an additional wand).
     PersonalWand = 8,

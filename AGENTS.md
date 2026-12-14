@@ -16,8 +16,8 @@ This repository (`cinco-paus`) builds a 100% faithful, blazingly fast Rust + PyO
 | `jogo` | **`Game`** | Single 5-zone run (chain of up to 50 games = **`Streak`**) |
 | `zona` | **`Zone`** | Single 5×5 room (`Zone 1..=5`, plus `SecretZone`) |
 | `Bruxo` | **`Wizard`** | The player actor (`kind = -1`, max health `5`) |
-| `animal` | **`Animal`** | One of the 5 non-player archetypes (`Shrimp`, `Ghost`, `Lizard`, `Frog`, `Rooster`) |
-| `inimigo` | **`Enemy`** | A hostile `Animal` (as distinct from a friendly/charmed `Animal`) |
+| `animal` | **`Animal`** | One of the 5 non-player archetypes (`Shrimp`, `Ghost`, `Lizard`, `Frog`, `Rooster`) with alignment `friendly: bool` (friend vs foe) |
+| `amigo` / `inimigo` | **`Friend`** / **`Foe`** | Alignment of an `Animal` (`friendly = true` vs `friendly = false`; the engine models `Animal`s generically rather than a distinct hostile entity type) |
 | `varinha` | **`Wand`** | One of the 5 active wands (`0..=4`) plus optional 6th wand (`5`, *Varinha Pessoal*) |
 | `efeito` | **`Effect`** | One of the 50 wand effects (`0..=49`) occupying the 5 slots of a `Wand` |
 | `carga` | **`Charge`** | Remaining uses of a `Wand` |
@@ -37,11 +37,11 @@ This repository (`cinco-paus`) builds a 100% faithful, blazingly fast Rust + PyO
 ## 2. Game Fidelity & Epistemic Rules
 
 - **Canonical target version:** *Cinco Paus* iOS/Apple Silicon App Store **v1.10** (`CFBundleShortVersionString = "1.91"`, released `2022-01-02`).
-- **100% faithful replication:** Match Michael Brough's exact rules, trigger order, edge cases, level generation (walls + enemy/item placement), wand ability sampling, and PRNG bit-for-bit so the same seed produces the exact same run. Never invent or guess mechanics.
+- **100% faithful replication:** Match Michael Brough's exact rules, trigger order, edge cases, level generation (walls + `Animal`/`Item` placement), wand ability sampling, and PRNG bit-for-bit so the same seed produces the exact same run. Never invent or guess mechanics.
 - **Minimal theory, never a bag of rules:** Always seek the cleanest, smallest generative theory that IS the official game's actual logic—never accumulate ad-hoc special cases or patched-over exceptions.
 - **Zero unverified third-party guesses:** Blogposts and community guides may be used only to generate hypotheses. Every rule in `spec/SPEC.md` and `crates/cinco-core` must be backed by official in-game text or a passing differential oracle case (`[VERIFIED: oracle #NNN]`).
 - **Scope discipline:**
-  1. Single 5-zone game (*jogo*)—all 5 enemies, map/wand generation, all wand abilities, synergies, and exact PRNG—must be 100% airtight first.
+  1. Single 5-zone game (*jogo*)—all 5 `Animal`s, map/wand generation, all wand abilities, synergies, and exact PRNG—must be 100% airtight first.
   2. Reserve clean, lazy, first-class hooks for the 10 Artifacts / Gems / Keys / Secret Room / 50-game meta-run in `GameState` from day 1 so Milestone 2 slots in with zero refactoring.
 - **Sanctioned oracle only:** Never decrypt, patch, or tamper with `CincoPaus.app` or bypass macOS/App Store protections. Treat `CincoPaus.app` purely as a black-box oracle via `.monkeystate` serialization and native UI steps. Always preserve a backup of the user's save file.
 

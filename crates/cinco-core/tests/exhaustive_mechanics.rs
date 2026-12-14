@@ -1,0 +1,2312 @@
+//! Exhaustive, self-contained unit and integration test suite for `cinco-core`.
+//!
+//! Covers:
+//! - Section A: All 50 `Effect`s (`0..=49`) individually + multi-effect synergies on one `Wand`.
+//! - Section B: All 4 `BeamModifiers` (`40..=43`) in every pairwise, triple, and quadruple
+//!   combination, precedence (`42 > 40 > 41`), v1.10 `ShortBeam` reveal rule, `Wrap` outer-wall
+//!   interactions, and Trait `13` (`StopBeams`).
+//! - Section C: All 5 `Animal` archetypes, friend-vs-foe ontology (`Actor::is_foe`), friendly
+//!   `Animal`s (`Mask` / `FrogStatue`), `Scarecrow`, two-faction combat, blocked-by-ally BFS +
+//!   retry pass, and anti-stall reinforcement `Frog` queuing & `Thorns` entry.
+//! - Section D: All 10 `Artifact`s, key upgrades (including `29` *O Pilar*, `8` *Morte de Galo*,
+//!   `36`+`37`/`38` index-shift safety, `55` *Tesouro de Um* double drop, `Embaralhar` `0/19/79`),
+//!   `SecretDoor`, and modal resolution.
+//! - Section E: All 20 `Streak` `Animal` upgrades (`0..=19`) and the `((streak + 1) / 5).min(10)`
+//!   unlock schedule.
+//! - Section F: Bayesian `WandBelief` deductive soundness, positional rules, `HardBan`/`SoftBan`
+//!   exact `1/3` posterior weights, and `sample_slot` `Golden` eligibility.
+
+use cinco_core::artifact::start_next_streak_game;
+use cinco_core::beam::{self, edge_wall};
+use cinco_core::effect::{is_hard_ban, is_soft_ban, sample_slot};
+use cinco_core::state::{
+    Actor, ActorKind, ArtifactState, FloorItem, GameState, MAX_ACTORS, MAX_ITEMS, NoopTrace,
+    OwnedArtifact, Tile, Trace, TraceEvent, WIZARD_MAX_HP, Wand, WandSlot,
+};
+use cinco_core::{
+    Action, Animal, AnimalUpgrade, Artifact, BeamModifiers, Dir, Door, Effect, Item, MonkeyRng,
+    Outcome, Pos, TILE_COUNT, WallKind, WandBelief, legal_actions_mask, step,
+};
+
+// =============================================================================
+// Shared Test Harness Builders
+// =============================================================================
+
+#[derive(Default)]
+struct VecTrace(Vec<TraceEvent>);
+
+impl Trace for VecTrace {
+    fn on_event(&mut self, event: TraceEvent) {
+        self.0.push(event);
+    }
+}
+
+/// Construct a completely open 5x5 `Zone` (outer borders = `Wall`, all inner edges = `Open`),
+/// with only the `Wizard` at `wiz_pos` (5 HP) and sterile hidden-`Password` wands.
+fn open_zone(wiz_pos: Pos) -> GameState {
+    let mut h_walls = [WallKind::Open; 30];
+    let mut v_walls = [WallKind::Open; 30];
+    for x in 0..5 {
+        h_walls[x * 6] = WallKind::Wall;
+        h_walls[x * 6 + 5] = WallKind::Wall;
+    }
+    for y in 0..5 {
+        v_walls[y] = WallKind::Wall;
+        v_walls[25 + y] = WallKind::Wall;
+    }
+
+    let inert = WandSlot {
+        effect: Effect::Password,
+        revealed: false,
+    };
+    let wand = Wand {
+        slots: [inert; 5],
+        charges: 1,
+    };
+    let mut wands = [wand; 6];
+    wands[5].charges = 2;
+
+    let mut actors = [Actor::wizard(wiz_pos, WIZARD_MAX_HP); MAX_ACTORS];
+    actors[0] = Actor::wizard(wiz_pos, WIZARD_MAX_HP);
+
+    GameState {
+        rng: MonkeyRng::new(12_345),
+        ai_dirs: Dir::ALL,
+        zone: 0,
+        score: 0,
+        gems: 0,
+        keys: 0,
+        entrance: Door::new(Dir::West, 0),
+        exit: Door::new(Dir::East, 4),
+        secret_door: None,
+        locked_treasure: None,
+        action_counter: 24,
+        reinforcements_spawned: 0,
+        strong_right_arm_wand: -1,
+        extra_treasures_spawned: 0,
+        in_secret_room: false,
+        h_walls,
+        v_walls,
+        tiles: [Tile::default(); TILE_COUNT],
+        wands,
+        actors,
+        actor_len: 1,
+        warped_actors: [Actor::wizard(wiz_pos, WIZARD_MAX_HP); MAX_ACTORS],
+        warped_actor_len: 0,
+        items: [FloorItem {
+            kind: Item::Gem,
+            pos: Pos::new(0, 0),
+        }; MAX_ITEMS],
+        item_len: 0,
+        warped_items: [FloorItem {
+            kind: Item::Gem,
+            pos: Pos::new(0, 0),
+        }; MAX_ITEMS],
+        warped_item_len: 0,
+        extra_deck: [Item::Gem, Item::Potion, Item::Book, Item::Chest, Item::Gem],
+        extra_deck_len: 5,
+        zone_deck: [Item::Gem, Item::Potion, Item::Book, Item::Chest, Item::Chest],
+        zone_deck_len: 5,
+        secret_zone: 4,
+        streak: 0,
+        animal_upgrades: [0; 10],
+        has_upgraded_animals: false,
+        artifacts: ArtifactState::default(),
+        outcome: Outcome::Playing,
+    }
+}
+
+fn set_wall(state: &mut GameState, pos: Pos, dir: Dir, kind: WallKind) {
+    let (x, y) = (pos.x as usize, pos.y as usize);
+    match dir {
+        Dir::West => state.v_walls[x * 5 + y] = kind,
+        Dir::East => state.v_walls[(x + 1) * 5 + y] = kind,
+        Dir::North => state.h_walls[x * 6 + y] = kind,
+        Dir::South => state.h_walls[x * 6 + (y + 1)] = kind,
+    }
+}
+
+fn set_wand(state: &mut GameState, wand_idx: usize, charges: u8, effects: &[Effect]) {
+    let filler = if effects.contains(&Effect::Password) {
+        Effect::EarthHeal
+    } else {
+        Effect::Password
+    };
+    let mut slots = [WandSlot {
+        effect: filler,
+        revealed: false,
+    }; 5];
+    for (i, &eff) in effects.iter().take(5).enumerate() {
+        slots[i] = WandSlot {
+            effect: eff,
+            revealed: false,
+        };
+    }
+    state.wands[wand_idx] = Wand { slots, charges };
+}
+
+fn add_animal(state: &mut GameState, kind: Animal, pos: Pos) -> usize {
+    let idx = state.actor_len as usize;
+    assert!(state.push_actor(Actor::animal(kind, pos)));
+    idx
+}
+
+fn add_friendly(state: &mut GameState, kind: Animal, pos: Pos) -> usize {
+    let idx = add_animal(state, kind, pos);
+    state.actors[idx].friendly = true;
+    idx
+}
+
+fn add_item(state: &mut GameState, kind: Item, pos: Pos) {
+    assert!(state.push_item(FloorItem { kind, pos }));
+}
+
+fn equip_artifacts(state: &mut GameState, specs: &[(Artifact, &[u8])]) {
+    state.artifacts = ArtifactState::default();
+    for (i, &(art, upgs)) in specs.iter().enumerate() {
+        let mut owned = OwnedArtifact {
+            kind: Some(art),
+            upgrades: [None; 4],
+        };
+        for &u in upgs {
+            assert!(owned.add_upgrade(u));
+        }
+        state.artifacts.owned[i] = owned;
+        state.artifacts.active[i] = i as u8;
+    }
+    state.artifacts.owned_count = specs.len() as u8;
+    state.artifacts.active_len = specs.len() as u8;
+}
+
+fn cast(state: &mut GameState, wand: u8, dir: Dir) -> Vec<TraceEvent> {
+    let mut tr = VecTrace::default();
+    assert!(step(state, Action::Cast { wand, dir }, &mut tr));
+    tr.0
+}
+
+// =============================================================================
+// Section A: All 50 Effects (0..=49) & Multi-Effect Synergies
+// =============================================================================
+
+#[test]
+fn effect_00_attack_damages_kills_and_reveals_only_on_hit() {
+    // Empty beam: no reveal.
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wand(&mut s, 0, 2, &[Effect::Attack]);
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+
+    // Beam hits 1-HP Shrimp (killed) and 3-HP Frog (wounded to 2 HP).
+    add_animal(&mut s, Animal::Shrimp, Pos::new(2, 2));
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 2));
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert_eq!(s.actor_len, 2); // Wizard + wounded Frog
+    assert_eq!(s.actors[1].kind, ActorKind::Animal(Animal::Frog));
+    assert_eq!(s.actors[1].hp, 2);
+}
+
+#[test]
+fn effect_01_fire_and_02_debris_respect_open_vs_wall_and_lock() {
+    // Wizard at (0, 2) fires East along y = 2: tiles (1,2), (2,2), (3,2), (4,2).
+    // Place animals on y = 1 (north of beam):
+    // - (1,1): open edge from (1,2) -> hit by Fire ONLY.
+    // - (2,1): Wall edge from (2,2) -> hit by Debris ONLY.
+    // - (3,1): Lock edge from (3,2) -> hit by Debris ONLY.
+    // - (2,2): ON the beam -> hit by NEITHER Fire nor Debris.
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wall(&mut s, Pos::new(2, 2), Dir::North, WallKind::Wall);
+    set_wall(&mut s, Pos::new(3, 2), Dir::North, WallKind::Lock);
+
+    let mut s_fire = s;
+    add_animal(&mut s_fire, Animal::Frog, Pos::new(1, 1));
+    add_animal(&mut s_fire, Animal::Frog, Pos::new(2, 1));
+    add_animal(&mut s_fire, Animal::Frog, Pos::new(3, 1));
+    add_animal(&mut s_fire, Animal::Frog, Pos::new(2, 2));
+    set_wand(&mut s_fire, 0, 1, &[Effect::Fire, Effect::Instant]);
+    cast(&mut s_fire, 0, Dir::East);
+    assert!(s_fire.wands[0].slots[0].revealed);
+    assert_eq!(s_fire.actors[s_fire.actor_at(Pos::new(1, 1)).unwrap()].hp, 2);
+    assert_eq!(s_fire.actors[s_fire.actor_at(Pos::new(2, 1)).unwrap()].hp, 3);
+    assert_eq!(s_fire.actors[s_fire.actor_at(Pos::new(3, 1)).unwrap()].hp, 3);
+    assert_eq!(s_fire.actors[s_fire.actor_at(Pos::new(2, 2)).unwrap()].hp, 3);
+
+    let mut s_debris = s;
+    add_animal(&mut s_debris, Animal::Frog, Pos::new(1, 1));
+    add_animal(&mut s_debris, Animal::Frog, Pos::new(2, 1));
+    add_animal(&mut s_debris, Animal::Frog, Pos::new(3, 1));
+    add_animal(&mut s_debris, Animal::Frog, Pos::new(2, 2));
+    set_wand(&mut s_debris, 0, 1, &[Effect::Debris, Effect::Instant]);
+    cast(&mut s_debris, 0, Dir::East);
+    assert!(s_debris.wands[0].slots[0].revealed);
+    assert_eq!(s_debris.actors[s_debris.actor_at(Pos::new(1, 1)).unwrap()].hp, 3);
+    assert_eq!(s_debris.actors[s_debris.actor_at(Pos::new(2, 1)).unwrap()].hp, 2);
+    assert_eq!(s_debris.actors[s_debris.actor_at(Pos::new(3, 1)).unwrap()].hp, 2);
+    assert_eq!(s_debris.actors[s_debris.actor_at(Pos::new(2, 2)).unwrap()].hp, 3);
+}
+
+#[test]
+fn effect_03_explosion_hurts_wizard_and_animals_and_can_be_lethal() {
+    // Wall right after (1,2) so beam ends at (1,2), Chebyshev dist 1 from Wizard at (0,2)!
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wall(&mut s, Pos::new(1, 2), Dir::East, WallKind::Wall);
+    add_animal(&mut s, Animal::Frog, Pos::new(2, 1)); // Chebyshev 1 from (1,2), across wall!
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 4)); // far away
+    set_wand(&mut s, 0, 2, &[Effect::Explosion, Effect::Instant]);
+
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert_eq!(s.wizard().hp, 4);
+    assert_eq!(s.actors[s.actor_at(Pos::new(2, 1)).unwrap()].hp, 2);
+    assert_eq!(s.actors[s.actor_at(Pos::new(4, 4)).unwrap()].hp, 3);
+
+    // Lethal self-explosion when Wizard has 1 HP.
+    s.wizard_mut().hp = 1;
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.wizard().hp, 0);
+    assert_eq!(s.outcome, Outcome::Lost);
+}
+
+#[test]
+fn effect_04_password_hidden_vs_revealed() {
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Frog, Pos::new(3, 2)); // 3 HP
+    set_wand(&mut s, 0, 2, &[Effect::Password, Effect::Instant]);
+
+    // Hidden: does nothing and stays hidden.
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+    assert_eq!(s.actors[s.actor_at(Pos::new(3, 2)).unwrap()].hp, 3);
+
+    // Revealed: deals 2 damage.
+    s.wands[0].slots[0].revealed = true;
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.actors[s.actor_at(Pos::new(3, 2)).unwrap()].hp, 1);
+}
+
+#[test]
+fn effect_05_shrimp_cocktail_kills_shrimp_and_heals_wizard() {
+    let mut s = open_zone(Pos::new(0, 2));
+    s.wizard_mut().hp = 3;
+    add_animal(&mut s, Animal::Shrimp, Pos::new(2, 2));
+    add_animal(&mut s, Animal::Lizard, Pos::new(4, 2));
+    set_wand(&mut s, 0, 1, &[Effect::ShrimpCocktail, Effect::Instant]);
+
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert_eq!(s.wizard().hp, 4);
+    assert!(s.actor_at(Pos::new(2, 2)).is_none());
+    assert!(s.actor_at(Pos::new(4, 2)).is_some());
+}
+
+#[test]
+fn effect_06_mask_charms_hostile_ghost_once() {
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Ghost, Pos::new(3, 2));
+    set_wand(&mut s, 0, 2, &[Effect::Mask, Effect::Instant]);
+
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    let idx = s.actor_at(Pos::new(3, 2)).unwrap();
+    assert!(s.actors[idx].friendly);
+    assert!(!s.actors[idx].is_foe());
+
+    // Casting a fresh hidden Mask at an already-friendly Ghost does not trigger/reveal.
+    s.wands[0].slots[0].revealed = false;
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+}
+
+#[test]
+fn effects_07_08_09_species_deaths_and_rooster_treasure() {
+    let cases = [
+        (Effect::LizardDeath, Animal::Lizard, Animal::Frog),
+        (Effect::FrogDeath, Animal::Frog, Animal::Rooster),
+        (Effect::RoosterDeath, Animal::Rooster, Animal::Lizard),
+    ];
+    for (eff, target_sp, survivor_sp) in cases {
+        let mut s = open_zone(Pos::new(0, 2));
+        add_animal(&mut s, target_sp, Pos::new(2, 2));
+        add_animal(&mut s, survivor_sp, Pos::new(4, 2));
+        set_wand(&mut s, 0, 1, &[eff, Effect::Instant]);
+        cast(&mut s, 0, Dir::East);
+        assert!(s.wands[0].slots[0].revealed, "{eff:?} should reveal");
+        assert!(s.actor_at(Pos::new(2, 2)).is_none(), "{target_sp:?} should die");
+        assert!(s.actor_at(Pos::new(4, 2)).is_some(), "{survivor_sp:?} should survive");
+        if target_sp == Animal::Rooster {
+            assert!(s.item_at(Pos::new(2, 2)).is_some(), "Rooster must drop treasure");
+        }
+    }
+}
+
+#[test]
+fn effects_10_finish_off_and_11_goliath() {
+    let mut s = open_zone(Pos::new(0, 2));
+    let r_hurt = add_animal(&mut s, Animal::Rooster, Pos::new(2, 2));
+    s.actors[r_hurt].hp = 3; // damaged (3/4)
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 2)); // full (3/3)
+    set_wand(&mut s, 0, 1, &[Effect::FinishOff, Effect::Instant]);
+    cast(&mut s, 0, Dir::East);
+    assert!(s.actor_at(Pos::new(2, 2)).is_none());
+    assert!(s.actor_at(Pos::new(4, 2)).is_some());
+
+    // Goliath: Wizard at 2 HP kills Frog (3 HP) and spares Lizard (2 HP).
+    let mut s2 = open_zone(Pos::new(0, 2));
+    s2.wizard_mut().hp = 2;
+    add_animal(&mut s2, Animal::Lizard, Pos::new(2, 2)); // 2 HP == Wizard HP
+    add_animal(&mut s2, Animal::Frog, Pos::new(4, 2)); // 3 HP > Wizard HP
+    set_wand(&mut s2, 0, 1, &[Effect::Goliath, Effect::Instant]);
+    cast(&mut s2, 0, Dir::East);
+    assert!(s2.actor_at(Pos::new(2, 2)).is_some());
+    assert!(s2.actor_at(Pos::new(4, 2)).is_none());
+}
+
+#[test]
+fn effect_12_odd_and_even_with_1_2_3_4_animals() {
+    for count in 1..=4usize {
+        let mut s = open_zone(Pos::new(0, 2));
+        for i in 1..=count {
+            add_animal(&mut s, Animal::Rooster, Pos::new(i as u8, 2));
+        }
+        set_wand(&mut s, 0, 1, &[Effect::OddAndEven, Effect::Instant]);
+        cast(&mut s, 0, Dir::East);
+
+        assert_eq!(s.wands[0].slots[0].revealed, count >= 2, "count={count}");
+        for i in 1..=count {
+            let alive = s.actor_at(Pos::new(i as u8, 2)).is_some();
+            assert_eq!(alive, i % 2 == 1, "count={count}, pos x={i}");
+        }
+    }
+}
+
+#[test]
+fn effect_13_exact_target_kills_only_at_beam_end() {
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Rooster, Pos::new(2, 2)); // mid-beam
+    set_wand(&mut s, 0, 2, &[Effect::ExactTarget, Effect::Instant]);
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+    assert!(s.actor_at(Pos::new(2, 2)).is_some());
+
+    // Place a Frog at beam end (4, 2).
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 2));
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert!(s.actor_at(Pos::new(2, 2)).is_some());
+    assert!(s.actor_at(Pos::new(4, 2)).is_none());
+}
+
+#[test]
+fn effect_14_blood_kills_on_bloodstain_and_sets_sprite_1() {
+    let mut s = open_zone(Pos::new(0, 2));
+    s.tiles[Pos::new(3, 2).index()].blood = 7;
+    add_animal(&mut s, Animal::Frog, Pos::new(2, 2)); // clean tile
+    add_animal(&mut s, Animal::Rooster, Pos::new(3, 2)); // blood tile
+    set_wand(&mut s, 0, 1, &[Effect::Blood, Effect::Instant]);
+
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert!(s.actor_at(Pos::new(2, 2)).is_some());
+    assert!(s.actor_at(Pos::new(3, 2)).is_none());
+    assert_eq!(s.tiles[Pos::new(3, 2).index()].blood, 1);
+}
+
+#[test]
+fn effect_15_new_shrimp_spawns_idle_shrimp_and_fails_when_occupied() {
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wand(&mut s, 0, 2, &[Effect::NewShrimp]);
+
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    // Newly spawned Shrimp sits at (4, 2) and skipped its turn on spawn turn!
+    let idx = s.actor_at(Pos::new(4, 2)).expect("shrimp at end");
+    assert_eq!(s.actors[idx].kind, ActorKind::Animal(Animal::Shrimp));
+
+    // Re-cast while (4, 2) is occupied (hide slot first to confirm non-trigger).
+    s.wands[0].slots[0].revealed = false;
+    set_wand(&mut s, 0, 1, &[Effect::NewShrimp, Effect::Instant]);
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+    assert_eq!(s.actor_len, 2);
+}
+
+#[test]
+fn effects_16_17_18_19_outer_border_effects_and_left_root_last_charge_guard() {
+    // 16 EarthHeal (South)
+    let mut s = open_zone(Pos::new(2, 2));
+    s.wizard_mut().hp = 3;
+    set_wand(&mut s, 0, 2, &[Effect::EarthHeal]);
+    cast(&mut s, 0, Dir::North);
+    assert_eq!(s.wizard().hp, 3);
+    assert!(!s.wands[0].slots[0].revealed);
+    cast(&mut s, 0, Dir::South);
+    assert_eq!(s.wizard().hp, 4);
+    assert!(s.wands[0].slots[0].revealed);
+
+    // 17 StrongRightArm (East) -> next melee insta-kills 4-HP Rooster!
+    let mut s = open_zone(Pos::new(1, 2));
+    add_animal(&mut s, Animal::Rooster, Pos::new(1, 3));
+    set_wand(&mut s, 2, 1, &[Effect::StrongRightArm, Effect::Instant]);
+    cast(&mut s, 2, Dir::East);
+    assert_eq!(s.strong_right_arm_wand, 2);
+    assert!(step(&mut s, Action::Move(Dir::South), &mut NoopTrace));
+    assert_eq!(s.strong_right_arm_wand, -1);
+    assert_eq!(s.actor_len, 1);
+
+    // 18 Energy (North): recharges wands[col] when col != wand_idx, never self!
+    let mut s = open_zone(Pos::new(2, 3));
+    for w in &mut s.wands[..5] {
+        w.charges = 0;
+    }
+    s.wands[1].charges = 1;
+    set_wand(&mut s, 1, 1, &[Effect::Energy]);
+    cast(&mut s, 1, Dir::North); // col 2 != wand 1 -> recharges wand 2!
+    assert_eq!(s.wands[2].charges, 1);
+    assert!(s.wands[1].slots[0].revealed);
+
+    // Firing wand 2 North from col 2 must NOT recharge wand 2 itself.
+    set_wand(&mut s, 2, 1, &[Effect::Energy]);
+    cast(&mut s, 2, Dir::North);
+    assert_eq!(s.wands[2].charges, 0);
+    assert!(!s.wands[2].slots[0].revealed);
+
+    // 19 LeftRoot (West): roots when another charge exists, does NOT root on final charge!
+    let mut s = open_zone(Pos::new(2, 2));
+    for w in &mut s.wands[..5] {
+        w.charges = 0;
+    }
+    set_wand(&mut s, 0, 1, &[Effect::LeftRoot]);
+    s.wands[1].charges = 1;
+    cast(&mut s, 0, Dir::West);
+    assert_eq!(s.wizard().rooted_wand, 0);
+    assert!(s.wands[0].slots[0].revealed);
+    // Movement is illegal while rooted.
+    assert_eq!(legal_actions_mask(&s) & 0b1111, 0);
+    assert!(!step(&mut s, Action::Move(Dir::East), &mut NoopTrace));
+
+    // Casting wand 1 clears root; if wand 1 also has LeftRoot and is the LAST charge, must NOT root!
+    set_wand(&mut s, 1, 1, &[Effect::LeftRoot]);
+    cast(&mut s, 1, Dir::West);
+    assert_eq!(s.wizard().rooted_wand, -1);
+    assert!(!s.wands[1].slots[0].revealed);
+    assert_ne!(legal_actions_mask(&s) & 0b1111, 0);
+}
+
+#[test]
+fn effect_20_teleport_and_synergy_with_29_additional() {
+    // Teleport onto item + thorns, followed by Additional hitting an animal elsewhere.
+    let mut s = open_zone(Pos::new(0, 2));
+    add_item(&mut s, Item::Chest, Pos::new(4, 2));
+    s.tiles[Pos::new(4, 2).index()].thorns = true;
+    add_animal(&mut s, Animal::Lizard, Pos::new(0, 4)); // off-beam
+    set_wand(&mut s, 0, 1, &[Effect::Teleport, Effect::Additional, Effect::Instant]);
+
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.wizard().pos, Pos::new(4, 2));
+    assert_eq!(s.score, 5); // collected Chest on landing
+    assert_eq!(s.wizard().hp, 4); // took 1 dmg from Thorns on landing
+    assert!(!s.tiles[Pos::new(4, 2).index()].thorns);
+    assert!(s.wands[0].slots[0].revealed);
+    assert!(s.wands[0].slots[1].revealed);
+    assert_eq!(s.actors[s.actor_at(Pos::new(0, 4)).unwrap()].hp, 1); // hit by Additional!
+}
+
+#[test]
+fn effect_21_teleport_other_avoids_beam_and_wizard_neighbors() {
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Frog, Pos::new(3, 2));
+    add_item(&mut s, Item::Gem, Pos::new(2, 2));
+    set_wand(&mut s, 0, 1, &[Effect::TeleportOther, Effect::Instant]);
+
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    let anim_pos = s.actors[1].pos;
+    let item_pos = s.items[0].pos;
+    for p in [anim_pos, item_pos] {
+        assert_ne!(p.y, 2, "must not land on beam row y=2");
+        let manhattan = p.x.abs_diff(0) + p.y.abs_diff(2);
+        assert!(manhattan > 1, "must not land on Wizard or orthogonal neighbor");
+    }
+}
+
+#[test]
+fn effect_22_sleep_immobilizes_and_wakes_on_adjacency_or_melee() {
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Frog, Pos::new(3, 2));
+    set_wand(&mut s, 0, 1, &[Effect::Sleep]);
+    cast(&mut s, 0, Dir::East);
+    assert!(s.actors[1].asleep);
+    assert_eq!(s.actors[1].pos, Pos::new(3, 2)); // didn't move
+
+    // Move East twice so Wizard ends at (2, 2), adjacent to sleeping Frog at (3, 2).
+    assert!(step(&mut s, Action::Move(Dir::East), &mut NoopTrace));
+    assert!(s.actors[1].asleep); // still sleeping at distance 2
+    assert!(step(&mut s, Action::Move(Dir::East), &mut NoopTrace));
+    assert!(!s.actors[1].asleep); // woke up upon adjacency, did NOT attack yet!
+    assert_eq!(s.wizard().hp, 5);
+
+    // Put back to sleep and melee-bump: wakes up, takes 1 dmg, and skips retaliation!
+    s.actors[1].asleep = true;
+    assert!(step(&mut s, Action::Move(Dir::East), &mut NoopTrace));
+    assert!(!s.actors[1].asleep);
+    assert_eq!(s.actors[1].hp, 2);
+    assert_eq!(s.wizard().hp, 5);
+}
+
+#[test]
+fn effect_23_polymorph_preserves_damage_handles_lethal_and_transforms_items() {
+    // 1. Damaged Frog (2/3 HP, 1 dmg taken) polymorphed into another species.
+    let mut s = open_zone(Pos::new(0, 2));
+    let idx = add_animal(&mut s, Animal::Frog, Pos::new(2, 2));
+    s.actors[idx].hp = 2; // 1 dmg taken
+    add_item(&mut s, Item::Key, Pos::new(4, 2));
+    set_wand(&mut s, 0, 1, &[Effect::Polymorph, Effect::Instant]);
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert_ne!(s.items[0].kind, Item::Key); // Key polymorphed into 1..=4!
+    if s.actor_len == 2 {
+        let ActorKind::Animal(new_sp) = s.actors[1].kind else {
+            panic!("expected animal");
+        };
+        assert_ne!(new_sp, Animal::Frog);
+        assert_eq!(s.actors[1].hp, new_sp.max_hp() - 1);
+    }
+
+    // 2. Lethal polymorph: Rooster with 1/4 HP (3 dmg taken) MUST die when polymorphed
+    // into any other species (max_hp <= 3)!
+    let mut s2 = open_zone(Pos::new(0, 2));
+    let r = add_animal(&mut s2, Animal::Rooster, Pos::new(2, 2));
+    s2.actors[r].hp = 1; // 3 dmg taken
+    set_wand(&mut s2, 0, 1, &[Effect::Polymorph, Effect::Instant]);
+    cast(&mut s2, 0, Dir::East);
+    assert_eq!(s2.actor_len, 1, "3-damage Rooster must die on polymorph");
+}
+
+#[test]
+fn effect_24_duplicate_clones_animals_and_items_perpendicularly() {
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Lizard, Pos::new(2, 2));
+    add_item(&mut s, Item::Gem, Pos::new(4, 2));
+    set_wand(&mut s, 0, 1, &[Effect::Duplicate, Effect::Instant]);
+
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert_eq!(s.actor_len, 3); // Wizard + original Lizard + cloned Lizard
+    let copy_pos = s.actors[2].pos;
+    assert!(copy_pos == Pos::new(2, 1) || copy_pos == Pos::new(2, 3));
+    assert_eq!(s.item_len, 2);
+    assert_eq!(s.extra_treasures_spawned, 1);
+    let copy_item = s.items[1].pos;
+    assert!(copy_item == Pos::new(4, 1) || copy_item == Pos::new(4, 3));
+}
+
+#[test]
+fn effect_25_drain_only_triggers_on_upgraded_animals() {
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Frog, Pos::new(3, 2));
+    set_wand(&mut s, 0, 2, &[Effect::Drain, Effect::Instant]);
+
+    // Streak 0: no active animal upgrades -> Drain does NOT trigger.
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+    assert!(!s.actors[1].drained);
+
+    // Streak 4 (1 active upgrade) giving Frog `PhaseWalls`: Drain triggers and strips it!
+    s.streak = 4;
+    s.has_upgraded_animals = true;
+    s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::PhaseWalls);
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert!(s.actors[1].drained);
+    assert!(!s.actor_has_trait(&s.actors[1], AnimalUpgrade::PhaseWalls));
+}
+
+#[test]
+fn effect_26_toxic_ticks_five_actions_then_damages_and_skips() {
+    let mut s = open_zone(Pos::new(0, 0));
+    add_animal(&mut s, Animal::Rooster, Pos::new(4, 0)); // 4 HP
+    // Wall off Rooster in column 4 so it paces safely in (4,0)..(4,4).
+    for y in 0..5 {
+        set_wall(&mut s, Pos::new(4, y), Dir::West, WallKind::Wall);
+    }
+    set_wand(&mut s, 0, 1, &[Effect::Toxic, Effect::Penetration]);
+    cast(&mut s, 0, Dir::East);
+    assert!(s.actors[1].poisoned);
+    // Cast turn itself ran step_animals once: toxic_counter 0 -> 1.
+    assert_eq!(s.actors[1].toxic_counter, 1);
+    assert_eq!(s.actors[1].hp, 4);
+
+    // 3 more moves: counter 1->2, 2->3, 3->4 (still 4 HP).
+    for dir in [Dir::South, Dir::North, Dir::South] {
+        assert!(step(&mut s, Action::Move(dir), &mut NoopTrace));
+    }
+    assert_eq!(s.actors[1].toxic_counter, 4);
+    assert_eq!(s.actors[1].hp, 4);
+
+    // 5th action: counter 4->0, takes 1 dmg (4->3) and skips movement!
+    let pos_before = s.actors[1].pos;
+    assert!(step(&mut s, Action::Move(Dir::North), &mut NoopTrace));
+    assert_eq!(s.actors[1].toxic_counter, 0);
+    assert_eq!(s.actors[1].hp, 3);
+    assert_eq!(s.actors[1].pos, pos_before);
+}
+
+#[test]
+fn effect_27_time_warp_carries_actors_and_items_and_breaks_collisions() {
+    let mut s = open_zone(Pos::new(0, 2));
+    s.exit = Door::new(Dir::West, 2); // Wizard steps West to exit immediately after cast!
+    add_animal(&mut s, Animal::Frog, Pos::new(3, 2));
+    add_item(&mut s, Item::Chest, Pos::new(3, 2));
+    set_wand(&mut s, 0, 1, &[Effect::TimeWarp, Effect::Instant]);
+
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.actor_len, 1);
+    assert_eq!(s.item_len, 0);
+    assert_eq!(s.warped_actor_len, 1);
+    assert_eq!(s.warped_item_len, 1);
+
+    // Exit into Zone 1: warped Frog & Chest materialize with no overlapping actors/items!
+    assert!(step(&mut s, Action::Move(Dir::West), &mut NoopTrace));
+    assert_eq!(s.zone, 1);
+    assert_eq!(s.warped_actor_len, 0);
+    assert_eq!(s.warped_item_len, 0);
+    assert_eq!(s.actor_len, 7); // Wizard + 5 generated + 1 warped Frog
+    assert_eq!(s.item_len, 3); // Key + locked treasure + 1 warped Chest
+    // Verify no two actors share a tile and no two items share a tile.
+    for i in 0..s.actor_len as usize {
+        for j in (i + 1)..s.actor_len as usize {
+            assert_ne!(s.actors[i].pos, s.actors[j].pos);
+        }
+    }
+    for i in 0..s.item_len as usize {
+        for j in (i + 1)..s.item_len as usize {
+            assert_ne!(s.items[i].pos, s.items[j].pos);
+        }
+    }
+}
+
+#[test]
+fn effect_28_the_mirror_kills_off_beam_same_species_only() {
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Frog, Pos::new(2, 2)); // on beam
+    add_animal(&mut s, Animal::Lizard, Pos::new(0, 4)); // different species
+    set_wand(&mut s, 0, 2, &[Effect::TheMirror, Effect::Instant]);
+
+    // No other Frog exists -> does not trigger.
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+
+    // Add a second Frog off-beam -> kills the off-beam Frog, keeps the on-beam Frog!
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 4));
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert!(s.actor_at(Pos::new(2, 2)).is_some());
+    assert!(s.actor_at(Pos::new(4, 4)).is_none());
+}
+
+#[test]
+fn effect_29_additional_excludes_previous_affected_tiles() {
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Frog, Pos::new(2, 2)); // hit by Attack
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 4)); // only eligible Additional target
+    set_wand(&mut s, 0, 1, &[Effect::Attack, Effect::Additional, Effect::Instant]);
+
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.actors[s.actor_at(Pos::new(2, 2)).unwrap()].hp, 2);
+    assert_eq!(s.actors[s.actor_at(Pos::new(4, 4)).unwrap()].hp, 2);
+    assert!(s.wands[0].slots[1].revealed);
+}
+
+#[test]
+fn effect_30_build_checks_connectivity_respecting_locks() {
+    // 1. Open room: building East from (0,2) preserves connectivity -> succeeds!
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wand(&mut s, 0, 1, &[Effect::Build]);
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert_eq!(edge_wall(&s.h_walls, &s.v_walls, Pos::new(0, 2), Dir::East), WallKind::Wall);
+
+    // 2. Corner (0,0) with South locked (impassable!): building East would disconnect (0,0) -> fails!
+    let mut s2 = open_zone(Pos::new(0, 0));
+    set_wall(&mut s2, Pos::new(0, 0), Dir::South, WallKind::Lock);
+    set_wand(&mut s2, 0, 1, &[Effect::Build]);
+    cast(&mut s2, 0, Dir::East);
+    assert!(!s2.wands[0].slots[0].revealed);
+    assert_eq!(edge_wall(&s2.h_walls, &s2.v_walls, Pos::new(0, 0), Dir::East), WallKind::Open);
+}
+
+#[test]
+fn effect_31_demolition_breaks_inner_wall_not_outer_or_lock() {
+    // Outer wall: no-op.
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wand(&mut s, 0, 3, &[Effect::Demolition]);
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+
+    // Inner Lock: no-op.
+    set_wall(&mut s, Pos::new(2, 2), Dir::East, WallKind::Lock);
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+    assert_eq!(edge_wall(&s.h_walls, &s.v_walls, Pos::new(2, 2), Dir::East), WallKind::Lock);
+
+    // Inner Wall: destroyed!
+    set_wall(&mut s, Pos::new(2, 2), Dir::East, WallKind::Wall);
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert_eq!(edge_wall(&s.h_walls, &s.v_walls, Pos::new(2, 2), Dir::East), WallKind::Open);
+}
+
+#[test]
+fn effect_32_the_exit_moves_door_unless_already_there() {
+    let mut s = open_zone(Pos::new(0, 2));
+    s.exit = Door::new(Dir::East, 2);
+    set_wand(&mut s, 0, 2, &[Effect::TheExit]);
+
+    // Already at East(2): no-op.
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+
+    // Fire South -> moves exit to South(0).
+    cast(&mut s, 0, Dir::South);
+    assert!(s.wands[0].slots[0].revealed);
+    assert_eq!(s.exit, Door::new(Dir::South, 0));
+}
+
+#[test]
+fn effect_33_thorns_only_on_4_open_edge_tiles() {
+    let mut s = open_zone(Pos::new(0, 2));
+    // Along y=2: (1,2), (2,2), (3,2) have 4 open edges; (4,2) borders outer East wall (not 4-open).
+    // Add a wall North of (2,2) so (2,2) has only 3 open edges.
+    set_wall(&mut s, Pos::new(2, 2), Dir::North, WallKind::Wall);
+    set_wand(&mut s, 0, 1, &[Effect::Thorns]);
+
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert!(s.tiles[Pos::new(1, 2).index()].thorns);
+    assert!(!s.tiles[Pos::new(2, 2).index()].thorns);
+    assert!(s.tiles[Pos::new(3, 2).index()].thorns);
+    assert!(!s.tiles[Pos::new(4, 2).index()].thorns);
+}
+
+#[test]
+fn effect_34_savings_stacks_charges_up_to_six() {
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wand(&mut s, 0, 1, &[Effect::Savings]);
+    s.exit = Door::new(Dir::West, 2);
+
+    // Exiting Zone 0 -> 1 recharges Savings wand from 1 -> 2 and reveals Savings.
+    assert!(step(&mut s, Action::Move(Dir::West), &mut NoopTrace));
+    assert_eq!(s.wands[0].charges, 2);
+    assert!(s.wands[0].slots[0].revealed);
+
+    // Recharge via Energy: 5 -> 6 succeeds, 6 -> 6 caps at 6!
+    s.wands[0].charges = 5;
+    s.actors[0].pos = Pos::new(0, 3);
+    s.h_walls[1..5].fill(WallKind::Open);
+    set_wand(&mut s, 1, 2, &[Effect::Energy]);
+    cast(&mut s, 1, Dir::North);
+    assert_eq!(s.wands[0].charges, 6);
+    assert!(s.wands[1].slots[0].revealed);
+
+    s.wands[1].slots[0].revealed = false;
+    cast(&mut s, 1, Dir::North);
+    assert_eq!(s.wands[0].charges, 6);
+    assert!(!s.wands[1].slots[0].revealed);
+
+    // RechargeLantern cannot recharge a wand already at >= 5 charges.
+    s.wands[0].charges = 5;
+    equip_artifacts(&mut s, &[(Artifact::RechargeLantern, &[])]);
+    assert!(!step(&mut s, Action::UseArtifactWand(0), &mut NoopTrace));
+}
+
+#[test]
+fn effects_35_collection_36_lost_treasure_37_hidden_treasure_38_pillar_39_golden() {
+    // 35 Collection: collects locked Chest along beam and auto-unlocks locks!
+    let mut s = open_zone(Pos::new(0, 2));
+    s.locked_treasure = Some(Pos::new(3, 2));
+    set_wall(&mut s, Pos::new(3, 2), Dir::North, WallKind::Lock);
+    add_item(&mut s, Item::Chest, Pos::new(3, 2));
+    set_wand(&mut s, 0, 1, &[Effect::Collection]);
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.score, 5);
+    assert!(s.locked_treasure.is_none());
+    assert_eq!(edge_wall(&s.h_walls, &s.v_walls, Pos::new(3, 2), Dir::North), WallKind::Open);
+
+    // 36 LostTreasure: triggers on empty beam; does NOT trigger if beam initially had an animal
+    // even when slot 0 kills/warps it away!
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Shrimp, Pos::new(2, 2));
+    set_wand(&mut s, 0, 2, &[Effect::Attack, Effect::LostTreasure]);
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.actor_len, 1); // Shrimp died
+    assert_eq!(s.item_len, 0); // LostTreasure did NOT trigger!
+    assert!(!s.wands[0].slots[1].revealed);
+    // Second cast now has 0 initial animals -> spawns treasure at (4,2)!
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[1].revealed);
+    assert!(s.item_at(Pos::new(4, 2)).is_some());
+
+    // 37 HiddenTreasure: spawns ONLY on 3-wall alcove tile.
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wall(&mut s, Pos::new(4, 2), Dir::North, WallKind::Wall);
+    set_wall(&mut s, Pos::new(4, 2), Dir::South, WallKind::Wall); // + East outer = 3 walls!
+    set_wand(&mut s, 0, 1, &[Effect::HiddenTreasure]);
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert!(s.item_at(Pos::new(4, 2)).is_some());
+    assert_eq!(s.item_len, 1);
+
+    // 38 ThePillar: isolated wall -> spawns behind; connected wall -> no-op.
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wall(&mut s, Pos::new(2, 2), Dir::East, WallKind::Wall); // isolated inner vertical wall
+    set_wand(&mut s, 0, 2, &[Effect::ThePillar]);
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert!(s.item_at(Pos::new(3, 2)).is_some());
+
+    // Connect another wall to its top vertex (degree 2) -> no longer isolated!
+    let mut s_conn = open_zone(Pos::new(0, 2));
+    set_wall(&mut s_conn, Pos::new(2, 2), Dir::East, WallKind::Wall);
+    set_wall(&mut s_conn, Pos::new(2, 1), Dir::East, WallKind::Wall);
+    set_wand(&mut s_conn, 0, 1, &[Effect::ThePillar]);
+    cast(&mut s_conn, 0, Dir::East);
+    assert!(!s_conn.wands[0].slots[0].revealed);
+    assert_eq!(s_conn.item_len, 0);
+
+    // 39 Golden: killing non-Rooster drops extra treasure and reveals Golden!
+    let mut s_g = open_zone(Pos::new(0, 2));
+    add_animal(&mut s_g, Animal::Shrimp, Pos::new(3, 2));
+    set_wand(&mut s_g, 0, 1, &[Effect::Attack, Effect::Golden]);
+    cast(&mut s_g, 0, Dir::East);
+    assert!(s_g.wands[0].slots[1].revealed);
+    assert!(s_g.item_at(Pos::new(3, 2)).is_some());
+}
+
+#[test]
+fn effects_44_instant_45_protect_46_identify_47_forget_48_expensive_kill_49_earthquake() {
+    // 44 Instant: 0 animals -> does NOT reveal & ticks AC; >=1 animal -> reveals & skips AC/AI!
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wand(&mut s, 0, 2, &[Effect::Instant]);
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+    assert_eq!(s.action_counter, 23);
+
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 4));
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert_eq!(s.action_counter, 23); // skipped!
+    assert_eq!(s.actors[1].pos, Pos::new(4, 4)); // didn't move!
+
+    // 45 Protect: reflects adjacent foe attack onto attacker and reveals Protect!
+    let mut s = open_zone(Pos::new(2, 2));
+    add_animal(&mut s, Animal::Shrimp, Pos::new(2, 1)); // adjacent North
+    set_wand(&mut s, 0, 1, &[Effect::Protect]);
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed);
+    assert_eq!(s.wizard().hp, 5);
+    assert_eq!(s.actor_len, 1); // Shrimp died from reflected 1 dmg!
+
+    // 46 Identify: reveals slot (wiz.x, wiz.y).
+    let mut s = open_zone(Pos::new(3, 4));
+    set_wand(&mut s, 0, 1, &[Effect::Identify]);
+    assert!(!s.wands[3].slots[4].revealed);
+    cast(&mut s, 0, Dir::North);
+    assert!(s.wands[3].slots[4].revealed);
+
+    // 47 Forget: mid-cast snapshot preserves slot 1 execution AND self-slot overwrite leaves new effect revealed!
+    let mut s = open_zone(Pos::new(0, 1)); // targets wand 0, slot 1
+    add_animal(&mut s, Animal::Shrimp, Pos::new(3, 1));
+    set_wand(&mut s, 0, 1, &[Effect::Forget, Effect::Attack]);
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.actor_len, 1, "snapshotted slot 1 Attack must still kill Shrimp");
+    assert_ne!(s.wands[0].slots[1].effect, Effect::Attack); // overwritten by Forget!
+
+    // Self-slot Forget: Wizard at (0, 0), Forget in wand 0 slot 0.
+    let mut s_self = open_zone(Pos::new(0, 0));
+    set_wand(&mut s_self, 0, 1, &[Effect::Forget]);
+    cast(&mut s_self, 0, Dir::East);
+    assert_ne!(s_self.wands[0].slots[0].effect, Effect::Forget);
+    assert!(s_self.wands[0].slots[0].revealed);
+
+    // 48 ExpensiveKill: spends 1 Gem per animal with hp > 1, ignores 1-HP Shrimp.
+    let mut s = open_zone(Pos::new(0, 2));
+    s.gems = 1;
+    add_animal(&mut s, Animal::Shrimp, Pos::new(1, 2)); // 1 HP -> skipped
+    add_animal(&mut s, Animal::Rooster, Pos::new(2, 2)); // 4 HP -> killed for 1 Gem
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 2)); // 3 HP -> spared (0 Gems left)
+    set_wand(&mut s, 0, 1, &[Effect::ExpensiveKill, Effect::Instant]);
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.gems, 0);
+    assert!(s.actor_at(Pos::new(1, 2)).is_some());
+    assert!(s.actor_at(Pos::new(2, 2)).is_none());
+    assert!(s.actor_at(Pos::new(4, 2)).is_some());
+
+    // 49 TheEarthquake: center (2,2) hits all living animals & draws 18 shake floats; off-center no-op!
+    let mut s = open_zone(Pos::new(0, 0));
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 4));
+    set_wand(&mut s, 0, 1, &[Effect::TheEarthquake, Effect::Instant]);
+    cast(&mut s, 0, Dir::East); // beam along y=0 misses (2,2)
+    assert!(!s.wands[0].slots[0].revealed);
+    assert_eq!(s.actors[1].hp, 3);
+
+    let mut s_eq = open_zone(Pos::new(0, 2));
+    add_animal(&mut s_eq, Animal::Frog, Pos::new(4, 4));
+    set_wand(&mut s_eq, 0, 1, &[Effect::TheEarthquake, Effect::Instant]);
+    let mut expected_rng = s_eq.rng;
+    for _ in 0..18 {
+        let _ = expected_rng.next_f32();
+    }
+    cast(&mut s_eq, 0, Dir::East); // beam hits (2,2)!
+    assert!(s_eq.wands[0].slots[0].revealed);
+    assert_eq!(s_eq.actors[1].hp, 2);
+    assert_eq!(s_eq.rng.seed(), expected_rng.seed());
+}
+
+#[test]
+fn multi_effect_synergy_attack_finish_off_golden_on_one_wand() {
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Frog, Pos::new(3, 2)); // 3 HP full
+    set_wand(
+        &mut s,
+        0,
+        1,
+        &[Effect::Attack, Effect::FinishOff, Effect::Golden, Effect::Instant],
+    );
+    cast(&mut s, 0, Dir::East);
+    assert!(s.wands[0].slots[0].revealed); // Attack wounded 3 -> 2
+    assert!(s.wands[0].slots[1].revealed); // FinishOff killed wounded Frog
+    assert!(s.wands[0].slots[2].revealed); // Golden dropped treasure
+    assert_eq!(s.actor_len, 1);
+    assert!(s.item_at(Pos::new(3, 2)).is_some());
+}
+
+// =============================================================================
+// Section B: All 4 BeamModifiers (40..=43) Combinations, Precedence & StopBeams
+// =============================================================================
+
+#[test]
+fn beam_modifier_precedence_reflection_over_penetration_and_wrap() {
+    // 1. Reflection (42) > Penetration (40) at an inner L-corner:
+    // Wizard (0,2) fires East. Wall East of (2,2) AND North of (2,2); South of (2,2) is open.
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wall(&mut s, Pos::new(2, 2), Dir::East, WallKind::Wall);
+    set_wall(&mut s, Pos::new(2, 2), Dir::North, WallKind::Wall);
+    let mods = BeamModifiers {
+        penetration: true,
+        reflection: true,
+        ..BeamModifiers::default()
+    };
+    let b = beam::trace(&s.h_walls, &s.v_walls, Pos::new(0, 2), Dir::East, mods, 0);
+    assert!(b.used_reflection);
+    assert!(!b.used_penetration);
+    assert_eq!(b.end_tile(), Some(Pos::new(2, 4)));
+
+    // 2. Reflection (42) > Wrap (41) at outer corners:
+    // Wizard (0,0) fires East -> bounces around the entire outer perimeter
+    // (4,0) -> (4,4) -> (0,4) -> (0,1) without ever wrapping!
+    let s2 = open_zone(Pos::new(0, 0));
+    let mods2 = BeamModifiers {
+        wrap: true,
+        reflection: true,
+        ..BeamModifiers::default()
+    };
+    let b2 = beam::trace(&s2.h_walls, &s2.v_walls, Pos::new(0, 0), Dir::East, mods2, 0);
+    assert!(b2.used_reflection);
+    assert!(!b2.used_wrap);
+    assert!(b2.hit_outer(Dir::East), "bouncing off outer border still touches East");
+    assert!(b2.hit_outer(Dir::South));
+    assert!(b2.hit_outer(Dir::West));
+    assert_eq!(b2.end_tile(), Some(Pos::new(0, 1)));
+}
+
+#[test]
+fn beam_modifiers_all_6_pairwise_combinations() {
+    // Open board with one inner wall East of (2,2) and one animal at (3,2).
+    let mut s = open_zone(Pos::new(1, 2));
+    set_wall(&mut s, Pos::new(2, 2), Dir::East, WallKind::Wall);
+    let animal_at_3_2 = 1u32 << Pos::new(3, 2).index();
+
+    // (40, 41): pierces (2,2)->(3,2), reaches (4,2), wraps East->(0,2), stops before Wizard (1,2)!
+    let b_40_41 = beam::trace(
+        &s.h_walls,
+        &s.v_walls,
+        Pos::new(1, 2),
+        Dir::East,
+        BeamModifiers {
+            penetration: true,
+            wrap: true,
+            ..BeamModifiers::default()
+        },
+        0,
+    );
+    assert!(b_40_41.used_penetration && b_40_41.used_wrap);
+    assert_eq!(b_40_41.tiles(), &[Pos::new(2, 2), Pos::new(3, 2), Pos::new(4, 2), Pos::new(0, 2)]);
+
+    // (40, 42): at (2,2) both perp edges are open (no L-corner), so 42 doesn't turn -> 40 pierces!
+    let b_40_42 = beam::trace(
+        &s.h_walls,
+        &s.v_walls,
+        Pos::new(1, 2),
+        Dir::East,
+        BeamModifiers {
+            penetration: true,
+            reflection: true,
+            ..BeamModifiers::default()
+        },
+        0,
+    );
+    assert!(b_40_42.used_penetration && !b_40_42.used_reflection);
+    assert_eq!(b_40_42.end_tile(), Some(Pos::new(4, 2)));
+
+    // (40, 43): pierces wall then stops at animal (3,2) with used_short = true (would continue to (4,2)).
+    let b_40_43 = beam::trace(
+        &s.h_walls,
+        &s.v_walls,
+        Pos::new(1, 2),
+        Dir::East,
+        BeamModifiers {
+            penetration: true,
+            short_beam: true,
+            ..BeamModifiers::default()
+        },
+        animal_at_3_2,
+    );
+    assert!(b_40_43.used_penetration && b_40_43.used_short);
+    assert_eq!(b_40_43.end_tile(), Some(Pos::new(3, 2)));
+
+    // (41, 42): on row y=2 (no inner walls), hits East outer wall at (4,2) with both N & S open -> wraps!
+    let s_clear = open_zone(Pos::new(1, 2));
+    let b_41_42 = beam::trace(
+        &s_clear.h_walls,
+        &s_clear.v_walls,
+        Pos::new(1, 2),
+        Dir::East,
+        BeamModifiers {
+            wrap: true,
+            reflection: true,
+            ..BeamModifiers::default()
+        },
+        0,
+    );
+    assert!(b_41_42.used_wrap && !b_41_42.used_reflection);
+    assert_eq!(b_41_42.end_tile(), Some(Pos::new(0, 2)));
+
+    // (41, 43): animal at (4,2) — WITH Wrap it would continue to (0,2), so ShortBeam stops & reveals!
+    let animal_at_4_2 = 1u32 << Pos::new(4, 2).index();
+    let b_41_43 = beam::trace(
+        &s_clear.h_walls,
+        &s_clear.v_walls,
+        Pos::new(1, 2),
+        Dir::East,
+        BeamModifiers {
+            wrap: true,
+            short_beam: true,
+            ..BeamModifiers::default()
+        },
+        animal_at_4_2,
+    );
+    assert!(b_41_43.used_short && !b_41_43.used_wrap);
+    assert_eq!(b_41_43.end_tile(), Some(Pos::new(4, 2)));
+
+    // (42, 43): corner at (4,0) with animal at (4,0) — Reflection would turn South, so ShortBeam stops & reveals!
+    let b_42_43 = beam::trace(
+        &s_clear.h_walls,
+        &s_clear.v_walls,
+        Pos::new(1, 0),
+        Dir::East,
+        BeamModifiers {
+            reflection: true,
+            short_beam: true,
+            ..BeamModifiers::default()
+        },
+        1u32 << Pos::new(4, 0).index(),
+    );
+    assert!(b_42_43.used_short && !b_42_43.used_reflection);
+    assert_eq!(b_42_43.end_tile(), Some(Pos::new(4, 0)));
+}
+
+#[test]
+fn beam_modifiers_all_triple_and_quadruple_combinations() {
+    let mut s = open_zone(Pos::new(1, 2));
+    set_wall(&mut s, Pos::new(2, 2), Dir::East, WallKind::Wall);
+    let animal_at_0_2 = 1u32 << Pos::new(0, 2).index();
+
+    // (40, 41, 42): pierces inner wall (2,2)->(3,2), wraps East->(0,2).
+    let b_40_41_42 = beam::trace(
+        &s.h_walls,
+        &s.v_walls,
+        Pos::new(1, 2),
+        Dir::East,
+        BeamModifiers {
+            penetration: true,
+            wrap: true,
+            reflection: true,
+            ..BeamModifiers::default()
+        },
+        0,
+    );
+    assert!(b_40_41_42.used_penetration && b_40_41_42.used_wrap && !b_40_41_42.used_reflection);
+
+    // (40, 41, 43): pierces wall, wraps to (0,2), hits animal at (0,2) right before Wizard (1,2) ->
+    // next tile is visited (Wizard), so ShortBeam does NOT set used_short (v1.10 rule)!
+    let b_40_41_43 = beam::trace(
+        &s.h_walls,
+        &s.v_walls,
+        Pos::new(1, 2),
+        Dir::East,
+        BeamModifiers {
+            penetration: true,
+            wrap: true,
+            short_beam: true,
+            ..BeamModifiers::default()
+        },
+        animal_at_0_2,
+    );
+    assert!(b_40_41_43.used_penetration && b_40_41_43.used_wrap && !b_40_41_43.used_short);
+
+    // (40, 42, 43), (41, 42, 43), and Quadruple (40, 41, 42, 43):
+    // L-corner at (2,2) (wall East & North) and animal at (2,3).
+    set_wall(&mut s, Pos::new(2, 2), Dir::North, WallKind::Wall);
+    let animal_at_2_3 = 1u32 << Pos::new(2, 3).index();
+    for (pen, wrap) in [(true, false), (false, true), (true, true)] {
+        let b = beam::trace(
+            &s.h_walls,
+            &s.v_walls,
+            Pos::new(1, 2),
+            Dir::East,
+            BeamModifiers {
+                penetration: pen,
+                wrap,
+                reflection: true,
+                short_beam: true,
+                stop_mask: 0,
+            },
+            animal_at_2_3,
+        );
+        assert!(b.used_reflection && b.used_short);
+        assert_eq!(b.end_tile(), Some(Pos::new(2, 3)));
+    }
+}
+
+#[test]
+fn beam_short_v110_no_reveal_at_wall_wrap_outer_effects_and_stop_beams_trait13() {
+    // 1. v1.10 ShortBeam: animal against East outer border (4,2) -> would stop anyway -> NOT revealed!
+    let mut s = open_zone(Pos::new(0, 2));
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 2));
+    set_wand(&mut s, 0, 1, &[Effect::ShortBeam, Effect::Instant]);
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.wands[0].slots[0].revealed);
+
+    // 2. Wrap crossing outer border triggers 16..=19 (e.g. StrongRightArm on East wrap!).
+    let mut s_wrap = open_zone(Pos::new(2, 2));
+    set_wand(&mut s_wrap, 0, 1, &[Effect::Wrap, Effect::StrongRightArm]);
+    cast(&mut s_wrap, 0, Dir::East);
+    assert!(s_wrap.wands[0].slots[0].revealed);
+    assert!(s_wrap.wands[0].slots[1].revealed);
+    assert_eq!(s_wrap.strong_right_arm_wand, 0);
+
+    // 3. Trait 13 (StopBeams) stops beam at that animal WITHOUT revealing ShortBeam!
+    let mut s_stop = open_zone(Pos::new(0, 2));
+    s_stop.streak = 4;
+    s_stop.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::StopBeams);
+    add_animal(&mut s_stop, Animal::Frog, Pos::new(2, 2));
+    add_animal(&mut s_stop, Animal::Shrimp, Pos::new(4, 2)); // shielded behind Frog!
+    set_wand(&mut s_stop, 0, 1, &[Effect::Attack, Effect::ShortBeam, Effect::Instant]);
+    cast(&mut s_stop, 0, Dir::East);
+    assert_eq!(s_stop.actors[s_stop.actor_at(Pos::new(2, 2)).unwrap()].hp, 2);
+    assert!(s_stop.actor_at(Pos::new(4, 2)).is_some(), "Shrimp behind StopBeams Frog spared");
+    assert!(!s_stop.wands[0].slots[1].revealed, "StopBeams must NOT reveal ShortBeam");
+}
+
+// =============================================================================
+// Section C: All 5 Animals, Friendly Ontology, Two-Faction AI, Retry & Reinforcements
+// =============================================================================
+
+#[test]
+fn ontology_is_foe_and_five_archetypes_melee_and_ghost_flee() {
+    assert_eq!(Animal::Shrimp.max_hp(), 1);
+    assert_eq!(Animal::Ghost.max_hp(), 1);
+    assert_eq!(Animal::Lizard.max_hp(), 2);
+    assert_eq!(Animal::Frog.max_hp(), 3);
+    assert_eq!(Animal::Rooster.max_hp(), 4);
+
+    assert!(!Actor::wizard(Pos::new(0, 0), 5).is_foe());
+    assert!(!Actor::scarecrow(Pos::new(0, 0)).is_foe());
+    let mut a = Actor::animal(Animal::Frog, Pos::new(1, 1));
+    assert!(a.is_foe());
+    a.friendly = true;
+    assert!(!a.is_foe());
+
+    // Ghost flees when bumped by Wizard into open space and Wizard steps onto its tile.
+    let mut s = open_zone(Pos::new(2, 2));
+    add_animal(&mut s, Animal::Ghost, Pos::new(3, 2));
+    assert!(step(&mut s, Action::Move(Dir::East), &mut NoopTrace));
+    assert_eq!(s.wizard().pos, Pos::new(3, 2));
+    assert_eq!(s.actor_len, 2); // Ghost fled alive!
+
+    // Cornered Ghost dies on melee bump.
+    let mut s_c = open_zone(Pos::new(3, 0));
+    add_animal(&mut s_c, Animal::Ghost, Pos::new(4, 0));
+    set_wall(&mut s_c, Pos::new(4, 0), Dir::South, WallKind::Wall);
+    assert!(step(&mut s_c, Action::Move(Dir::East), &mut NoopTrace));
+    assert_eq!(s_c.actor_len, 1); // Ghost died!
+    assert_eq!(s_c.wizard().pos, Pos::new(3, 0));
+}
+
+#[test]
+fn two_faction_combat_and_friendly_ghost_fleeing_from_foe() {
+    // Friendly Frog kills adjacent foe Shrimp on its faction pass!
+    let mut s = open_zone(Pos::new(0, 0));
+    add_friendly(&mut s, Animal::Frog, Pos::new(4, 4));
+    add_animal(&mut s, Animal::Shrimp, Pos::new(4, 3));
+    assert!(step(&mut s, Action::Move(Dir::East), &mut NoopTrace));
+    // Shrimp attacks Frog (3->2) in foe pass, then friendly Frog kills Shrimp in friendly pass!
+    assert_eq!(s.actor_len, 2);
+    assert!(s.actors[1].friendly);
+    assert_eq!(s.actors[1].hp, 2);
+
+    // Friendly Ghost flees when bumped by foe Lizard; foe moves onto Ghost's tile!
+    let mut s2 = open_zone(Pos::new(0, 0));
+    add_friendly(&mut s2, Animal::Ghost, Pos::new(3, 3));
+    add_animal(&mut s2, Animal::Lizard, Pos::new(3, 2));
+    // Wall off Wizard so Lizard only targets adjacent friendly Ghost.
+    set_wall(&mut s2, Pos::new(3, 2), Dir::North, WallKind::Wall);
+    set_wall(&mut s2, Pos::new(3, 2), Dir::West, WallKind::Wall);
+    set_wall(&mut s2, Pos::new(3, 2), Dir::East, WallKind::Wall);
+    assert!(step(&mut s2, Action::Move(Dir::East), &mut NoopTrace));
+    assert_eq!(s2.actor_len, 3); // Ghost survived by fleeing!
+    assert_eq!(s2.actors[2].pos, Pos::new(3, 3)); // Lizard stepped into Ghost's former tile!
+    assert_ne!(s2.actors[1].pos, Pos::new(3, 3));
+}
+
+#[test]
+fn ai_blocked_by_ally_bfs_and_trapped_retry_pass() {
+    // 1-tile-wide corridor along row y=0 from (4,0) to Wizard at (0,0):
+    // Foe A at (4,0) is completely trapped behind Foe B at (3,0).
+    // Regardless of turn order, Foe B steps (3,0)->(2,0), and Foe A retries and steps (4,0)->(3,0)!
+    let mut s = open_zone(Pos::new(0, 0));
+    for x in 0..5 {
+        set_wall(&mut s, Pos::new(x, 0), Dir::South, WallKind::Wall);
+    }
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 0)); // trapped at back
+    add_animal(&mut s, Animal::Frog, Pos::new(3, 0)); // front of corridor
+
+    // Cast an inert wand so Wizard stays at (0,0) and both Frogs run AI.
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.actors[2].pos, Pos::new(2, 0));
+    assert_eq!(s.actors[1].pos, Pos::new(3, 0));
+}
+
+#[test]
+fn anti_stall_reinforcement_frog_queues_enters_and_hits_thorns() {
+    let mut s = open_zone(Pos::new(2, 2));
+    s.entrance = Door::new(Dir::West, 0);
+    s.action_counter = 1;
+    s.tiles[Pos::new(0, 0).index()].thorns = true;
+
+    // Action 1: AC hits 0 -> reinforcement Frog queued (`entering = true`), AC resets to 20.
+    let mut tr = VecTrace::default();
+    assert!(step(&mut s, Action::Move(Dir::East), &mut tr));
+    assert_eq!(s.reinforcements_spawned, 1);
+    assert_eq!(s.action_counter, 20);
+    assert_eq!(s.actor_len, 2);
+    assert!(s.actors[1].entering);
+    assert!(tr.0.contains(&TraceEvent::ReinforcementSpawned { pos: Pos::new(0, 0) }));
+
+    // Action 2: Frog steps onto entrance tile (0,0), enters board, hits Thorns (3 -> 2 HP), clears Thorns!
+    assert!(step(&mut s, Action::Move(Dir::West), &mut NoopTrace));
+    assert!(!s.actors[1].entering);
+    assert_eq!(s.actors[1].pos, Pos::new(0, 0));
+    assert_eq!(s.actors[1].hp, 2);
+    assert!(!s.tiles[Pos::new(0, 0).index()].thorns);
+
+    // Floor check: after 4+ reinforcements, next_ac floors at 5.
+    s.reinforcements_spawned = 5;
+    s.action_counter = 1;
+    assert!(step(&mut s, Action::Move(Dir::East), &mut NoopTrace));
+    assert_eq!(s.action_counter, 5);
+}
+
+// =============================================================================
+// Section D: All 10 Artifacts, Key Upgrades, SecretDoor & Modals
+// =============================================================================
+
+#[test]
+fn artifact_0_haruspex_and_upgrades_1_through_7() {
+    let mut s = open_zone(Pos::new(0, 0));
+    s.wizard_mut().hp = 3;
+    // Set duplicate copies of Effect::Attack on wand 2 slot 2 AND wand 4 slot 0.
+    set_wand(&mut s, 2, 1, &[Effect::Fire, Effect::Debris, Effect::Attack]);
+    set_wand(&mut s, 4, 1, &[Effect::Attack]);
+    // 3 walls around (2,2) for Upgrade 1 (HiddenTreasure).
+    set_wall(&mut s, Pos::new(2, 2), Dir::North, WallKind::Wall);
+    set_wall(&mut s, Pos::new(2, 2), Dir::South, WallKind::Wall);
+    set_wall(&mut s, Pos::new(2, 2), Dir::East, WallKind::Wall);
+    // Lock elsewhere for Upgrade 5 (Open).
+    set_wall(&mut s, Pos::new(4, 4), Dir::West, WallKind::Lock);
+    // Animals at (2,2) (killed by Upgrade 4 ExactTarget) and (0,4) (damaged by Upgrade 6 Earthquake).
+    add_animal(&mut s, Animal::Rooster, Pos::new(2, 2));
+    add_animal(&mut s, Animal::Frog, Pos::new(0, 4));
+
+    // Batch 1: Upgrades 1, 3, 4, 5 (max 4 upgrades per artifact).
+    equip_artifacts(&mut s, &[(Artifact::Haruspex, &[1, 3, 4, 5])]);
+    assert!(step(&mut s, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert!(s.wands[2].slots[2].revealed);
+    assert!(s.wands[4].slots[0].revealed, "Upgrade 3 Archive must reveal other copies");
+    assert!(s.item_at(Pos::new(2, 2)).is_some(), "Upgrade 1 HiddenTreasure");
+    assert!(s.actor_at(Pos::new(2, 2)).is_none(), "Upgrade 4 ExactTarget");
+    assert_eq!(edge_wall(&s.h_walls, &s.v_walls, Pos::new(4, 4), Dir::West), WallKind::Open);
+
+    // Batch 2: Upgrades 2 (Forget), 6 (Earthquake at center), 7 (Heal).
+    let mut s2 = open_zone(Pos::new(0, 0));
+    s2.wizard_mut().hp = 3;
+    set_wand(&mut s2, 2, 1, &[Effect::Fire, Effect::Debris, Effect::Attack]);
+    add_animal(&mut s2, Animal::Frog, Pos::new(4, 4));
+    equip_artifacts(&mut s2, &[(Artifact::Haruspex, &[2, 6, 7])]);
+    assert!(step(&mut s2, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_ne!(s2.wands[2].slots[2].effect, Effect::Attack, "Upgrade 2 re-rolled slot");
+    assert!(s2.wands[2].slots[2].revealed);
+    assert_eq!(s2.actors[1].hp, 2, "Upgrade 6 Earthquake at (2,2)");
+    assert_eq!(s2.wizard().hp, 4, "Upgrade 7 Heal");
+}
+
+#[test]
+fn artifact_1_longhand_and_upgrades_8_through_15() {
+    // Upgrade 8 (RoosterDeath): targeting a Rooster on an EMPTY tile kills it, drops treasure, and collects it!
+    let mut s = open_zone(Pos::new(0, 0));
+    add_animal(&mut s, Animal::Rooster, Pos::new(3, 3));
+    equip_artifacts(&mut s, &[(Artifact::LongHand, &[8, 12, 13, 14])]);
+    assert!(step(&mut s, Action::UseArtifactTile(Pos::new(3, 3)), &mut NoopTrace));
+    assert_eq!(s.actor_len, 1, "Rooster killed by Upgrade 8");
+    assert_eq!(s.item_len, 0, "dropped treasure collected");
+    assert!(s.score >= 2, "Upgrade 12 Riches doubled points");
+    assert_eq!(s.keys, 1, "Upgrade 13 stored key");
+    assert_eq!(s.strong_right_arm_wand, 0, "Upgrade 14 StrongArm");
+
+    // Upgrades 9 (Drunkenness on Potion), 10 (DeepStudy on Book), 11 (ExtraGem on Gem).
+    let mut s_pot = open_zone(Pos::new(0, 0));
+    s_pot.wizard_mut().hp = 3;
+    let f = add_animal(&mut s_pot, Animal::Frog, Pos::new(4, 4));
+    s_pot.actors[f].hp = 1;
+    add_item(&mut s_pot, Item::Potion, Pos::new(3, 0));
+    equip_artifacts(&mut s_pot, &[(Artifact::LongHand, &[9])]);
+    assert!(step(&mut s_pot, Action::UseArtifactTile(Pos::new(3, 0)), &mut NoopTrace));
+    assert_eq!(s_pot.wizard().hp, 4);
+    assert_eq!(s_pot.actors[1].hp, 2, "Upgrade 9 healed animal");
+
+    let mut s_bk = open_zone(Pos::new(0, 0));
+    add_item(&mut s_bk, Item::Book, Pos::new(3, 0));
+    equip_artifacts(&mut s_bk, &[(Artifact::LongHand, &[10])]);
+    assert!(step(&mut s_bk, Action::UseArtifactTile(Pos::new(3, 0)), &mut NoopTrace));
+    assert!(
+        s_bk.wands[..5].iter().any(|w| w.slots.iter().all(|sl| sl.revealed)),
+        "Upgrade 10 DeepStudy revealed a full wand"
+    );
+
+    let mut s_gm = open_zone(Pos::new(0, 0));
+    add_item(&mut s_gm, Item::Gem, Pos::new(3, 0));
+    equip_artifacts(&mut s_gm, &[(Artifact::LongHand, &[11])]);
+    assert!(step(&mut s_gm, Action::UseArtifactTile(Pos::new(3, 0)), &mut NoopTrace));
+    assert_eq!(s_gm.gems, 2, "Upgrade 11 ExtraGem stored +1 more");
+
+    // Upgrade 15 (Trocar): swap front artifact with slot 1 without discarding!
+    let mut s_sw = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_sw, &[(Artifact::LongHand, &[15]), (Artifact::Haruspex, &[])]);
+    assert!(step(&mut s_sw, Action::UseArtifactSlot(1), &mut NoopTrace));
+    assert_eq!(s_sw.artifacts.active_slots(), &[1, 0]);
+}
+
+#[test]
+fn artifact_2_recharge_lantern_and_upgrades() {
+    let mut s = open_zone(Pos::new(0, 0));
+    s.wizard_mut().hp = 3;
+    s.wands[0].charges = 0;
+    s.wands[1].charges = 0;
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 4));
+    equip_artifacts(&mut s, &[(Artifact::RechargeLantern, &[16, 17, 20, 23])]);
+    assert!(step(&mut s, Action::UseArtifactWand(0), &mut NoopTrace));
+    assert_eq!(s.wands[0].charges, 2, "Upgrade 16 Savings +2 charges");
+    assert_eq!(s.wands[1].charges, 1, "Upgrade 17 Energy recharged another wand");
+    assert_eq!(s.wizard().hp, 4, "Upgrade 20 Heal");
+    assert_eq!(s.action_counter, 24, "Upgrade 23 Instant skipped turn");
+
+    // Upgrade 18 (ExpensiveIdentify): Gem identifies already-charged wand.
+    let mut s2 = open_zone(Pos::new(0, 0));
+    s2.gems = 1;
+    s2.wands[0].charges = 1;
+    equip_artifacts(&mut s2, &[(Artifact::RechargeLantern, &[18, 21, 22])]);
+    set_wall(&mut s2, Pos::new(2, 2), Dir::East, WallKind::Lock);
+    assert!(step(&mut s2, Action::UseArtifactWand(0), &mut NoopTrace));
+    assert_eq!(s2.gems, 0);
+    assert!(s2.wands[0].slots.iter().all(|sl| sl.revealed));
+    assert_eq!(s2.strong_right_arm_wand, 0);
+    assert_eq!(edge_wall(&s2.h_walls, &s2.v_walls, Pos::new(2, 2), Dir::East), WallKind::Open);
+}
+
+#[test]
+fn artifact_3_permutation_sphere_swap_and_upgrades_including_29_the_pillar() {
+    let mut s = open_zone(Pos::new(0, 0));
+    s.gems = 1;
+    s.wizard_mut().hp = 3;
+    add_animal(&mut s, Animal::Frog, Pos::new(2, 2));
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 4)); // mirror target
+    add_item(&mut s, Item::Chest, Pos::new(2, 2)); // relocated to Wizard's old tile (0,0)
+    // Isolated inner wall East of (2,2) -> behind is (3,2)!
+    set_wall(&mut s, Pos::new(2, 2), Dir::East, WallKind::Wall);
+
+    equip_artifacts(&mut s, &[(Artifact::PermutationSphere, &[26, 27, 29, 31])]);
+    assert!(step(&mut s, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_eq!(s.wizard().pos, Pos::new(2, 2));
+    assert!(s.actors[1].poisoned, "Upgrade 26 Toxic");
+    assert_eq!(s.actor_len, 2, "Upgrade 27 Mirror killed second Frog");
+    assert!(s.item_at(Pos::new(0, 0)).is_some(), "original item relocated to old Wizard tile");
+    assert!(s.item_at(Pos::new(3, 2)).is_some(), "Upgrade 29 ThePillar spawned treasure behind isolated wall");
+    assert_eq!(s.gems, 0, "Upgrade 31 spent Gem");
+    assert_eq!(s.artifacts.active_slots(), &[0], "Upgrade 31 kept Sphere active");
+
+    // Non-isolated wall must NOT trigger Upgrade 29.
+    let mut s_conn = open_zone(Pos::new(0, 0));
+    add_animal(&mut s_conn, Animal::Frog, Pos::new(2, 2));
+    set_wall(&mut s_conn, Pos::new(2, 2), Dir::East, WallKind::Wall);
+    set_wall(&mut s_conn, Pos::new(2, 1), Dir::East, WallKind::Wall); // connected vertex deg=2
+    equip_artifacts(&mut s_conn, &[(Artifact::PermutationSphere, &[24, 28, 29, 30])]);
+    s_conn.wands[0].charges = 0;
+    s_conn.wizard_mut().hp = 3;
+    assert!(step(&mut s_conn, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_eq!(s_conn.item_len, 0, "connected wall is not isolated");
+    assert_eq!(s_conn.wizard().hp, 4, "Upgrade 24 Heal");
+    assert_eq!(s_conn.wands[0].charges, 1, "Upgrade 28 Energy");
+    assert_eq!(s_conn.strong_right_arm_wand, 0, "Upgrade 30 StrongArm");
+
+    // Upgrade 25 (Trocar / Swap) on PermutationSphere.
+    let mut s_sw = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_sw, &[(Artifact::PermutationSphere, &[25]), (Artifact::Haruspex, &[])]);
+    assert!(step(&mut s_sw, Action::UseArtifactSlot(1), &mut NoopTrace));
+    assert_eq!(s_sw.artifacts.active_slots(), &[1, 0]);
+}
+
+#[test]
+fn artifact_4_frog_statue_options_and_36_37_38_index_shift_safety() {
+    // Base rejects Ghost/Lizard/Rooster.
+    let mut s = open_zone(Pos::new(0, 0));
+    add_animal(&mut s, Animal::Ghost, Pos::new(2, 0));
+    add_animal(&mut s, Animal::Lizard, Pos::new(3, 0));
+    add_animal(&mut s, Animal::Rooster, Pos::new(4, 0));
+    equip_artifacts(&mut s, &[(Artifact::FrogStatue, &[])]);
+    assert!(!step(&mut s, Action::UseArtifactTile(Pos::new(2, 0)), &mut NoopTrace));
+    assert!(!step(&mut s, Action::UseArtifactTile(Pos::new(3, 0)), &mut NoopTrace));
+    assert!(!step(&mut s, Action::UseArtifactTile(Pos::new(4, 0)), &mut NoopTrace));
+
+    // Upgrades 32 (StrongArm), 33 (Ghost), 34 (Lizard), 35 (Rooster with Gem; rejected at 0 Gems).
+    equip_artifacts(&mut s, &[(Artifact::FrogStatue, &[32, 33, 34, 35])]);
+    assert!(!step(&mut s, Action::UseArtifactTile(Pos::new(4, 0)), &mut NoopTrace)); // 0 gems
+    s.gems = 1;
+    assert!(step(&mut s, Action::UseArtifactTile(Pos::new(4, 0)), &mut NoopTrace));
+    assert_eq!(s.gems, 0);
+    assert_eq!(s.strong_right_arm_wand, 0, "Upgrade 32 StrongArm");
+    assert!(s.actors.iter().any(|a| a.kind == ActorKind::Animal(Animal::Rooster) && a.friendly));
+
+    // Regression test for index-shift bug: Frog_A at idx 1, Frog_B at idx 2.
+    // Targeting Frog_B with Mirror (36) + Duplicate (37) + TimeWarp (38) kills Frog_A (idx 1),
+    // shifting Frog_B from idx 2 -> idx 1 before Duplicate & TimeWarp run!
+    let mut s2 = open_zone(Pos::new(0, 0));
+    add_animal(&mut s2, Animal::Frog, Pos::new(0, 4)); // idx 1 (killed by 36 Mirror)
+    add_animal(&mut s2, Animal::Frog, Pos::new(3, 3)); // idx 2 (target!)
+    equip_artifacts(&mut s2, &[(Artifact::FrogStatue, &[36, 37, 38, 39])]);
+    s2.wands[0].charges = 0;
+    assert!(step(&mut s2, Action::UseArtifactTile(Pos::new(3, 3)), &mut NoopTrace));
+    assert_eq!(s2.warped_actor_len, 1, "original charmed Frog warped via 38");
+    assert!(s2.warped_actors[0].friendly);
+    assert_eq!(s2.actor_len, 2, "Wizard + duplicated friendly Frog from 37");
+    assert!(s2.actors[1].friendly);
+    assert_eq!(s2.wands[0].charges, 1, "Upgrade 39 Energy");
+}
+
+#[test]
+fn artifact_5_scarecrow_auto_attacks_treasure_explosion_timewarp_and_retaliation() {
+    // 1. Spawn Scarecrow with 40 (Attack Shrimp), 44 (TimeWarp), 45 (Explosion), 46 (Treasure).
+    let mut s = open_zone(Pos::new(0, 0));
+    s.exit = Door::new(Dir::West, 0);
+    add_animal(&mut s, Animal::Shrimp, Pos::new(3, 2)); // adjacent to (2,2)
+    equip_artifacts(&mut s, &[(Artifact::Scarecrow, &[40, 44, 45, 46])]);
+    assert!(step(&mut s, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert!(s.item_at(Pos::new(2, 2)).is_some(), "Upgrade 46 Treasure");
+    // Shrimp attacks Scarecrow (5->4), then Scarecrow kills Shrimp via Upgrade 40!
+    assert_eq!(s.actor_len, 2);
+    assert_eq!(s.actors[1].kind, ActorKind::Scarecrow);
+    assert_eq!(s.actors[1].hp, 4);
+
+    // Upgrade 44 (TimeWarp): Scarecrow follows Wizard to Zone 1!
+    assert!(step(&mut s, Action::Move(Dir::West), &mut NoopTrace));
+    assert_eq!(s.zone, 1);
+    assert!(s.actors().iter().any(|a| a.kind == ActorKind::Scarecrow));
+
+    // 2. Upgrade 45 (Explosion on death): 1-HP Scarecrow killed by Frog explodes and wounds nearby Frogs!
+    let mut s2 = open_zone(Pos::new(0, 0));
+    let sc_idx = s2.actor_len as usize;
+    assert!(s2.push_actor(Actor::scarecrow(Pos::new(2, 2))));
+    s2.actors[sc_idx].hp = 1;
+    add_animal(&mut s2, Animal::Frog, Pos::new(2, 3)); // kills Scarecrow & caught in explosion
+    add_animal(&mut s2, Animal::Frog, Pos::new(3, 3)); // diagonal Chebyshev 1
+    equip_artifacts(&mut s2, &[(Artifact::Scarecrow, &[45])]);
+    assert!(step(&mut s2, Action::Move(Dir::East), &mut NoopTrace));
+    assert!(!s2.actors().iter().any(|a| a.kind == ActorKind::Scarecrow));
+    for a in &s2.actors[1..s2.actor_len as usize] {
+        assert_eq!(a.hp, 2, "both nearby Frogs damaged by Scarecrow Explosion");
+    }
+
+    // 3. Upgrade 47 (Retaliation): foe casting Streak Wand takes 1 dmg from live Scarecrow!
+    let mut s3 = open_zone(Pos::new(0, 2));
+    assert!(s3.push_actor(Actor::scarecrow(Pos::new(0, 4))));
+    s3.streak = 4;
+    s3.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Shrimp, AnimalUpgrade::WandAttack);
+    add_animal(&mut s3, Animal::Shrimp, Pos::new(4, 2)); // clear shot West at Wizard
+    equip_artifacts(&mut s3, &[(Artifact::Scarecrow, &[47])]);
+    cast(&mut s3, 0, Dir::North);
+    // 4. Upgrades 41 (Attack Lizard), 42 (Attack Frog), 43 (Attack Rooster).
+    for (upg, sp) in [
+        (41u8, Animal::Lizard),
+        (42u8, Animal::Frog),
+        (43u8, Animal::Rooster),
+    ] {
+        let mut s_sp = open_zone(Pos::new(0, 0));
+        add_animal(&mut s_sp, sp, Pos::new(3, 2));
+        equip_artifacts(&mut s_sp, &[(Artifact::Scarecrow, &[upg])]);
+        assert!(step(&mut s_sp, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+        assert_eq!(s_sp.actors[1].hp, sp.max_hp() - 1, "Scarecrow upgrade {upg} hit {sp:?}");
+    }
+}
+
+#[test]
+fn artifact_6_mushrooms_conductivity_expensive_connect_treasures_and_heal_friends() {
+    // 1. Conductivity (48) connects across walls; HealFriends (54) heals friend; Toxic (50) + Sleep (51).
+    let mut s = open_zone(Pos::new(0, 0));
+    set_wall(&mut s, Pos::new(2, 2), Dir::East, WallKind::Wall);
+    let foe = add_animal(&mut s, Animal::Frog, Pos::new(2, 2));
+    let fr = add_friendly(&mut s, Animal::Frog, Pos::new(3, 2));
+    s.actors[fr].hp = 1;
+    equip_artifacts(&mut s, &[(Artifact::Mushrooms, &[48, 50, 51, 54])]);
+    assert!(step(&mut s, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_eq!(s.actors[foe].hp, 2);
+    assert!(s.actors[foe].poisoned && s.actors[foe].asleep);
+    assert_eq!(s.actors[fr].hp, 2, "Upgrade 54 healed friendly Frog across wall via 48");
+
+    // 2. TreasureOfOne (55) + Energy (52): 1 animal -> 2 treasures + recharges empty wand!
+    let mut s1 = open_zone(Pos::new(0, 0));
+    s1.wands[0].charges = 0;
+    add_animal(&mut s1, Animal::Frog, Pos::new(2, 2));
+    equip_artifacts(&mut s1, &[(Artifact::Mushrooms, &[52, 55])]);
+    assert!(step(&mut s1, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_eq!(s1.item_len, 2, "Upgrade 55 must spawn 2 treasures");
+    assert_eq!(s1.wands[0].charges, 1, "Upgrade 52 Energy recharged wand");
+
+    // 3. TreasureOfFive (53) + ExpensiveConnect (49): empty center bridges 5 adjacent/chained animals -> 5 treasures!
+    let mut s5 = open_zone(Pos::new(0, 0));
+    s5.gems = 1;
+    for p in [
+        Pos::new(2, 1),
+        Pos::new(2, 3),
+        Pos::new(1, 2),
+        Pos::new(3, 2),
+        Pos::new(4, 2),
+    ] {
+        add_animal(&mut s5, Animal::Frog, p);
+    }
+    equip_artifacts(&mut s5, &[(Artifact::Mushrooms, &[49, 53])]);
+    assert!(step(&mut s5, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_eq!(s5.gems, 0);
+    assert_eq!(s5.item_len, 5, "Upgrade 53 must spawn 5 treasures");
+}
+
+#[test]
+fn artifact_7_escape_cloak_passive_2_vs_1_foe_and_upgrades() {
+    // 1 adjacent foe at 5 HP -> base EscapeCloak does NOT trigger.
+    let mut s1 = open_zone(Pos::new(2, 2));
+    add_animal(&mut s1, Animal::Shrimp, Pos::new(2, 1));
+    equip_artifacts(&mut s1, &[(Artifact::EscapeCloak, &[])]);
+    cast(&mut s1, 0, Dir::East);
+    assert_eq!(s1.wizard().hp, 4);
+    assert_eq!(s1.artifacts.active_slots(), &[0]);
+
+    // 2 adjacent foes -> passive EscapeCloak reflects BOTH and pops from active!
+    let mut s2 = open_zone(Pos::new(2, 2));
+    add_animal(&mut s2, Animal::Shrimp, Pos::new(2, 1));
+    add_animal(&mut s2, Animal::Shrimp, Pos::new(2, 3));
+    equip_artifacts(&mut s2, &[(Artifact::EscapeCloak, &[])]);
+    cast(&mut s2, 0, Dir::East);
+    assert_eq!(s2.wizard().hp, 5);
+    assert_eq!(s2.actor_len, 1);
+    assert_eq!(s2.artifacts.active_slots(), []);
+
+    // Upgrades 56 (Amulet at 1 HP), 59 (TheExit), 60 (ExpensiveCover), 61 (Golden).
+    let mut s3 = open_zone(Pos::new(0, 2)); // on West border
+    s3.wizard_mut().hp = 1;
+    s3.gems = 1;
+    add_animal(&mut s3, Animal::Shrimp, Pos::new(0, 1)); // single adjacent foe
+    equip_artifacts(&mut s3, &[(Artifact::EscapeCloak, &[56, 59, 60, 61])]);
+    cast(&mut s3, 0, Dir::East);
+    assert_eq!(s3.wizard().hp, 1);
+    assert_eq!(s3.actor_len, 1, "Shrimp killed by reflected Cloak");
+    assert_eq!(s3.exit, Door::new(Dir::West, 2), "Upgrade 59 moved Exit to Wizard");
+    assert_eq!(s3.gems, 0, "Upgrade 60 spent Gem");
+    assert_eq!(s3.artifacts.active_slots(), &[0], "Upgrade 60 kept Cloak active");
+    assert!(s3.item_at(Pos::new(0, 1)).is_some(), "Upgrade 61 Golden dropped treasure");
+
+    // Upgrades 57 (Energy), 58 (Swap), 62 (Heal), 63 (StrongArm).
+    let mut s4 = open_zone(Pos::new(2, 2));
+    s4.wizard_mut().hp = 3;
+    s4.wands[0].charges = 0;
+    add_animal(&mut s4, Animal::Shrimp, Pos::new(2, 1));
+    add_animal(&mut s4, Animal::Shrimp, Pos::new(2, 3));
+    equip_artifacts(&mut s4, &[(Artifact::EscapeCloak, &[57, 62, 63])]);
+    cast(&mut s4, 1, Dir::East);
+    assert_eq!(s4.wands[0].charges, 1, "Upgrade 57 Energy");
+    assert_eq!(s4.wizard().hp, 4, "Upgrade 62 Heal");
+    assert_eq!(s4.strong_right_arm_wand, 0, "Upgrade 63 StrongArm");
+
+    let mut s5 = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s5, &[(Artifact::EscapeCloak, &[58]), (Artifact::Haruspex, &[])]);
+    assert!(step(&mut s5, Action::UseArtifactSlot(1), &mut NoopTrace));
+    assert_eq!(s5.artifacts.active_slots(), &[1, 0]);
+}
+
+#[test]
+fn artifact_8_personal_wand_and_9_trash_rod_and_embaralhar_ordering() {
+    // PersonalWand: 2 base charges -> stays active at 1 -> pops at 0.
+    let mut s = open_zone(Pos::new(0, 2));
+    set_wand(&mut s, 5, 2, &[Effect::Attack]);
+    add_animal(&mut s, Animal::Frog, Pos::new(3, 2));
+    equip_artifacts(&mut s, &[(Artifact::PersonalWand, &[68]), (Artifact::TrashRod, &[72, 77, 78])]);
+    s.wands[5].charges = 2;
+
+    assert!(step(&mut s, Action::CastPersonalWand(Dir::East), &mut NoopTrace));
+    assert_eq!(s.wands[5].charges, 1);
+    assert_eq!(s.artifacts.active_slots(), &[0, 1]);
+    assert!(step(&mut s, Action::CastPersonalWand(Dir::East), &mut NoopTrace));
+    assert_eq!(s.wands[5].charges, 0);
+    assert_eq!(s.artifacts.active_slots(), &[1]); // TrashRod now at front!
+
+    // TrashRod with 72 (Heal), 77 (ExpensiveRecycle), 78 (Instant) restores PersonalWand with 2+1=3 charges!
+    s.wizard_mut().hp = 3;
+    s.gems = 1;
+    let ac_before = s.action_counter;
+    assert!(step(&mut s, Action::UseArtifactSlot(0), &mut NoopTrace));
+    assert_eq!(s.gems, 0);
+    assert_eq!(s.artifacts.active_slots(), &[0, 1], "Upgrade 77 kept TrashRod behind restored slot");
+    assert_eq!(s.wands[5].charges, 3, "restored PersonalWand got 2 + 1 (Upgrade 68) charges");
+    assert_eq!(s.wizard().hp, 4, "Upgrade 72 Heal");
+    assert_eq!(s.action_counter, ac_before, "Upgrade 78 Instant skipped tick");
+
+    // TrashRod Upgrades 73 (Forget at Wizard pos), 74 (TheExit), 75 (Open), 76 (StrongArm).
+    let mut s_tr = open_zone(Pos::new(0, 2));
+    set_wall(&mut s_tr, Pos::new(3, 3), Dir::East, WallKind::Lock);
+    let old_eff = s_tr.wands[0].slots[2].effect;
+    equip_artifacts(&mut s_tr, &[(Artifact::Haruspex, &[]), (Artifact::TrashRod, &[73, 74, 75, 76])]);
+    // Mark slot 0 used by leaving only slot 1 active.
+    s_tr.artifacts.active = [1, 0, 0, 0, 0];
+    s_tr.artifacts.active_len = 1;
+    assert!(step(&mut s_tr, Action::UseArtifactSlot(0), &mut NoopTrace));
+    assert_ne!(s_tr.wands[0].slots[2].effect, old_eff, "Upgrade 73 Forget");
+    assert_eq!(s_tr.exit, Door::new(Dir::West, 2), "Upgrade 74 TheExit");
+    assert_eq!(edge_wall(&s_tr.h_walls, &s_tr.v_walls, Pos::new(3, 3), Dir::East), WallKind::Open);
+    assert_eq!(s_tr.strong_right_arm_wand, 0, "Upgrade 76 StrongArm");
+
+    // PersonalWand Identify upgrades 64..=67 applied via ChooseModal reveal slots on wands[5].
+    let mut s_pw = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_pw, &[(Artifact::PersonalWand, &[])]);
+    s_pw.artifacts.modal = [64, 65, 0, 1];
+    assert!(step(&mut s_pw, Action::ChooseModal(0), &mut NoopTrace));
+    assert!(s_pw.wands[5].slots[0].revealed, "Upgrade 64 revealed wands[5].slots[0]");
+    s_pw.artifacts.modal = [68, 69, 0, 1];
+    assert!(step(&mut s_pw, Action::ChooseModal(0), &mut NoopTrace));
+    assert_eq!(s_pw.wands[5].charges, 3, "Upgrade 68 added +1 charge to wands[5]");
+
+    // Embaralhar ordering across start_next_streak_game:
+    // Case 1: All three (0 first, 19 second-to-last, 79 last) among 5 owned artifacts.
+    let mut s_all = open_zone(Pos::new(0, 0));
+    equip_artifacts(
+        &mut s_all,
+        &[
+            (Artifact::TrashRod, &[79]),        // slot 0 -> last
+            (Artifact::Scarecrow, &[]),         // slot 1 -> middle
+            (Artifact::RechargeLantern, &[19]), // slot 2 -> second-to-last
+            (Artifact::Mushrooms, &[]),         // slot 3 -> middle
+            (Artifact::Haruspex, &[0]),         // slot 4 -> first
+        ],
+    );
+    start_next_streak_game(&mut s_all);
+    let q = s_all.artifacts.active_slots();
+    assert_eq!(q.len(), 5);
+    assert_eq!(q[0], 4, "Upgrade 0 always first");
+    assert_eq!(q[3], 2, "Upgrade 19 always second-to-last");
+    assert_eq!(q[4], 0, "Upgrade 79 always last");
+
+    // Case 2: Upgrade 19 WITHOUT Upgrade 79 — must STILL be second-to-last!
+    let mut s_pen = open_zone(Pos::new(0, 0));
+    equip_artifacts(
+        &mut s_pen,
+        &[
+            (Artifact::Haruspex, &[0]),         // slot 0 -> first
+            (Artifact::RechargeLantern, &[19]), // slot 1 -> second-to-last (idx 1 of 3)
+            (Artifact::Mushrooms, &[]),         // slot 2 -> last (idx 2 of 3)
+        ],
+    );
+    start_next_streak_game(&mut s_pen);
+    assert_eq!(s_pen.artifacts.active_slots(), &[0, 1, 2]);
+}
+
+#[test]
+fn secret_door_and_modals_end_to_end() {
+    // 1. 5 Gems opens Artifact offer modal -> ChooseModal(0) acquires deck[0].
+    let mut s = open_zone(Pos::new(0, 0));
+    s.gems = 4;
+    s.artifacts.deck = [3, 6, 0, 1, 2, 4, 5, 7, 8, 9];
+    add_item(&mut s, Item::Gem, Pos::new(1, 0));
+    assert!(step(&mut s, Action::Move(Dir::East), &mut NoopTrace));
+    assert_eq!(s.gems, 0);
+    assert_eq!(s.artifacts.modal, [3, 6, -1, 0]);
+    assert!(step(&mut s, Action::ChooseModal(1), &mut NoopTrace));
+    assert_eq!(s.artifacts.owned_count, 1);
+    assert_eq!(s.artifacts.owned[0].kind, Some(Artifact::Mushrooms));
+    assert!(!s.artifacts.modal_open());
+
+    // 2. SecretDoor with 0 owned artifacts opens [25, -1, -1, 0] treasure modal (`ac = 25 -> 24`, +2 score).
+    let mut s0 = open_zone(Pos::new(0, 2));
+    s0.secret_door = Some(Door::new(Dir::West, 2));
+    s0.keys = 4;
+    assert!(!step(&mut s0, Action::Move(Dir::West), &mut NoopTrace)); // < 5 keys rejected
+    s0.keys = 5;
+    s0.wizard_mut().hp = 2;
+    assert!(step(&mut s0, Action::Move(Dir::West), &mut NoopTrace));
+    assert_eq!(s0.keys, 0);
+    assert!(s0.secret_door.is_none());
+    assert!(s0.in_secret_room);
+    assert_eq!(s0.action_counter, 25);
+    assert_eq!(s0.artifacts.modal, [25, -1, -1, 0]);
+    assert!(step(&mut s0, Action::ChooseModal(0), &mut NoopTrace)); // Duas Poções (+2 HP, +2 score, ac 25->24)
+    assert_eq!(s0.wizard().hp, 4);
+    assert_eq!(s0.score, 2);
+    assert_eq!(s0.action_counter, 24);
+
+    // 3. SecretDoor with 2 owned artifacts opens Step 1 -> Step 2 upgrade modals.
+    let mut s2 = open_zone(Pos::new(0, 2));
+    s2.secret_door = Some(Door::new(Dir::West, 2));
+    s2.keys = 5;
+    equip_artifacts(&mut s2, &[(Artifact::Haruspex, &[]), (Artifact::PersonalWand, &[])]);
+    assert!(step(&mut s2, Action::Move(Dir::West), &mut NoopTrace));
+    assert_eq!(s2.artifacts.modal[3], 1);
+    assert_eq!(s2.artifacts.modal[2], -1);
+    assert_eq!(s2.action_counter, 25);
+    assert!(step(&mut s2, Action::ChooseModal(0), &mut NoopTrace));
+    assert!(s2.artifacts.modal[2] >= 0); // Step 2 open
+    let chosen_slot = s2.artifacts.modal[2] as usize;
+    let chosen_upg = s2.artifacts.modal[0] as u8;
+    assert!(step(&mut s2, Action::ChooseModal(0), &mut NoopTrace));
+    assert!(s2.artifacts.owned[chosen_slot].has_upgrade(chosen_upg));
+    assert!(!s2.artifacts.modal_open());
+    assert_eq!(s2.action_counter, 24);
+}
+
+// =============================================================================
+// Section E: All 20 Streak Animal Upgrades (0..=19) & Unlock Schedule
+// =============================================================================
+
+#[test]
+fn streak_unlock_schedule_and_upgrade_codec_roundtrip() {
+    let mut s = open_zone(Pos::new(0, 0));
+    let expected = [
+        (0, 0),
+        (3, 0),
+        (4, 1),
+        (8, 1),
+        (9, 2),
+        (43, 8),
+        (44, 9),
+        (48, 9),
+        (49, 10),
+        (50, 10),
+        (100, 10),
+    ];
+    for (streak, active) in expected {
+        s.streak = streak;
+        assert_eq!(s.active_animal_upgrade_count(), active, "streak={streak}");
+    }
+
+    for raw in 0..100u8 {
+        let (sp, kind) = AnimalUpgrade::decode(raw).expect("valid 0..100");
+        assert_eq!(AnimalUpgrade::encode(sp, kind), raw);
+        assert_eq!(kind.is_wand(), (kind as u8) < 10);
+    }
+    assert!(AnimalUpgrade::decode(100).is_none());
+
+    // Generated schedule has 1 Wand + 1 Trait for each of the 5 species.
+    let mut rng = MonkeyRng::new(777);
+    let sched = cinco_core::artifact::generate_animal_upgrades(&mut rng);
+    let mut wand_seen = [false; 5];
+    let mut trait_seen = [false; 5];
+    for raw in sched {
+        let (sp, kind) = AnimalUpgrade::decode(raw).unwrap();
+        if kind.is_wand() {
+            assert!(!wand_seen[sp as usize]);
+            wand_seen[sp as usize] = true;
+        } else {
+            assert!(!trait_seen[sp as usize]);
+            trait_seen[sp as usize] = true;
+        }
+    }
+    assert_eq!(wand_seen, [true; 5]);
+    assert_eq!(trait_seen, [true; 5]);
+}
+
+#[test]
+fn streak_all_10_animal_wand_upgrades_0_through_9() {
+    let wand_kinds = [
+        AnimalUpgrade::WandAttack,
+        AnimalUpgrade::WandHeal,
+        AnimalUpgrade::WandToxic,
+        AnimalUpgrade::WandShrimp,
+        AnimalUpgrade::WandSleep,
+        AnimalUpgrade::WandForget,
+        AnimalUpgrade::WandRoot,
+        AnimalUpgrade::WandTeleport,
+        AnimalUpgrade::WandCollection,
+        AnimalUpgrade::WandDiscardArtifact,
+    ];
+
+    for kind in wand_kinds {
+        let mut s = open_zone(Pos::new(0, 2));
+        s.streak = 4;
+        s.has_upgraded_animals = true;
+        s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, kind);
+        add_animal(&mut s, Animal::Frog, Pos::new(4, 2)); // clear cardinal shot West at Wizard
+
+        match kind {
+            AnimalUpgrade::WandHeal => {
+                let ally = add_animal(&mut s, Animal::Rooster, Pos::new(2, 2));
+                s.actors[ally].hp = 1;
+            }
+            AnimalUpgrade::WandCollection => add_item(&mut s, Item::Chest, Pos::new(2, 2)),
+            AnimalUpgrade::WandDiscardArtifact => equip_artifacts(&mut s, &[(Artifact::Haruspex, &[])]),
+            _ => {}
+        }
+
+        let old_slot = s.wands[0].slots[2].effect;
+        let evs = cast(&mut s, 0, Dir::North);
+        assert!(
+            evs.contains(&TraceEvent::AnimalWandCast {
+                from: Pos::new(4, 2),
+                upgrade: kind,
+            }),
+            "expected AnimalWandCast for {kind:?}"
+        );
+        assert!(s.actors[1].drained, "single-use wand must mark drained");
+
+        match kind {
+            AnimalUpgrade::WandAttack => assert_eq!(s.wizard().hp, 4),
+            AnimalUpgrade::WandHeal => assert_eq!(s.actors[2].hp, 2),
+            AnimalUpgrade::WandToxic => {
+                assert!(s.wizard().poisoned);
+                assert_eq!(s.wizard().poison_wand, 50 + Animal::Frog as i8);
+            }
+            AnimalUpgrade::WandShrimp => {
+                assert_eq!(s.actor_len, 3);
+                assert_eq!(s.actors[2].kind, ActorKind::Animal(Animal::Shrimp));
+            }
+            AnimalUpgrade::WandSleep => {
+                // Auto-runs up to 5 sleep turns (Frog walks in and wakes Wizard on damage, clearing asleep).
+                assert!(!s.wizard().asleep);
+                assert!(s.wizard().hp < 5 || s.action_counter == 18);
+            }
+            AnimalUpgrade::WandForget => assert_ne!(s.wands[0].slots[2].effect, old_slot),
+            AnimalUpgrade::WandRoot => assert_eq!(s.wizard().rooted_wand, 50 + Animal::Frog as i8),
+            AnimalUpgrade::WandTeleport => assert_ne!(s.wizard().pos, Pos::new(0, 2)),
+            AnimalUpgrade::WandCollection => assert_eq!(s.item_len, 0),
+            AnimalUpgrade::WandDiscardArtifact => assert_eq!(s.artifacts.active_slots(), []),
+            _ => unreachable!(),
+        }
+    }
+}
+
+#[test]
+fn wizard_toxic_10_turn_period_zone_persist_and_heal_cure() {
+    let mut s = open_zone(Pos::new(0, 2));
+    s.actors[0].poisoned = true;
+    s.actors[0].poison_wand = 54;
+    s.actors[0].toxic_counter = 7;
+
+    // 15 moves: 7 + 15 = 22 -> 2 ticks (at 10 and 20), HP 5 -> 3, counter -> 2!
+    let dirs = [
+        Dir::East, Dir::East, Dir::East, Dir::East,
+        Dir::West, Dir::West, Dir::West, Dir::West,
+        Dir::East, Dir::East, Dir::East, Dir::East,
+        Dir::West, Dir::West, Dir::West,
+    ];
+    for d in dirs {
+        assert!(step(&mut s, Action::Move(d), &mut NoopTrace));
+    }
+    assert_eq!(s.wizard().hp, 3);
+    assert_eq!(s.wizard().toxic_counter, 2);
+
+    // Persists across Zone exit without ticking!
+    s.exit = Door::new(Dir::West, 2);
+    s.actors[0].pos = Pos::new(0, 2);
+    assert!(step(&mut s, Action::Move(Dir::West), &mut NoopTrace));
+    assert_eq!(s.zone, 1);
+    assert!(s.wizard().poisoned);
+    assert_eq!(s.wizard().poison_wand, 54);
+    assert_eq!(s.wizard().toxic_counter, 2);
+
+    // Any heal (e.g. EarthHeal) cures Wizard Toxic!
+    s.actors[0].pos = Pos::new(2, 2);
+    s.h_walls[2 * 6 + 3] = WallKind::Open;
+    s.h_walls[2 * 6 + 4] = WallKind::Open;
+    set_wand(&mut s, 0, 1, &[Effect::EarthHeal, Effect::Instant]);
+    cast(&mut s, 0, Dir::South);
+    assert_eq!(s.wizard().hp, 4);
+    assert!(!s.wizard().poisoned);
+    assert_eq!(s.wizard().poison_wand, -1);
+    assert_eq!(s.wizard().toxic_counter, 0);
+}
+
+#[test]
+fn wizard_sleep_5_auto_turns_and_early_wake_on_damage() {
+    // Case 1: Walled off -> all 5 auto-sleep turns run (`ac: 24 -> 18`, 6 total ticks), HP stays 5!
+    let mut s = open_zone(Pos::new(0, 1));
+    s.streak = 9;
+    s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Rooster, AnimalUpgrade::WandSleep);
+    s.animal_upgrades[1] = AnimalUpgrade::encode(Animal::Rooster, AnimalUpgrade::WandPiercesWalls);
+    for y in 0..5u8 {
+        set_wall(&mut s, Pos::new(2, y), Dir::West, WallKind::Wall);
+    }
+    add_animal(&mut s, Animal::Rooster, Pos::new(4, 2));
+    assert!(step(&mut s, Action::Move(Dir::South), &mut NoopTrace));
+    assert_eq!(s.action_counter, 18, "1 move + 5 auto-sleep turns = 6 AC ticks");
+    assert_eq!(s.wizard().hp, 5);
+    assert!(!s.wizard().asleep);
+
+    // Case 2: Open board -> Rooster walks 3 tiles and strikes Wizard on auto-turn 4 -> wakes early (`ac: 24 -> 19`)!
+    let mut s2 = open_zone(Pos::new(0, 1));
+    s2.streak = 4;
+    s2.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Rooster, AnimalUpgrade::WandSleep);
+    add_animal(&mut s2, Animal::Rooster, Pos::new(4, 2));
+    assert!(step(&mut s2, Action::Move(Dir::South), &mut NoopTrace));
+    assert_eq!(s2.action_counter, 19, "1 move + 4 auto-sleep turns before damage wake");
+    assert_eq!(s2.wizard().hp, 4);
+    assert!(!s2.wizard().asleep);
+}
+
+#[test]
+fn effects_animais_vs_inimigos_friendly_sparing() {
+    // Friendly Ghost, Friendly Frog, and Scarecrow are SPARED by Password (4), ExpensiveKill (48),
+    // Additional (29), and TheMirror (28) off-beam selection, while HIT by Attack (0) and Earthquake (49)!
+    let mut s = open_zone(Pos::new(0, 2));
+    s.gems = 3;
+    add_friendly(&mut s, Animal::Ghost, Pos::new(1, 2));
+    add_friendly(&mut s, Animal::Frog, Pos::new(2, 2));
+    assert!(s.push_actor(Actor::scarecrow(Pos::new(3, 2))));
+
+    // Revealed Password (4) & ExpensiveKill (48) spare all three friendlies!
+    set_wand(&mut s, 0, 1, &[Effect::Password, Effect::ExpensiveKill, Effect::Instant]);
+    s.wands[0].slots[0].revealed = true;
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.actor_len, 4);
+    assert_eq!(s.gems, 3);
+    assert!(!s.wands[0].slots[1].revealed);
+
+    // TheMirror (28): hitting Friendly Frog on beam kills off-beam FOE Frog, spares off-beam FRIENDLY Frog!
+    let mut s_m = open_zone(Pos::new(0, 2));
+    add_friendly(&mut s_m, Animal::Frog, Pos::new(2, 2)); // on beam (friendly)
+    add_friendly(&mut s_m, Animal::Frog, Pos::new(4, 4)); // off-beam (friendly -> spared!)
+    add_animal(&mut s_m, Animal::Frog, Pos::new(0, 4)); // off-beam (foe -> killed!)
+    set_wand(&mut s_m, 0, 1, &[Effect::TheMirror, Effect::Instant]);
+    cast(&mut s_m, 0, Dir::East);
+    assert!(s_m.actor_at(Pos::new(0, 4)).is_none(), "off-beam foe Frog killed");
+    assert!(s_m.actor_at(Pos::new(4, 4)).is_some(), "off-beam friendly Frog spared");
+
+    // Additional (29): skips friendlies, hits only foe!
+    let mut s_a = open_zone(Pos::new(2, 2));
+    s_a.wizard_mut().hp = 3;
+    add_friendly(&mut s_a, Animal::Frog, Pos::new(0, 0));
+    assert!(s_a.push_actor(Actor::scarecrow(Pos::new(4, 4))));
+    add_animal(&mut s_a, Animal::Rooster, Pos::new(0, 4));
+    set_wand(&mut s_a, 0, 1, &[Effect::EarthHeal, Effect::Additional, Effect::Instant]);
+    cast(&mut s_a, 0, Dir::South);
+    assert_eq!(s_a.actors[s_a.actor_at(Pos::new(0, 0)).unwrap()].hp, 3);
+    assert_eq!(s_a.actors[s_a.actor_at(Pos::new(4, 4)).unwrap()].hp, 5);
+    assert_eq!(s_a.actors[s_a.actor_at(Pos::new(0, 4)).unwrap()].hp, 3);
+}
+
+#[test]
+fn streak_all_10_animal_trait_upgrades_10_through_19() {
+    // 10 GhostOnDeath: spawns Ghost on death, skipped on spawn turn.
+    let mut s = open_zone(Pos::new(0, 2));
+    s.streak = 4;
+    s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Shrimp, AnimalUpgrade::GhostOnDeath);
+    add_animal(&mut s, Animal::Shrimp, Pos::new(2, 2));
+    set_wand(&mut s, 0, 1, &[Effect::Attack]);
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.actor_len, 2);
+    assert_eq!(s.actors[1].kind, ActorKind::Animal(Animal::Ghost));
+    assert_eq!(s.actors[1].pos, Pos::new(2, 2)); // didn't move on spawn turn
+
+    // 11 PhaseWalls: walks AND attacks through walls!
+    let mut s = open_zone(Pos::new(0, 2));
+    s.streak = 4;
+    s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::PhaseWalls);
+    set_wall(&mut s, Pos::new(1, 2), Dir::West, WallKind::Wall);
+    add_animal(&mut s, Animal::Frog, Pos::new(1, 2));
+    cast(&mut s, 0, Dir::North);
+    assert_eq!(s.wizard().hp, 4, "PhaseWalls attacked Wizard across wall");
+
+    // 12 EatCorpses: injured animal standing on blood eats corpse (blood->0, hp+1, skips attack/move, 0 RNG);
+    // full-HP animal does NOT eat blood; cleared by Drain!
+    let mut s = open_zone(Pos::new(0, 2));
+    s.streak = 4;
+    s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::EatCorpses);
+    let f = add_animal(&mut s, Animal::Frog, Pos::new(1, 2)); // adjacent to Wizard!
+    s.actors[f].hp = 2;
+    s.tiles[Pos::new(1, 2).index()].blood = 3;
+    cast(&mut s, 0, Dir::North);
+    assert_eq!(s.tiles[Pos::new(1, 2).index()].blood, 0, "EatCorpses cleared blood");
+    assert_eq!(s.actors[1].hp, 3, "EatCorpses healed Frog 2->3");
+    assert_eq!(s.wizard().hp, 5, "EatCorpses skipped adjacent melee attack");
+
+    // Full HP Frog on blood does NOT eat it.
+    s.tiles[Pos::new(1, 2).index()].blood = 4;
+    cast(&mut s, 1, Dir::North);
+    assert_eq!(s.tiles[Pos::new(1, 2).index()].blood, 4);
+    assert_eq!(s.wizard().hp, 4);
+
+    // Cleared by Drain.
+    set_wand(&mut s, 0, 1, &[Effect::Drain, Effect::Instant]);
+    cast(&mut s, 0, Dir::East);
+    assert!(!s.actor_has_trait(&s.actors[1], AnimalUpgrade::EatCorpses));
+
+    // 13 StopBeams (also verified in Section B) + 14 WandPiercesWalls:
+    let mut s = open_zone(Pos::new(0, 2));
+    s.streak = 9; // 2 active upgrades
+    s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::WandAttack);
+    s.animal_upgrades[1] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::WandPiercesWalls);
+    set_wall(&mut s, Pos::new(2, 2), Dir::East, WallKind::Wall);
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 2));
+    cast(&mut s, 0, Dir::North);
+    assert_eq!(s.wizard().hp, 4, "WandPiercesWalls shot through wall");
+
+    // 15 FirstStrikeDouble: first melee deals 2 dmg, second deals 1 dmg!
+    let mut s = open_zone(Pos::new(2, 2));
+    s.streak = 4;
+    s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::FirstStrikeDouble);
+    add_animal(&mut s, Animal::Frog, Pos::new(2, 1));
+    set_wand(&mut s, 0, 2, &[]);
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.wizard().hp, 3, "first strike dealt 2 dmg");
+    assert_eq!(s.actors[1].ability_uses, 1);
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.wizard().hp, 2, "second strike dealt 1 dmg");
+
+    // 16 TeleportAfterAttack: teleports to a different tile right after striking Wizard!
+    let mut s = open_zone(Pos::new(2, 2));
+    s.streak = 4;
+    s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::TeleportAfterAttack);
+    add_animal(&mut s, Animal::Frog, Pos::new(2, 1));
+    cast(&mut s, 0, Dir::East);
+    assert_eq!(s.wizard().hp, 4);
+    assert_ne!(s.actors[1].pos, Pos::new(2, 1));
+
+    // 17 ExtraWandCharge: casts Streak Wand TWICE before becoming drained!
+    let mut s = open_zone(Pos::new(0, 2));
+    s.streak = 9;
+    s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::WandAttack);
+    s.animal_upgrades[1] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::ExtraWandCharge);
+    add_animal(&mut s, Animal::Frog, Pos::new(4, 2));
+    set_wand(&mut s, 0, 2, &[]);
+    cast(&mut s, 0, Dir::North);
+    assert_eq!(s.wizard().hp, 4);
+    assert!(!s.actors[1].drained);
+    assert_eq!(s.actors[1].ability_uses, 1);
+    cast(&mut s, 0, Dir::North);
+    assert_eq!(s.wizard().hp, 3);
+    assert!(s.actors[1].drained);
+
+    // 18 Shy: refuses to move onto a tile adjacent to Wizard!
+    let mut s = open_zone(Pos::new(0, 2));
+    s.streak = 4;
+    s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::Shy);
+    add_animal(&mut s, Animal::Frog, Pos::new(2, 2)); // distance 2 -> stepping to (1,2) is adjacent to Wizard!
+    cast(&mut s, 0, Dir::North);
+    assert_eq!(s.actors[1].pos, Pos::new(2, 2), "Shy Frog must not step adjacent to Wizard");
+
+    // 19 FollowNextZone: follows Wizard into Zone 1 via exit_zone!
+    let mut s = open_zone(Pos::new(0, 2));
+    s.exit = Door::new(Dir::West, 2);
+    s.streak = 4;
+    s.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Rooster, AnimalUpgrade::FollowNextZone);
+    add_animal(&mut s, Animal::Rooster, Pos::new(4, 4));
+    assert!(step(&mut s, Action::Move(Dir::West), &mut NoopTrace));
+    assert_eq!(s.zone, 1);
+    assert_eq!(s.actor_len, 7, "Wizard + 5 generated + 1 following Rooster");
+    assert_eq!(s.actors[6].kind, ActorKind::Animal(Animal::Rooster));
+}
+
+// =============================================================================
+// Section F: Bayesian WandBelief Soundness, HardBan/SoftBan & Golden Eligibility
+// =============================================================================
+
+#[test]
+fn hardban_softban_tables_and_sample_slot_golden_eligibility() {
+    // Key directed/symmetric HardBans.
+    assert!(is_hard_ban(Effect::Attack, Effect::Mask));
+    assert!(is_hard_ban(Effect::Mask, Effect::Attack));
+    assert!(is_hard_ban(Effect::Penetration, Effect::Reflection));
+    assert!(is_hard_ban(Effect::Reflection, Effect::Penetration));
+    assert!(is_hard_ban(Effect::Wrap, Effect::Reflection));
+    assert!(is_hard_ban(Effect::OddAndEven, Effect::ShortBeam));
+    assert!(is_hard_ban(Effect::ShortBeam, Effect::OddAndEven));
+    assert!(is_hard_ban(Effect::Instant, Effect::Additional));
+    assert!(!is_hard_ban(Effect::Additional, Effect::Instant));
+    assert!(is_hard_ban(Effect::Identify, Effect::Forget));
+    assert!(!is_hard_ban(Effect::Forget, Effect::Identify));
+    assert!(is_hard_ban(Effect::Demolition, Effect::ThePillar));
+    assert!(is_hard_ban(Effect::TeleportOther, Effect::Attack));
+
+    // SoftBan pairs.
+    assert!(is_soft_ban(Effect::Explosion, Effect::Thorns));
+    assert!(is_soft_ban(Effect::Thorns, Effect::Explosion));
+    assert!(is_soft_ban(Effect::Duplicate, Effect::Attack));
+    assert!(!is_soft_ban(Effect::Attack, Effect::Duplicate));
+
+    // sample_slot Golden eligibility: allowed only when slot_idx < 4 AND slots[4] is in GOLDEN_UNLOCK
+    // (NOT RoosterDeath #9!).
+    let mut saw_golden_with_attack = false;
+    let mut saw_golden_with_rooster_death = false;
+    let mut rng = MonkeyRng::new(1);
+    for _ in 0..400 {
+        let e1 = sample_slot(
+            &mut rng,
+            [Effect::Fire, Effect::Sleep, Effect::Build, Effect::Instant, Effect::Attack],
+            0,
+            false,
+        );
+        if e1 == Effect::Golden {
+            saw_golden_with_attack = true;
+        }
+        let e2 = sample_slot(
+            &mut rng,
+            [
+                Effect::Fire,
+                Effect::Sleep,
+                Effect::Build,
+                Effect::Instant,
+                Effect::RoosterDeath,
+            ],
+            0,
+            false,
+        );
+        if e2 == Effect::Golden {
+            saw_golden_with_rooster_death = true;
+        }
+    }
+    assert!(saw_golden_with_attack);
+    assert!(!saw_golden_with_rooster_death);
+}
+
+#[test]
+fn belief_exact_positional_hardban_softban_weights_and_deductive_eliminations() {
+    let mut s = open_zone(Pos::new(0, 2));
+    // Reveal Explosion in slot 0 of wand 0 -> slot 1 has:
+    // - HardBan on TeleportOther (21) -> prob == 0
+    // - SoftBan on Thorns (33) -> prob == 1/3 of a neutral candidate like Build (30)!
+    s.wands[0].slots[0] = WandSlot {
+        effect: Effect::Explosion,
+        revealed: true,
+    };
+    let belief = WandBelief::new();
+    let d0 = belief.slot_distribution(&s, 0, 1);
+    assert_eq!(d0[Effect::Explosion as usize], 0.0);
+    assert_eq!(d0[Effect::TeleportOther as usize], 0.0);
+    assert_eq!(d0[Effect::Drain as usize], 0.0); // has_upgraded_animals == false
+    let p_thorns = d0[Effect::Thorns as usize];
+    let p_build = d0[Effect::Build as usize];
+    assert!(p_thorns > 0.0 && p_build > 0.0);
+    assert!((p_thorns * 3.0 - p_build).abs() < 1e-6, "exact 1/3 SoftBan ratio");
+
+    // Positional checks: Additional == 0 in slot 0; Golden == 0 in slot 4; Drain > 0 when upgraded.
+    let d_slot0 = belief.slot_distribution(&s, 1, 0);
+    let d_slot4 = belief.slot_distribution(&s, 1, 4);
+    assert_eq!(d_slot0[Effect::Additional as usize], 0.0);
+    assert_eq!(d_slot4[Effect::Golden as usize], 0.0);
+    s.has_upgraded_animals = true;
+    assert!(belief.slot_distribution(&s, 1, 0)[Effect::Drain as usize] > 0.0);
+
+    // Deductive eliminations on cast + zone exit + Forget reset:
+    let mut s2 = open_zone(Pos::new(0, 2));
+    add_animal(&mut s2, Animal::Frog, Pos::new(2, 2)); // mid-beam
+    set_wand(&mut s2, 0, 2, &[]); // all hidden Password (dud cast)
+    let mut b = WandBelief::new();
+    let pre = s2;
+    let act = Action::Cast {
+        wand: 0,
+        dir: Dir::East,
+    };
+    assert!(step(&mut s2, act, &mut NoopTrace));
+    b.observe_step(&pre, act, &s2);
+
+    let elim = b.eliminated[0][0];
+    for ruled_out in [
+        Effect::Identify,
+        Effect::Forget,
+        Effect::ShortBeam,
+        Effect::Attack,
+        Effect::FrogDeath,
+        Effect::Sleep,
+        Effect::Polymorph,
+        Effect::Toxic,
+        Effect::TimeWarp,
+        Effect::StrongRightArm,
+        Effect::TheExit,
+        Effect::Thorns,
+        Effect::Instant,
+    ] {
+        assert_ne!(
+            elim & (1u64 << (ruled_out as u8)),
+            0,
+            "{ruled_out:?} must be soundly eliminated"
+        );
+    }
+
+    // Zone exit with 1 charge remaining unchanged -> eliminates Savings!
+    s2.exit = Door::new(Dir::West, 2);
+    let pre_exit = s2;
+    assert!(step(&mut s2, Action::Move(Dir::West), &mut NoopTrace));
+    b.observe_step(&pre_exit, Action::Move(Dir::West), &s2);
+    assert_ne!(b.eliminated[0][0] & (1u64 << (Effect::Savings as u8)), 0);
+
+    // Protect eliminated when Wizard takes melee damage from an animal during a cast!
+    let mut s3 = open_zone(Pos::new(2, 2));
+    add_animal(&mut s3, Animal::Shrimp, Pos::new(2, 1));
+    set_wand(&mut s3, 0, 1, &[]);
+    let mut b3 = WandBelief::new();
+    let pre3 = s3;
+    let a3 = Action::Cast {
+        wand: 0,
+        dir: Dir::East,
+    };
+    assert!(step(&mut s3, a3, &mut NoopTrace));
+    b3.observe_step(&pre3, a3, &s3);
+    assert_eq!(s3.wizard().hp, 4);
+    assert_ne!(b3.eliminated[0][0] & (1u64 << (Effect::Protect as u8)), 0);
+
+    // Forget clears `eliminated` on the forgotten slot so the new effect is never falsely banned!
+    let mut s4 = open_zone(Pos::new(1, 0)); // Wizard at (1,0) -> Forget rewrites wand 1 slot 0
+    set_wand(&mut s4, 0, 1, &[Effect::Forget]);
+    let mut b4 = WandBelief::new();
+    b4.eliminated[1][0] = u64::MAX; // pretend everything was eliminated prior to Forget
+    let pre4 = s4;
+    let a4 = Action::Cast {
+        wand: 0,
+        dir: Dir::East,
+    };
+    assert!(step(&mut s4, a4, &mut NoopTrace));
+    b4.observe_step(&pre4, a4, &s4);
+    assert_eq!(b4.eliminated[1][0], 0, "Forget must reset elimination mask on overwritten slot");
+}

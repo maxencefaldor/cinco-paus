@@ -47,11 +47,11 @@ impl WandBelief {
     /// Uses ONLY publicly observable information (never inspects unrevealed `Wand` slots).
     #[allow(clippy::too_many_lines)]
     pub fn observe_step(&mut self, pre: &GameState, action: Action, post: &GameState) {
-        // Zone exit: check `Savings` (34) on every active wand that already had 1..10 charges.
+        // Zone exit: check `Savings` (34) on every active wand that already had 1..6 charges.
         if post.zone > pre.zone {
             for w in 0..5 {
                 let c_pre = pre.wands[w].charges;
-                if c_pre > 0 && c_pre < 10 && post.wands[w].charges == c_pre {
+                if c_pre > 0 && c_pre < 6 && post.wands[w].charges == c_pre {
                     self.eliminate_wand(w, Effect::Savings);
                 }
             }
@@ -250,7 +250,7 @@ impl WandBelief {
             elim |= 1u64 << (Effect::Instant as u8);
         }
 
-        // 5. `Protect` (45): if Wizard lost HP during enemy phase (with no self-damage effects).
+        // 5. `Protect` (45): if Wizard lost HP during `Animal` phase (with no self-damage effects).
         if post.wizard().hp < pre.wizard().hp
             && !has_rev(Effect::Explosion)
             && !has_rev(Effect::Teleport)
@@ -369,19 +369,21 @@ impl WandBelief {
                         if a.hp > pre.wizard().hp {
                             elim |= 1u64 << (Effect::Goliath as u8);
                         }
-                        if pre.gems > 0 && a.hp > 1 {
+                        if a.is_foe() && pre.gems > 0 && a.hp > 1 {
                             elim |= 1u64 << (Effect::ExpensiveKill as u8);
                         }
                         if pre.tiles[pos.index()].blood > 0 {
                             elim |= 1u64 << (Effect::Blood as u8);
                         }
-                        // `TheMirror` (28): another non-entering animal of the same species exists.
+                        // `TheMirror` (28): another non-entering foe of the same species exists.
                         if pre
                             .actors()
                             .iter()
                             .enumerate()
                             .skip(1)
-                            .any(|(j, other)| j != idx && !other.entering && other.kind == a.kind)
+                            .any(|(j, other)| {
+                                j != idx && !other.entering && other.is_foe() && other.kind == a.kind
+                            })
                         {
                             elim |= 1u64 << (Effect::TheMirror as u8);
                         }

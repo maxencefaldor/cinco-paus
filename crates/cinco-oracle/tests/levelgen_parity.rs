@@ -1,6 +1,6 @@
 //! Differential parity test: replays EVERY `Zone` transition trace in
 //! `spec/traces/levelgen.jsonl` through `cinco_core::zone::generate` and asserts
-//! 100.000% bit-for-bit parity on every `Wall`, `Lock`, `Door`, `Enemy`, `Key`,
+//! 100.000% bit-for-bit parity on every `Wall`, `Lock`, `Door`, `Animal`, `Key`,
 //! `Treasure`, and the exact 32-bit `Seed`.
 
 use std::path::PathBuf;
@@ -53,7 +53,7 @@ fn verify_zone_transition(id: &str, bg: &GameSave, ag: &GameSave) {
     assert_eq!(generated.h_walls, expected_h, "h_walls mismatch on {id}");
     assert_eq!(generated.v_walls, expected_v, "v_walls mismatch on {id}");
 
-    let expected_enemies: Vec<(Animal, Pos)> = ag
+    let expected_animals: Vec<(Animal, Pos)> = ag
         .actors
         .iter()
         .filter(|a| a.kind >= 0)
@@ -64,7 +64,7 @@ fn verify_zone_transition(id: &str, bg: &GameSave, ag: &GameSave) {
             )
         })
         .collect();
-    assert_eq!(generated.enemies.as_slice(), expected_enemies.as_slice(), "enemies mismatch on {id}");
+    assert_eq!(generated.animals.as_slice(), expected_animals.as_slice(), "animals mismatch on {id}");
 
     let expected_key = Pos::new(ag.items[0].x as u8, ag.items[0].y as u8);
     let expected_treasure = Pos::new(ag.treasure_pos.0 as u8, ag.treasure_pos.1 as u8);

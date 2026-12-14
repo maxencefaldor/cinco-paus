@@ -177,6 +177,7 @@ fn step_move<T: Trace>(state: &mut GameState, dir: Dir, trace: &mut T) -> bool {
     }
 
     auto_unlock_if_treasure_gone(state, trace);
+    tick_wizard_toxic(state);
 
     if state.outcome == Outcome::Playing {
         let (cloak_active, cloak_golden) = artifact::escape_cloak_check(state);
@@ -195,8 +196,61 @@ fn step_move<T: Trace>(state: &mut GameState, dir: Dir, trace: &mut T) -> bool {
             reveal_random_slot(state);
         }
         tick_action_counter(state, trace);
+        artifact::check_five_gem_offer(state);
+        resolve_wizard_sleep(state, trace);
     }
     true
+}
+
+/// Tick `Wizard` `Toxic` counter (`0..=9 -> 0`, dealing 1 damage every 10 actions,
+/// `[VERIFIED: m2_oracle_batch a2_wand2_toxic_9turns, a2c_wizard_toxic_period_15moves]`).
+fn tick_wizard_toxic(state: &mut GameState) {
+    if state.outcome != Outcome::Playing || !state.actors[0].poisoned {
+        return;
+    }
+    if state.actors[0].toxic_counter >= 9 {
+        state.actors[0].toxic_counter = 0;
+        if state.actors[0].hp > 1 {
+            state.actors[0].hp -= 1;
+        } else {
+            state.actors[0].hp = 0;
+            state.outcome = Outcome::Lost;
+        }
+    } else {
+        state.actors[0].toxic_counter += 1;
+    }
+}
+
+/// Auto-execute up to `5` `Animal` + reinforcement turns while the `Wizard` is asleep
+/// (`AnimalUpgrade::WandSleep`), waking early if the `Wizard` takes damage
+/// (`[VERIFIED: m2_oracle_batch a3a, a3b, a3c]`).
+pub(crate) fn resolve_wizard_sleep<T: Trace>(state: &mut GameState, trace: &mut T) {
+    if !state.actors[0].asleep || state.outcome != Outcome::Playing {
+        return;
+    }
+    for _ in 0..5 {
+        if state.outcome != Outcome::Playing {
+            break;
+        }
+        let hp_before = state.actors[0].hp;
+        let (cloak_active, cloak_golden) = artifact::escape_cloak_check(state);
+        let reflected = step_animals_with_cloak(
+            state,
+            false,
+            cloak_active,
+            cloak_golden,
+            0,
+            trace,
+        );
+        if cloak_active && reflected {
+            artifact::consume_escape_cloak(state, trace);
+        }
+        tick_action_counter(state, trace);
+        if state.actors[0].hp < hp_before || state.outcome != Outcome::Playing {
+            break;
+        }
+    }
+    state.actors[0].asleep = false;
 }
 
 pub(crate) fn auto_unlock_if_treasure_gone<T: Trace>(state: &mut GameState, trace: &mut T) {
@@ -266,20 +320,10 @@ pub(crate) fn collect_item_at<T: Trace>(
         Item::Gem => {
             state.score += 1;
             state.gems += 1;
-            if state.gems >= 5 {
-                state.gems = 0;
-                // 5-Gem Artifact Choice modal (`[deck[0], deck[1], -1, 0]`).
-                let a_raw = state.artifacts.deck[0];
-                let b_raw = state.artifacts.deck[1];
-                state.artifacts.modal = [a_raw as i8, b_raw as i8, -1, 0];
-                if let (Some(a), Some(b)) = (Artifact::from_u8(a_raw), Artifact::from_u8(b_raw)) {
-                    state.artifacts.pending_offer = Some((a, b));
-                }
-            }
         }
         Item::Potion => {
             state.score += 1;
-            state.actors[0].hp = (state.actors[0].hp + 1).min(WIZARD_MAX_HP);
+            state.heal_wizard(1);
         }
         Item::Book => {
             state.score += 1;
@@ -360,6 +404,7 @@ fn exit_zone<T: Trace>(state: &mut GameState, trace: &mut T) {
     state.action_counter = 24;
     state.reinforcements_spawned = 0;
     state.strong_right_arm_wand = -1;
+    state.in_secret_room = false;
 
     // Recharge active wands (+1, capped at 1 unless `34` Savings).
     for w in &mut state.wands[..5] {
@@ -383,13 +428,18 @@ fn exit_zone<T: Trace>(state: &mut GameState, trace: &mut T) {
         }
     }
 
-    // Preserve Wizard HP, clear root, reset actors to Wizard + 5 generated Enemies + warped_actors.
+    // Preserve Wizard HP & Toxic status (`[VERIFIED: m2_oracle_batch a2b]`), clear root,
+    // reset actors to Wizard + 5 generated Animals + warped_actors.
     // Re-materializing warped Actors and warped Items happens BEFORE the 2 shimmer draws of the
     // newly created Key and locked Treasure (`[VERIFIED: oracle #048, #053, #054a-d]`, 11/11).
-    let wiz_hp = state.actors[0].hp;
+    let prev_wiz = state.actors[0];
+    let mut next_wiz = Actor::wizard(new_wiz_pos, prev_wiz.hp);
+    next_wiz.poisoned = prev_wiz.poisoned;
+    next_wiz.poison_wand = prev_wiz.poison_wand;
+    next_wiz.toxic_counter = prev_wiz.toxic_counter;
     state.actor_len = 0;
-    state.push_actor(Actor::wizard(new_wiz_pos, wiz_hp));
-    for (animal, pos) in generated.enemies {
+    state.push_actor(next_wiz);
+    for (animal, pos) in generated.animals {
         state.push_actor(Actor::animal(animal, pos));
     }
     let warped_actor_count = state.warped_actor_len as usize;
@@ -471,8 +521,9 @@ fn pop_zone_treasure(state: &mut GameState) -> Item {
     item
 }
 
-/// Maximum `Charge` count of a `Wand` carrying `34` (*Poupança* / Savings).
-const MAX_SAVINGS_CHARGES: u8 = 10;
+/// Maximum `Charge` count of a `Wand` carrying `34` (*Poupança* / Savings)
+/// (`[VERIFIED: m2_oracle_batch b1_eff34_*, b2_eff34_*]`).
+pub(crate) const MAX_SAVINGS_CHARGES: u8 = 6;
 
 pub(crate) fn recharge_wand(wand: &mut Wand) -> bool {
     if wand.charges == 0 {
@@ -590,15 +641,17 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dir,
     }
 
     auto_unlock_if_treasure_gone(state, trace);
+    tick_wizard_toxic(state);
 
     if state.outcome != Outcome::Playing {
         return true;
     }
 
-    // `44` Instant (*Instante*): skips enemy turn phase & action_counter ONLY when at least
-    // one Animal remains alive on the board (`[VERIFIED: oracle #048, #049]`).
+    // `44` Instant (*Instante*): skips `Animal` turn phase & action_counter ONLY when at least
+    // one `Animal` remains alive on the board (`[VERIFIED: oracle #048, #049]`).
     if has_instant && state.actor_len > 1 {
         state.wands[wi].reveal(Effect::Instant);
+        artifact::check_five_gem_offer(state);
         return true;
     }
 
@@ -623,6 +676,8 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dir,
         }
     }
     tick_action_counter(state, trace);
+    artifact::check_five_gem_offer(state);
+    resolve_wizard_sleep(state, trace);
     true
 }
 
@@ -698,7 +753,7 @@ fn apply_effect<T: Trace>(
             if !was_revealed {
                 return false;
             }
-            hit_beam_animals(state, 2, ctx, trace, |_, _| true)
+            hit_beam_animals(state, 2, ctx, trace, |_, a| a.is_foe())
         }
         Effect::ShrimpCocktail => apply_shrimp_cocktail(state, ctx, trace),
         Effect::Mask => apply_mask(state, ctx),
@@ -724,7 +779,7 @@ fn apply_effect<T: Trace>(
         Effect::NewShrimp => apply_new_shrimp(state, ctx),
         Effect::EarthHeal => {
             if ctx.beam.hit_outer(Dir::South) && state.actors[0].hp < WIZARD_MAX_HP {
-                state.actors[0].hp += 1;
+                state.heal_wizard(1);
                 true
             } else {
                 false
@@ -909,7 +964,7 @@ fn apply_shrimp_cocktail<T: Trace>(
         {
             hit = true;
             let _ = hit_animal_from_wand(state, idx, u8::MAX, ctx, trace);
-            state.actors[0].hp = (state.actors[0].hp + 1).min(WIZARD_MAX_HP);
+            state.heal_wizard(1);
         }
     }
     hit
@@ -1281,6 +1336,7 @@ fn apply_toxic(state: &mut GameState, ctx: &CastCtx) -> bool {
             && idx > 0
         {
             state.actors[idx].poisoned = true;
+            state.actors[idx].poison_wand = ctx.wand_idx as i8;
             state.actors[idx].toxic_counter = 0;
             hit = true;
         }
@@ -1336,7 +1392,7 @@ fn apply_mirror<T: Trace>(state: &mut GameState, ctx: &mut CastCtx, trace: &mut 
             .take(state.actor_len as usize)
             .skip(1)
         {
-            if j != src_idx && !actor.entering && actor.kind == kind {
+            if j != src_idx && !actor.entering && actor.is_foe() && actor.kind == kind {
                 cands[clen] = j;
                 clen += 1;
             }
@@ -1370,7 +1426,10 @@ fn apply_additional<T: Trace>(
         .take(state.actor_len as usize)
         .skip(1)
     {
-        if !actor.entering && (ctx.prev_affected_tiles & (1u32 << actor.pos.index())) == 0 {
+        if !actor.entering
+            && actor.is_foe()
+            && (ctx.prev_affected_tiles & (1u32 << actor.pos.index())) == 0
+        {
             cands[clen] = j;
             clen += 1;
         }
@@ -1510,6 +1569,29 @@ fn vertex_wall_degree(h_walls: &[WallKind; 30], v_walls: &[WallKind; 30], vx: us
     deg
 }
 
+/// True if the edge leaving `pos` in `dir` is an inner isolated `Wall` segment
+/// (both endpoints have `vertex_wall_degree == 1`).
+#[must_use]
+pub(crate) fn is_isolated_wall(
+    h_walls: &[WallKind; 30],
+    v_walls: &[WallKind; 30],
+    pos: Pos,
+    dir: Dir,
+) -> bool {
+    if pos.step(dir).is_none() || edge_wall(h_walls, v_walls, pos, dir) != WallKind::Wall {
+        return false;
+    }
+    let (x, y) = (pos.x as usize, pos.y as usize);
+    let ((vx1, vy1), (vx2, vy2)) = match dir {
+        Dir::West => ((x, y), (x, y + 1)),
+        Dir::East => ((x + 1, y), (x + 1, y + 1)),
+        Dir::North => ((x, y), (x + 1, y)),
+        Dir::South => ((x, y + 1), (x + 1, y + 1)),
+    };
+    vertex_wall_degree(h_walls, v_walls, vx1, vy1) == 1
+        && vertex_wall_degree(h_walls, v_walls, vx2, vy2) == 1
+}
+
 fn apply_the_pillar(state: &mut GameState, ctx: &CastCtx) -> bool {
     let Some(end) = ctx.beam.end_tile() else {
         return false;
@@ -1518,20 +1600,7 @@ fn apply_the_pillar(state: &mut GameState, ctx: &CastCtx) -> bool {
     let Some(behind) = end.step(dir) else {
         return false;
     };
-    if edge_wall(&state.h_walls, &state.v_walls, end, dir) != WallKind::Wall {
-        return false;
-    }
-    // Check that both endpoints of this wall segment have degree 1 (isolated wall).
-    let (x, y) = (end.x as usize, end.y as usize);
-    let ((vx1, vy1), (vx2, vy2)) = match dir {
-        Dir::West => ((x, y), (x, y + 1)),
-        Dir::East => ((x + 1, y), (x + 1, y + 1)),
-        Dir::North => ((x, y), (x + 1, y)),
-        Dir::South => ((x, y + 1), (x + 1, y + 1)),
-    };
-    if vertex_wall_degree(&state.h_walls, &state.v_walls, vx1, vy1) == 1
-        && vertex_wall_degree(&state.h_walls, &state.v_walls, vx2, vy2) == 1
-    {
+    if is_isolated_wall(&state.h_walls, &state.v_walls, end, dir) {
         spawn_extra_treasure(state, behind)
     } else {
         false
@@ -1547,6 +1616,7 @@ fn apply_expensive_kill<T: Trace>(state: &mut GameState, ctx: &mut CastCtx, trac
         }
         if let Some(idx) = state.actor_at(pos)
             && idx > 0
+            && state.actors[idx].is_foe()
             && state.actors[idx].hp > 1
         {
             state.gems -= 1;
@@ -1579,25 +1649,25 @@ fn apply_earthquake<T: Trace>(state: &mut GameState, ctx: &mut CastCtx, trace: &
     if !ctx.beam.tiles().contains(&center) {
         return false;
     }
-    let mut hit = false;
+    let has_target = state.actors[1..state.actor_len as usize]
+        .iter()
+        .any(|a| !a.entering);
+    if !has_target {
+        return false;
+    }
+    // `49` *O Terremoto* consumes 18 fixed shake/effect RNG floats BEFORE damaging animals
+    // (`[VERIFIED: oracle #046, #053, m2_oracle_batch b1_friendly_eff49_*]`).
+    for _ in 0..18 {
+        let _ = state.rng.next_f32();
+    }
     let mut i = 1usize;
     while i < state.actor_len as usize {
-        if !state.actors[i].entering {
-            hit = true;
-            if hit_animal_from_wand(state, i, 1, ctx, trace) {
-                continue;
-            }
+        if !state.actors[i].entering && hit_animal_from_wand(state, i, 1, ctx, trace) {
+            continue;
         }
         i += 1;
     }
-    if hit {
-        // `49` *O Terremoto* consumes 18 fixed shake/effect RNG floats when triggered
-        // (`[VERIFIED: oracle #046, #053]` across 0, 1, and 2 animals).
-        for _ in 0..18 {
-            let _ = state.rng.next_f32();
-        }
-    }
-    hit
+    true
 }
 
 /// Generate a fresh `Wand` using the exact pairwise `HardBan`/`SoftBan` rules from `effect.rs`.
@@ -1682,7 +1752,7 @@ impl GameState {
         }
 
         let mut actors = [Actor::wizard(wiz_pos, WIZARD_MAX_HP); MAX_ACTORS];
-        for (i, (animal, pos)) in generated.enemies.into_iter().enumerate() {
+        for (i, (animal, pos)) in generated.animals.into_iter().enumerate() {
             actors[i + 1] = Actor::animal(animal, pos);
         }
 
@@ -1714,6 +1784,7 @@ impl GameState {
             reinforcements_spawned: 0,
             strong_right_arm_wand: -1,
             extra_treasures_spawned: 0,
+            in_secret_room: false,
             h_walls: generated.h_walls,
             v_walls: generated.v_walls,
             tiles: [Tile::default(); TILE_COUNT],

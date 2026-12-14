@@ -26,6 +26,7 @@ fn decode_actor(a: &ActorSave, entrance: Door) -> Actor {
         hp: a.hp.max(0) as u8,
         asleep: a.extra[0] != 0,
         poisoned: a.extra[1] >= 0,
+        poison_wand: a.extra[1] as i8,
         toxic_counter: a.extra[2].max(0) as u8,
         friendly: a.extra[3] == 1,
         drained: a.extra[4] != 0,
@@ -97,13 +98,14 @@ pub fn save_to_game_state(s: &SaveState, g: &GameSave, ai_dirs: [Dir; 4]) -> Gam
     for (i, a) in g.actors.iter().take(actor_len).enumerate() {
         actors[i] = decode_actor(a, entrance);
     }
-    // Keep Wizard at index 0 if PermutationSphere reordered serialized actors.
+    // Keep Wizard at index 0 while preserving relative Animal order when PermutationSphere
+    // or WandTeleport appends moved actors to the end of the serialized list.
     if let Some(wiz_idx) = actors[..actor_len]
         .iter()
         .position(|a| a.kind == ActorKind::Wizard)
         && wiz_idx > 0
     {
-        actors.swap(0, wiz_idx);
+        actors[..=wiz_idx].rotate_right(1);
     }
 
     let mut warped_actors = [Actor::wizard(Pos::new(0, 0), 5); TILE_COUNT];
@@ -194,6 +196,7 @@ pub fn save_to_game_state(s: &SaveState, g: &GameSave, ai_dirs: [Dir; 4]) -> Gam
         reinforcements_spawned: g.header_15_19[0].max(0) as u8,
         strong_right_arm_wand: g.header_15_19[1] as i8,
         extra_treasures_spawned: g.header_15_19[3].max(0) as u8,
+        in_secret_room: g.header_15_19[4] != 0,
         h_walls,
         v_walls,
         tiles,
