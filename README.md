@@ -33,7 +33,8 @@ A **100% bit-for-bit faithful**, zero-allocation **Rust + PyO3** simulator, diff
 - `python/cinco_paus/` — Python package, zero-allocation `BufferedVecEnv` wrapper for JAX (`jax_env.py`), and human-mastery tracer & Bayesian solver (`mastery.py`).
 - `spec/` — Complete v1.10 formal specification ([`SPEC.md`](spec/SPEC.md)), official verbatim Portuguese prose + English translations (`tables/*.toml`), and permanent live oracle traces (`traces/*.jsonl`).
 - `docs/` — Complete bilingual quick-reference ([`REFERENCE.md`](docs/REFERENCE.md)) and formal quantitative mastery atlas ([`THEOREMS.md`](docs/THEOREMS.md)).
-- `scripts/` — Reproducible theorem computation (`analyze_theorems.py`), throughput benchmarks (`bench_env.py`), and black-box oracle harness (`oracle.py`, `oracle_driver.swift`).
+- `web/` — Local *Cinco Paus* v1.10 Expert Wiki & Documentation Website (Vite + React + TypeScript + KaTeX + 5 interactive mastery widgets, styled with official extracted game sprites & Zone themes).
+- `scripts/` — Reproducible theorem computation (`analyze_theorems.py`), wiki asset/data builders (`extract_wiki_assets.py`, `build_wiki_data.py`), throughput benchmarks (`bench_env.py`), and black-box oracle harness (`oracle.py`, `oracle_driver.swift`).
 - `AGENTS.md` — Engineering philosophy and strict canonical one-name-per-concept glossary.
 
 ## Quickstart
@@ -56,6 +57,10 @@ uv venv && uv pip install maturin numpy jax pytest
 
 # 5. Run the human-mastery pseudocode tracer & Bayesian Wand solver CLI
 .venv/bin/python -m cinco_paus.mastery --seed 7 --steps 4
+
+# 6. Launch the personal Cinco Paus v1.10 Expert Wiki & Interactive Mastery Website locally
+.venv/bin/python scripts/extract_wiki_assets.py   # extracts official sprites from /Applications/CincoPaus.app (gitignored)
+cd web && pnpm install && pnpm dev                # opens http://localhost:5173
 ```
 
 ### Minimal JAX Rollout Example

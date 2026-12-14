@@ -21,3 +21,10 @@ spec/oracle_cases/*_backup.*
 # Editors
 .vscode/
 .idea/
+
+# Web wiki build & extracted copyrighted official game assets
+web/public/assets/official/
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
+
