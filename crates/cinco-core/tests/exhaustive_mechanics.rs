@@ -16,6 +16,7 @@
 //! - Section F: Bayesian `WandBelief` deductive soundness, positional rules, `HardBan`/`SoftBan`
 //!   exact `1/3` posterior weights, and `sample_slot` `Golden` eligibility.
 //! - Section G: All 15 Batch C engine laws (`spec/traces/fan_quirks.jsonl`, 40 / 40 live parity).
+//! - Section H: All Batch D artifact upgrade & Scarecrow AI laws (`spec/traces/artifact_upgrades.jsonl`, 120 / 120 live parity).
 
 use cinco_core::artifact::start_next_streak_game;
 use cinco_core::beam::{self, edge_wall};
@@ -1825,13 +1826,14 @@ fn artifact_8_personal_wand_and_9_trash_rod_and_embaralhar_ordering() {
     assert_eq!(s.wands[5].charges, 0);
     assert_eq!(s.artifacts.active_slots(), &[1]); // TrashRod now at front!
 
-    // TrashRod with 72 (Heal), 77 (ExpensiveRecycle), 78 (Instant) restores PersonalWand with 2+1=3 charges!
+    // TrashRod with 72 (Heal), 77 (ExpensiveRecycle), 78 (Instant):
+    // When only 1 discarded slot exists, restores it without spending a Gem!
     s.wizard_mut().hp = 3;
     s.gems = 1;
     let ac_before = s.action_counter;
     assert!(step(&mut s, Action::UseArtifactSlot(0), &mut NoopTrace));
-    assert_eq!(s.gems, 0);
-    assert_eq!(s.artifacts.active_slots(), &[0, 1], "Upgrade 77 kept TrashRod behind restored slot");
+    assert_eq!(s.gems, 1, "Upgrade 77 does not spend a Gem when no 2nd discarded slot exists");
+    assert_eq!(s.artifacts.active_slots(), &[0], "TrashRod consumed; only slot 0 restored");
     assert_eq!(s.wands[5].charges, 3, "restored PersonalWand got 2 + 1 (Upgrade 68) charges");
     assert_eq!(s.wizard().hp, 4, "Upgrade 72 Heal");
     assert_eq!(s.action_counter, ac_before, "Upgrade 78 Instant skipped tick");
@@ -1856,7 +1858,7 @@ fn artifact_8_personal_wand_and_9_trash_rod_and_embaralhar_ordering() {
     assert!(!s_tr.wands[0].slots[2].revealed, "Upgrade 73 hides re-rolled slot");
     assert_eq!(s_tr.exit, Door::new(Dir::West, 2), "Upgrade 74 TheExit");
     assert_eq!(edge_wall(&s_tr.h_walls, &s_tr.v_walls, Pos::new(3, 3), Dir::East), WallKind::Open);
-    assert_eq!(s_tr.strong_right_arm_wand, 6, "Upgrade 76 StrongArm");
+    assert_eq!(s_tr.strong_right_arm_wand, 7, "Upgrade 76 StrongArm sentinel = 6 + owned_slot (1)");
 
     // TrashRod Upgrade 73 on an UNREVEALED slot must leave it untouched.
     let mut s_tr_unrev = open_zone(Pos::new(0, 2));
@@ -3252,4 +3254,437 @@ fn batch_c_law_15_fresh_six_wand_cross_wand_copy_caps() {
         saw_personal_independent_overlap,
         "wands[5] must be sampled independently of wands[0..5] copy caps"
     );
+}
+
+// =============================================================================
+// Section H: Batch D Artifact Upgrade & Scarecrow AI Laws (`artifact_upgrades.jsonl`)
+// =============================================================================
+
+#[test]
+fn batch_d_haruspex_and_longhand_laws() {
+    // 1. Haruspex 2 (Forget) + 3 (Archive): targets already-revealed slot, re-rolls keeping revealed,
+    //    and reveals matching unrevealed copies of BOTH old AND new effect on wands[0..5] ONLY (not wands[5]).
+    let mut s_h = open_zone(Pos::new(0, 0));
+    s_h.wands[0].slots[0] = WandSlot {
+        effect: Effect::Attack,
+        revealed: true,
+    };
+    s_h.wands[1].slots[0] = WandSlot {
+        effect: Effect::Attack,
+        revealed: false,
+    };
+    s_h.wands[5].slots[0] = WandSlot {
+        effect: Effect::Attack,
+        revealed: false,
+    };
+    equip_artifacts(&mut s_h, &[(Artifact::Haruspex, &[2, 3, 7])]);
+    s_h.wizard_mut().hp = 3;
+    s_h.wizard_mut().poisoned = true;
+    s_h.wizard_mut().poison_wand = 51;
+    assert!(step(&mut s_h, Action::UseArtifactTile(Pos::new(0, 0)), &mut NoopTrace));
+    assert!(s_h.wands[0].slots[0].revealed, "Haruspex 2 keeps re-rolled slot revealed");
+    assert_ne!(s_h.wands[0].slots[0].effect, Effect::Attack);
+    assert!(s_h.wands[1].slots[0].revealed, "Haruspex 3 archived old effect on wands[0..5]");
+    assert!(!s_h.wands[5].slots[0].revealed, "Haruspex 3 must NOT touch PersonalWand wands[5]");
+    assert_eq!(s_h.wizard().hp, 4, "Haruspex 7 healed Wizard +1");
+    assert!(!s_h.wizard().poisoned, "Haruspex 7 heal cured Wizard Toxic");
+
+    // 2. Haruspex 6 (Earthquake) on center (2,2) hits all non-Wizard actors including Friendly & Scarecrow.
+    let mut s_q = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_q, &[(Artifact::Haruspex, &[6])]);
+    let foe = add_animal(&mut s_q, Animal::Frog, Pos::new(4, 0));
+    let ally = add_friendly(&mut s_q, Animal::Rooster, Pos::new(0, 4));
+    assert!(s_q.push_actor(Actor::scarecrow(Pos::new(4, 4))));
+    let sc = s_q.actor_len as usize - 1;
+    assert!(step(&mut s_q, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_eq!(s_q.actors[foe].hp, 2);
+    assert_eq!(s_q.actors[ally].hp, 3);
+    assert_eq!(s_q.actors[sc].hp, 4);
+
+    // 3. LongHand 8 (RoosterDeath) on Rooster standing on an existing Item collects BOTH items!
+    let mut s_lh8 = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_lh8, &[(Artifact::LongHand, &[8])]);
+    s_lh8.extra_deck = [Item::Gem, Item::Gem, Item::Gem, Item::Gem, Item::Gem];
+    s_lh8.extra_deck_len = 5;
+    add_animal(&mut s_lh8, Animal::Rooster, Pos::new(4, 4));
+    add_item(&mut s_lh8, Item::Chest, Pos::new(4, 4));
+    assert!(step(&mut s_lh8, Action::UseArtifactTile(Pos::new(4, 4)), &mut NoopTrace));
+    assert_eq!(s_lh8.actor_len, 1, "Rooster killed");
+    assert_eq!(s_lh8.item_len, 0, "both existing Chest and dropped Gem collected");
+    assert_eq!(s_lh8.score, 6, "Chest (+5) + dropped Gem (+1) collected");
+    assert_eq!(s_lh8.gems, 1, "Rooster drop Gem collected");
+
+    // 4. LongHand 9 (Drunkenness): full-heals Wizard to 5 & cures Toxic, does NOT heal animals!
+    let mut s_lh9 = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_lh9, &[(Artifact::LongHand, &[9])]);
+    s_lh9.wizard_mut().hp = 1;
+    s_lh9.wizard_mut().poisoned = true;
+    s_lh9.wizard_mut().poison_wand = 52;
+    let f = add_animal(&mut s_lh9, Animal::Frog, Pos::new(4, 4));
+    s_lh9.actors[f].hp = 1;
+    add_item(&mut s_lh9, Item::Potion, Pos::new(2, 2));
+    assert!(step(&mut s_lh9, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_eq!(s_lh9.wizard().hp, 5, "LongHand 9 full-healed Wizard");
+    assert!(!s_lh9.wizard().poisoned, "LongHand 9 cured Wizard Toxic");
+    assert_eq!(s_lh9.actors[f].hp, 1, "LongHand 9 must NOT heal animals");
+
+    // 5. LongHand 10 (DeepStudy): replaces Book 1-slot reveal with full 5-slot wand reveal.
+    let mut s_lh10 = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_lh10, &[(Artifact::LongHand, &[10])]);
+    add_item(&mut s_lh10, Item::Book, Pos::new(3, 3));
+    assert!(step(&mut s_lh10, Action::UseArtifactTile(Pos::new(3, 3)), &mut NoopTrace));
+    let full_revealed = s_lh10.wands[..5]
+        .iter()
+        .filter(|w| w.slots.iter().all(|sl| sl.revealed))
+        .count();
+    assert_eq!(full_revealed, 1, "LongHand 10 revealed all 5 slots of exactly 1 wand");
+
+    // 6. LongHand 13 (TheKey): unlocks locks AND increments keys +1 (capped at 5).
+    let mut s_lh13 = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_lh13, &[(Artifact::LongHand, &[13])]);
+    s_lh13.locked_treasure = Some(Pos::new(4, 4));
+    set_wall(&mut s_lh13, Pos::new(4, 4), Dir::West, WallKind::Lock);
+    add_item(&mut s_lh13, Item::Chest, Pos::new(4, 4));
+    assert!(step(&mut s_lh13, Action::UseArtifactTile(Pos::new(4, 4)), &mut NoopTrace));
+    assert!(s_lh13.locked_treasure.is_none());
+    assert_eq!(edge_wall(&s_lh13.h_walls, &s_lh13.v_walls, Pos::new(4, 4), Dir::West), WallKind::Open);
+    assert_eq!(s_lh13.keys, 1, "LongHand 13 also granted +1 Key");
+
+    // 7. LongHand 15 (Swap): swaps active[0] with chosen slot without discarding, revealing PersonalWand!
+    let mut s_lh15 = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_lh15, &[(Artifact::LongHand, &[15]), (Artifact::PersonalWand, &[])]);
+    assert!(s_lh15.wands[5].slots.iter().all(|sl| !sl.revealed));
+    assert!(step(&mut s_lh15, Action::UseArtifactSlot(1), &mut NoopTrace));
+    assert_eq!(s_lh15.artifacts.active_slots(), &[1, 0]);
+    assert_eq!(
+        s_lh15.wands[5].slots.iter().filter(|sl| sl.revealed).count(),
+        1,
+        "swapping PersonalWand into active[0] revealed 1 slot"
+    );
+}
+
+#[test]
+fn batch_d_recharge_lantern_and_trash_rod_recycle_laws() {
+    // 1. RechargeLantern 16 (Savings): 5 -> 6 allowed, 1-chg non-Savings rejected.
+    let mut s_rl16 = open_zone(Pos::new(0, 0));
+    set_wand(&mut s_rl16, 0, 5, &[Effect::Savings]);
+    set_wand(&mut s_rl16, 1, 1, &[Effect::Attack]);
+    equip_artifacts(&mut s_rl16, &[(Artifact::RechargeLantern, &[16])]);
+    assert!(!step(&mut s_rl16, Action::UseArtifactWand(1), &mut NoopTrace), "1-chg non-Savings rejected");
+    assert!(step(&mut s_rl16, Action::UseArtifactWand(0), &mut NoopTrace), "5-chg Savings allowed");
+    assert_eq!(s_rl16.wands[0].charges, 6, "Savings clamped to max 6");
+
+    // 9. RechargeLantern 17 (Energy): NEVER re-picks a Savings wand with charges >= 1!
+    let mut s_rl17 = open_zone(Pos::new(0, 0));
+    set_wand(&mut s_rl17, 0, 0, &[Effect::Attack]);
+    set_wand(&mut s_rl17, 1, 2, &[Effect::Savings]);
+    set_wand(&mut s_rl17, 2, 1, &[Effect::Attack]);
+    set_wand(&mut s_rl17, 3, 1, &[Effect::Attack]);
+    set_wand(&mut s_rl17, 4, 1, &[Effect::Attack]);
+    equip_artifacts(&mut s_rl17, &[(Artifact::RechargeLantern, &[17])]);
+    assert!(step(&mut s_rl17, Action::UseArtifactWand(0), &mut NoopTrace));
+    assert_eq!(s_rl17.wands[0].charges, 1);
+    assert_eq!(s_rl17.wands[1].charges, 2, "Energy skipped charged Savings wand");
+
+    // 10. RechargeLantern 18 (ExpensiveIdentify): 0-chg recharges without spending gem;
+    //     charged unrevealed spends 1 Gem & identifies all 5 slots; Savings revealed on charged wands.
+    let mut s_rl18 = open_zone(Pos::new(0, 0));
+    set_wand(&mut s_rl18, 0, 0, &[Effect::Attack]);
+    set_wand(&mut s_rl18, 1, 1, &[Effect::Fire, Effect::Sleep]);
+    set_wand(&mut s_rl18, 2, 2, &[Effect::Savings]);
+    s_rl18.gems = 1;
+    equip_artifacts(
+        &mut s_rl18,
+        &[(Artifact::RechargeLantern, &[18]), (Artifact::RechargeLantern, &[18])],
+    );
+    assert!(step(&mut s_rl18, Action::UseArtifactWand(0), &mut NoopTrace));
+    assert_eq!(s_rl18.wands[0].charges, 1);
+    assert_eq!(s_rl18.gems, 1, "0-chg wand did NOT spend Gem");
+    assert!(!s_rl18.wands[0].slots[0].revealed, "0-chg wand did NOT identify");
+    assert!(s_rl18.wands[2].slots[0].revealed, "charged Savings wand revealed Savings slot");
+
+    assert!(step(&mut s_rl18, Action::UseArtifactWand(1), &mut NoopTrace));
+    assert_eq!(s_rl18.gems, 0, "charged unrevealed wand spent 1 Gem");
+    assert_eq!(s_rl18.wands[1].charges, 1, "charges unchanged on ExpensiveIdentify");
+    assert!(s_rl18.wands[1].slots.iter().all(|sl| sl.revealed), "all 5 slots identified");
+
+    // 4. TrashRod Upgrade 77 (Reciclar Caro): 2 discarded + 1 Gem recycles BOTH; 0 Gems recycles 1.
+    let mut s_tr77 = open_zone(Pos::new(0, 2));
+    equip_artifacts(
+        &mut s_tr77,
+        &[
+            (Artifact::Haruspex, &[]),
+            (Artifact::PersonalWand, &[]),
+            (Artifact::TrashRod, &[77]),
+        ],
+    );
+    s_tr77.artifacts.active = [2, 0, 0, 0, 0];
+    s_tr77.artifacts.active_len = 1;
+    s_tr77.wands[5].charges = 0;
+    s_tr77.gems = 1;
+    assert!(step(&mut s_tr77, Action::UseArtifactSlot(0), &mut NoopTrace));
+    assert_eq!(s_tr77.gems, 0, "Upgrade 77 spent 1 Gem for 2nd recycled artifact");
+    assert_eq!(s_tr77.artifacts.active_slots(), &[0, 1], "chosen slot at [0], bonus recycled slot at [1]");
+    assert_eq!(s_tr77.wands[5].charges, 2, "bonus-recycled PersonalWand also regained full charges");
+
+    let mut s_tr77_nogem = open_zone(Pos::new(0, 2));
+    equip_artifacts(
+        &mut s_tr77_nogem,
+        &[
+            (Artifact::Haruspex, &[]),
+            (Artifact::LongHand, &[]),
+            (Artifact::TrashRod, &[77]),
+        ],
+    );
+    s_tr77_nogem.artifacts.active = [2, 0, 0, 0, 0];
+    s_tr77_nogem.artifacts.active_len = 1;
+    assert!(step(&mut s_tr77_nogem, Action::UseArtifactSlot(0), &mut NoopTrace));
+    assert_eq!(s_tr77_nogem.artifacts.active_slots(), &[0]);
+}
+
+#[test]
+fn batch_d_cross_artifact_sentinels_and_interior_exit() {
+    // Cross-artifact sentinel is `6 + owned_slot` (6..=10) for both StrongRightArm and Toxic!
+    let mut s = open_zone(Pos::new(0, 0));
+    equip_artifacts(
+        &mut s,
+        &[(Artifact::Haruspex, &[]), (Artifact::PermutationSphere, &[26, 30])],
+    );
+    s.artifacts.active = [1, 0, 0, 0, 0];
+    s.artifacts.active_len = 1;
+    let _ = add_animal(&mut s, Animal::Frog, Pos::new(3, 3));
+    assert!(step(&mut s, Action::UseArtifactTile(Pos::new(3, 3)), &mut NoopTrace));
+    assert_eq!(s.strong_right_arm_wand, 7, "slot 1 StrongArm sentinel = 6 + 1 = 7");
+    assert_eq!(s.actors[1].poison_wand, 7, "slot 1 Toxic sentinel = 6 + 1 = 7");
+
+    // A Saída (59 & 74) works from BOTH border AND interior tiles with tie-break W > E > N > S!
+    let cases = [
+        (Pos::new(0, 0), Door::new(Dir::West, 0)),
+        (Pos::new(2, 2), Door::new(Dir::West, 2)),
+        (Pos::new(3, 2), Door::new(Dir::East, 2)),
+        (Pos::new(2, 0), Door::new(Dir::North, 2)),
+        (Pos::new(2, 4), Door::new(Dir::South, 2)),
+        (Pos::new(4, 4), Door::new(Dir::East, 4)),
+    ];
+    for (pos, expected_door) in cases {
+        let mut sx = open_zone(pos);
+        equip_artifacts(&mut sx, &[(Artifact::Haruspex, &[]), (Artifact::TrashRod, &[74, 78])]);
+        sx.artifacts.active = [1, 0, 0, 0, 0];
+        sx.artifacts.active_len = 1;
+        let rng_before = sx.rng.seed();
+        assert!(step(&mut sx, Action::UseArtifactSlot(0), &mut NoopTrace));
+        assert_eq!(sx.exit, expected_door, "A Saída from {pos:?}");
+        assert_eq!(sx.rng.seed(), rng_before, "A Saída consumes 0 RNG draws");
+    }
+}
+
+#[test]
+fn batch_d_permutation_sphere_and_frog_statue_laws() {
+    // 1. PermutationSphere: bidirectional Thorns + Upgrade 29 spawns behind ALL isolated walls bordering anim_pos only!
+    let mut s_ps = open_zone(Pos::new(0, 0));
+    s_ps.tiles[Pos::new(0, 0).index()].thorns_wand = 0;
+    s_ps.tiles[Pos::new(2, 2).index()].thorns_wand = 0;
+    // Two isolated walls bordering anim_pos (2,2): West and East; plus one bordering wiz_pos (0,0) which must be IGNORED.
+    set_wall(&mut s_ps, Pos::new(2, 2), Dir::West, WallKind::Wall);
+    set_wall(&mut s_ps, Pos::new(2, 2), Dir::East, WallKind::Wall);
+    set_wall(&mut s_ps, Pos::new(0, 0), Dir::East, WallKind::Wall);
+    add_animal(&mut s_ps, Animal::Frog, Pos::new(2, 2));
+    equip_artifacts(&mut s_ps, &[(Artifact::PermutationSphere, &[29])]);
+    assert!(step(&mut s_ps, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_eq!(s_ps.wizard().pos, Pos::new(2, 2));
+    assert_eq!(s_ps.wizard().hp, 4, "Wizard took Thorns on anim_pos");
+    assert_eq!(s_ps.tiles[Pos::new(2, 2).index()].thorns_wand, -1);
+    assert_eq!(s_ps.tiles[Pos::new(0, 0).index()].thorns_wand, -1);
+    assert_eq!(s_ps.actors[1].hp, 2, "swapped Frog took Thorns on wiz_pos");
+    assert_eq!(s_ps.item_len, 2, "Upgrade 29 spawned treasures behind BOTH isolated walls bordering anim_pos");
+    assert!(s_ps.item_at(Pos::new(1, 2)).is_some());
+    assert!(s_ps.item_at(Pos::new(3, 2)).is_some());
+    assert!(s_ps.item_at(Pos::new(1, 0)).is_none(), "isolated wall bordering wiz_pos ignored");
+
+    // 2. FrogStatue: rejects already-friendly Frog; Upgrade 37 + 38 duplicates AND warps ONLY the original!
+    let mut frog_zone = open_zone(Pos::new(0, 0));
+    add_friendly(&mut frog_zone, Animal::Frog, Pos::new(2, 2));
+    equip_artifacts(&mut frog_zone, &[(Artifact::FrogStatue, &[])]);
+    assert!(
+        !step(&mut frog_zone, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace),
+        "FrogStatue rejects already-friendly animal"
+    );
+
+    let mut s_dw = open_zone(Pos::new(0, 0));
+    add_animal(&mut s_dw, Animal::Frog, Pos::new(2, 2));
+    equip_artifacts(&mut s_dw, &[(Artifact::FrogStatue, &[37, 38])]);
+    assert!(step(&mut s_dw, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_eq!(s_dw.warped_actor_len, 1, "original Frog warped to next Zone");
+    assert!(s_dw.warped_actors[0].friendly);
+    assert_eq!(s_dw.actor_len, 2, "duplicate friendly Frog stayed on board");
+    assert!(s_dw.actors[1].friendly);
+}
+
+#[test]
+fn batch_d_scarecrow_ai_upgrades_and_blocked_reinforcement() {
+    // 1. Hostile melee prioritizes Scarecrow over Wizard (even when both are adjacent).
+    let mut s_prio = open_zone(Pos::new(2, 1));
+    assert!(s_prio.push_actor(Actor::scarecrow(Pos::new(2, 3))));
+    add_animal(&mut s_prio, Animal::Frog, Pos::new(2, 2)); // adjacent to Wizard (N) and Scarecrow (S)
+    assert!(step(&mut s_prio, Action::Cast { wand: 0, dir: Dir::North }, &mut NoopTrace));
+    assert_eq!(s_prio.wizard().hp, 5, "Wizard untouched when Scarecrow also adjacent");
+    assert_eq!(s_prio.actors[1].hp, 4, "Scarecrow took hostile melee hit");
+
+    // 2. Adjacent hostile carrying unused Streak Wand prefers Melee over Pass 0 Wand!
+    let mut s_adj = open_zone(Pos::new(2, 2));
+    s_adj.streak = 4;
+    s_adj.has_upgraded_animals = true;
+    s_adj.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::WandToxic);
+    add_animal(&mut s_adj, Animal::Frog, Pos::new(2, 1));
+    assert!(step(&mut s_adj, Action::Cast { wand: 0, dir: Dir::South }, &mut NoopTrace));
+    assert_eq!(s_adj.wizard().hp, 4, "adjacent Frog chose Melee");
+    assert!(!s_adj.wizard().poisoned, "did NOT fire Pass 0 WandToxic");
+    assert!(!s_adj.actors[1].drained, "Streak Wand charge remained unused");
+
+    // 3. Hostile Streak Wand hits Scarecrow AND triggers Upgrade 47 (Retaliation) for 1 dmg back!
+    let mut s_ret = open_zone(Pos::new(0, 0));
+    s_ret.streak = 4;
+    s_ret.has_upgraded_animals = true;
+    s_ret.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::WandAttack);
+    equip_artifacts(&mut s_ret, &[(Artifact::Scarecrow, &[47])]);
+    assert!(s_ret.push_actor(Actor::scarecrow(Pos::new(0, 2))));
+    let f = add_animal(&mut s_ret, Animal::Frog, Pos::new(4, 2));
+    assert!(step(&mut s_ret, Action::Cast { wand: 0, dir: Dir::East }, &mut NoopTrace));
+    assert_eq!(s_ret.actors[1].hp, 4, "Scarecrow hit by hostile WandAttack");
+    assert_eq!(s_ret.actors[f].hp, 2, "Upgrade 47 Retaliation dealt 1 dmg back to Frog");
+
+    // 4. Scarecrow Upgrades 40..=43 fire independently against multiple adjacent species on the same turn!
+    let mut s_multi = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_multi, &[(Artifact::Scarecrow, &[42, 43])]);
+    assert!(s_multi.push_actor(Actor::scarecrow(Pos::new(2, 2))));
+    let f_idx = add_animal(&mut s_multi, Animal::Frog, Pos::new(2, 1));
+    let r_idx = add_animal(&mut s_multi, Animal::Rooster, Pos::new(2, 3));
+    assert!(step(&mut s_multi, Action::Cast { wand: 0, dir: Dir::East }, &mut NoopTrace));
+    assert_eq!(s_multi.actors[f_idx].hp, 2, "Upgrade 42 attacked adjacent Frog");
+    assert_eq!(s_multi.actors[r_idx].hp, 3, "Upgrade 43 also attacked adjacent Rooster same turn");
+
+    // 5. Scarecrow Upgrade 45 (Explosion) hits ALL 8 Moore neighbors (including Wizard, Friendly, Diagonal).
+    let mut s_exp = open_zone(Pos::new(1, 2)); // West of Scarecrow at (2,2)
+    equip_artifacts(&mut s_exp, &[(Artifact::Scarecrow, &[45])]);
+    assert!(s_exp.push_actor(Actor::scarecrow(Pos::new(2, 2))));
+    s_exp.actors[1].hp = 1;
+    let d_foe = add_animal(&mut s_exp, Animal::Frog, Pos::new(3, 3)); // diagonal SE
+    let d_ally = add_friendly(&mut s_exp, Animal::Rooster, Pos::new(2, 3)); // South
+    set_wand(&mut s_exp, 0, 1, &[Effect::Attack, Effect::Instant]);
+    cast(&mut s_exp, 0, Dir::East);
+    assert_eq!(s_exp.wizard().hp, 4, "Explosion hit adjacent Wizard");
+    assert_eq!(s_exp.actors[d_foe - 1].hp, 2, "Explosion hit diagonal foe");
+    assert_eq!(s_exp.actors[d_ally - 1].hp, 3, "Explosion hit adjacent friendly");
+
+    // 6. Sleeping foe wakes open-adjacent to Scarecrow; sleeping friendly stays asleep next to Wizard/Scarecrow!
+    let mut s_wake = open_zone(Pos::new(0, 0));
+    assert!(s_wake.push_actor(Actor::scarecrow(Pos::new(3, 2))));
+    let sf = add_animal(&mut s_wake, Animal::Frog, Pos::new(4, 2));
+    s_wake.actors[sf].asleep = true;
+    let fr = add_friendly(&mut s_wake, Animal::Rooster, Pos::new(0, 1));
+    s_wake.actors[fr].asleep = true;
+    assert!(step(&mut s_wake, Action::Cast { wand: 0, dir: Dir::East }, &mut NoopTrace));
+    assert!(!s_wake.actors[sf].asleep, "sleeping foe woke adjacent to Scarecrow");
+    assert!(s_wake.actors[fr].asleep, "sleeping friendly stayed asleep adjacent to Wizard");
+
+    // 7. Blocked 2nd reinforcement Frog enters at exit.tile() when entrance already holds a queued Frog!
+    let mut s_reinf = open_zone(Pos::new(2, 2));
+    s_reinf.entrance = Door::new(Dir::West, 0);
+    s_reinf.exit = Door::new(Dir::East, 4);
+    assert!(s_reinf.push_actor(Actor::scarecrow(Pos::new(0, 0)))); // blocks entrance tile!
+    s_reinf.action_counter = 1;
+    assert!(step(&mut s_reinf, Action::Cast { wand: 0, dir: Dir::North }, &mut NoopTrace));
+    assert_eq!(s_reinf.actor_len, 3);
+    assert_eq!(s_reinf.actors[2].pos, Pos::new(0, 0));
+    assert!(s_reinf.actors[2].entering, "1st reinforcement queued at entrance");
+    s_reinf.action_counter = 1;
+    assert!(step(&mut s_reinf, Action::Cast { wand: 1, dir: Dir::North }, &mut NoopTrace));
+    assert_eq!(s_reinf.actor_len, 4);
+    assert_eq!(s_reinf.actors[3].pos, Pos::new(4, 4), "2nd reinforcement spawned at exit.tile()");
+    assert!(s_reinf.actors[3].entering);
+}
+
+#[test]
+fn batch_d_mushrooms_scarecrow_exclusion_and_upgrades() {
+    // 1. Scarecrow is 100% excluded from Mushrooms (cannot target, cannot bridge, takes 0 dmg).
+    let mut s_sc = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_sc, &[(Artifact::Mushrooms, &[50])]);
+    assert!(s_sc.push_actor(Actor::scarecrow(Pos::new(2, 2))));
+    let f1 = add_animal(&mut s_sc, Animal::Frog, Pos::new(1, 2));
+    let f2 = add_animal(&mut s_sc, Animal::Frog, Pos::new(3, 2));
+    assert!(
+        !step(&mut s_sc, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace),
+        "Mushrooms cannot target Scarecrow"
+    );
+    assert!(step(&mut s_sc, Action::UseArtifactTile(Pos::new(1, 2)), &mut NoopTrace));
+    assert_eq!(s_sc.actors[f1].hp, 2, "target Frog hit");
+    assert!(s_sc.actors[f1].poisoned, "target Frog poisoned by Upgrade 50");
+    assert!(!s_sc.actors[1].poisoned, "Scarecrow untouched by Mushrooms");
+    assert_eq!(s_sc.actors[f2].hp, 3, "Scarecrow did NOT bridge flood-fill to Frog on other side");
+    assert!(!s_sc.actors[f2].poisoned, "Frog beyond Scarecrow untouched");
+
+    // 2. Upgrade 49 (ExpensiveConnect): requires empty tile, gems >= 1, and >= 2 adjacent animals!
+    let mut s_49 = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_49, &[(Artifact::Mushrooms, &[49])]);
+    add_animal(&mut s_49, Animal::Frog, Pos::new(2, 1));
+    s_49.gems = 1;
+    assert!(
+        !step(&mut s_49, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace),
+        "only 1 adjacent animal rejected"
+    );
+    add_animal(&mut s_49, Animal::Frog, Pos::new(2, 3));
+    s_49.gems = 0;
+    assert!(
+        !step(&mut s_49, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace),
+        "0 gems rejected"
+    );
+    s_49.gems = 1;
+    assert!(step(&mut s_49, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_eq!(s_49.gems, 0);
+    assert_eq!(s_49.actors[1].hp, 2);
+    assert_eq!(s_49.actors[2].hp, 2);
+
+    // 3. Upgrade 53 (TreasureOfFive): 5 connected animals crosses cap 7 -> 12; blocked at 10!
+    let mut s_53 = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_53, &[(Artifact::Mushrooms, &[53])]);
+    s_53.extra_treasures_spawned = 7;
+    for x in 0..5u8 {
+        add_animal(&mut s_53, Animal::Frog, Pos::new(x, 4));
+    }
+    assert!(step(&mut s_53, Action::UseArtifactTile(Pos::new(0, 4)), &mut NoopTrace));
+    assert_eq!(s_53.item_len, 5, "spawned all 5 treasures when extra_treasures_spawned < 10");
+    assert_eq!(s_53.extra_treasures_spawned, 12);
+
+    let mut s_53_cap = open_zone(Pos::new(0, 0));
+    equip_artifacts(&mut s_53_cap, &[(Artifact::Mushrooms, &[53])]);
+    s_53_cap.extra_treasures_spawned = MAX_EXTRA_TREASURES;
+    for x in 0..5u8 {
+        add_animal(&mut s_53_cap, Animal::Frog, Pos::new(x, 4));
+    }
+    assert!(step(&mut s_53_cap, Action::UseArtifactTile(Pos::new(0, 4)), &mut NoopTrace));
+    assert_eq!(s_53_cap.item_len, 0, "blocked when already >= 10");
+
+    // 4. Upgrade 54 (Heal) + 55 (TreasureOfOne): bridges through Wizard, heals Wizard & cures Toxic,
+    //    does NOT count Wizard toward hit_len (so 1 foe + Wizard triggers 55!), while Friendly DOES count!
+    let mut s_54 = open_zone(Pos::new(2, 2));
+    s_54.wizard_mut().hp = 3;
+    s_54.wizard_mut().poisoned = true;
+    s_54.wizard_mut().poison_wand = 53;
+    let _ = add_animal(&mut s_54, Animal::Shrimp, Pos::new(1, 2));
+    equip_artifacts(&mut s_54, &[(Artifact::Mushrooms, &[54, 55])]);
+    assert!(step(&mut s_54, Action::UseArtifactTile(Pos::new(1, 2)), &mut NoopTrace));
+    assert_eq!(s_54.wizard().hp, 4, "Upgrade 54 healed Wizard +1");
+    assert!(!s_54.wizard().poisoned, "Upgrade 54 cured Wizard Toxic");
+    assert_eq!(s_54.actor_len, 1, "1-HP Shrimp killed");
+    assert_eq!(s_54.item_len, 2, "Wizard not counted in hit_len -> hit_len == 1 triggered Upgrade 55");
+
+    // 5. Upgrade 50 (Toxic) + 51 (Sleep): Toxic ticks even while animal is asleep!
+    let mut s_50 = open_zone(Pos::new(0, 0));
+    let f_slp = add_animal(&mut s_50, Animal::Frog, Pos::new(4, 4));
+    equip_artifacts(&mut s_50, &[(Artifact::Mushrooms, &[50, 51])]);
+    assert!(step(&mut s_50, Action::UseArtifactTile(Pos::new(4, 4)), &mut NoopTrace));
+    assert!(s_50.actors[f_slp].asleep);
+    assert!(s_50.actors[f_slp].poisoned);
+    assert_eq!(s_50.actors[f_slp].poison_wand, 6);
+    assert_eq!(s_50.actors[f_slp].toxic_counter, 1, "Toxic ticked on turn 1 while Frog slept");
 }

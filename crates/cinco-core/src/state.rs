@@ -85,7 +85,8 @@ pub struct Actor {
     pub asleep: bool,
     /// `extra[1] >= 0` (*O Tóxico* / Toxic).
     pub poisoned: bool,
-    /// `extra[1]`: `-1` when not poisoned, `0..=4` when poisoned by a `Wand`, or `50..=54` by an `Animal`.
+    /// `extra[1]`: `-1` when not poisoned, `0..=5` when poisoned by a `Wand`, `6..=10` (`6 + owned_slot`)
+    /// by an `Artifact` (`26, 50`), or `50..=54` by an `Animal`.
     pub poison_wand: i8,
     /// `extra[2]` (`0..=4` on `Animal`s, `0..=9` on `Wizard`).
     pub toxic_counter: u8,
@@ -395,7 +396,7 @@ pub struct GameState {
     /// `header_15_19[0]`: number of anti-stall Frog reinforcements spawned in this `Zone`.
     pub reinforcements_spawned: u8,
     /// `header_15_19[1]`: `-1` when inactive, `0..=5` wand index (*Braço Direito Forte*),
-    /// or `6` when granted by an `Artifact` *Braço Forte* upgrade (`14, 21, 30, 32, 63, 76`).
+    /// or `6..=10` (`6 + owned_slot`) when granted by an `Artifact` *Braço Forte* upgrade (`14, 21, 30, 32, 63, 76`).
     pub strong_right_arm_wand: i8,
     /// `header_15_19[2]`: `-1` when inactive, or `0..=5` wand index (*Proteger* armed across `Instant`).
     pub protect_wand: i8,
@@ -550,6 +551,21 @@ impl GameState {
             return false;
         }
         self.items[len] = item;
+        self.item_len += 1;
+        true
+    }
+
+    /// Prepend a floor `Item` at index `0` (`List.AddFirst` order in *Cinco Paus*) if space remains.
+    #[inline]
+    pub fn prepend_item(&mut self, item: FloorItem) -> bool {
+        let len = self.item_len as usize;
+        if len >= MAX_ITEMS {
+            return false;
+        }
+        for i in (0..len).rev() {
+            self.items[i + 1] = self.items[i];
+        }
+        self.items[0] = item;
         self.item_len += 1;
         true
     }

@@ -279,13 +279,15 @@ pub(crate) fn resolve_wizard_sleep<T: Trace>(state: &mut GameState, trace: &mut 
 
 pub(crate) fn auto_unlock_if_treasure_gone<T: Trace>(state: &mut GameState, trace: &mut T) {
     if let Some(tp) = state.locked_treasure
-        && state.item_at(tp).is_none()
+        && (state.item_at(tp).is_none()
+            || bfs_distances(&state.h_walls, &state.v_walls, state.actors[0].pos)[tp.index()]
+                != u8::MAX)
     {
         unlock_all_locks(state, trace);
     }
 }
 
-fn apply_wizard_thorns(state: &mut GameState, pos: Pos) {
+pub(crate) fn apply_wizard_thorns(state: &mut GameState, pos: Pos) {
     if state.tiles[pos.index()].has_thorns() {
         state.tiles[pos.index()].thorns_wand = -1;
         if state.actors[0].hp > 1 {
@@ -397,12 +399,21 @@ pub(crate) fn tick_action_counter<T: Trace>(state: &mut GameState, trace: &mut T
     let next_ac = 25u8.saturating_sub(5 * state.reinforcements_spawned).max(5);
     state.action_counter = next_ac;
 
-    let mut frog = Actor::animal(Animal::Frog, state.entrance.tile());
+    // If an entering reinforcement Frog is already queued at `entrance`, spawn at `exit` instead
+    // (`[VERIFIED: artifact_upgrades d_art5_ai_reinforce_blocked_2]`).
+    let entrance_queued = state
+        .actors()
+        .iter()
+        .any(|a| a.entering && a.pos == state.entrance.tile());
+    let spawn_pos = if entrance_queued {
+        state.exit.tile()
+    } else {
+        state.entrance.tile()
+    };
+    let mut frog = Actor::animal(Animal::Frog, spawn_pos);
     frog.entering = true;
     if state.push_actor(frog) {
-        trace.on_event(TraceEvent::ReinforcementSpawned {
-            pos: state.entrance.tile(),
-        });
+        trace.on_event(TraceEvent::ReinforcementSpawned { pos: spawn_pos });
     }
 }
 
