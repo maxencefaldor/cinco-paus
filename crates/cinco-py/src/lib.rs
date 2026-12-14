@@ -9,9 +9,9 @@ use std::fmt::Write as _;
 use cinco_core::beam::edge_wall;
 use cinco_core::{
     ACTION_COUNT, Action, ActorKind, Animal, BOARD_CHANNELS, BOARD_FLAT, BOARD_SIZE, Dir, Effect,
-    GLOBAL_DIM, GameState, Item, MonkeyRng, NoopTrace, ObsMode, Outcome, Pos, Trace, TraceEvent,
-    WAND_SLOT_DIM, WANDS_FLAT, WallKind, WandBelief, legal_actions_mask, step, write_action_mask,
-    write_obs,
+    GLOBAL_DIM, GameState, Item, MonkeyRng, NoopTrace, ObsMode, Outcome, Pos, SolverConfig, Trace,
+    TraceEvent, WAND_SLOT_DIM, WANDS_FLAT, WallKind, WandBelief, choose_action, evaluate,
+    legal_actions_mask, step, write_action_mask, write_obs,
 };
 use numpy::{
     PyArray1, PyArray3, PyArray4, PyArrayMethods, PyReadonlyArray1, PyReadwriteArray1,
@@ -813,6 +813,15 @@ fn parse_dir_str(dir: &str) -> PyResult<Dir> {
     }
 }
 
+const fn dir_str(dir: Dir) -> &'static str {
+    match dir {
+        Dir::West => "west",
+        Dir::North => "north",
+        Dir::East => "east",
+        Dir::South => "south",
+    }
+}
+
 #[pymethods]
 impl SingleEnv {
     #[new]
@@ -1003,6 +1012,78 @@ impl SingleEnv {
         (0..ACTION_COUNT)
             .filter(|&i| (mask & (1u32 << i)) != 0)
             .collect()
+    }
+
+    /// Run belief-aware determinized lookahead search (GIL-free, strictly observable POMDP)
+    /// and return a dict describing the chosen action (`Move`, `Cast`, `Artifact`, or `Modal`).
+    #[pyo3(signature = (determinizations = 8, depth = 2, beam_width = 6, seed = 0))]
+    fn solve_action<'py>(
+        &self,
+        py: Python<'py>,
+        determinizations: usize,
+        depth: usize,
+        beam_width: usize,
+        seed: i32,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        if determinizations == 0 || depth == 0 || beam_width == 0 {
+            return Err(PyValueError::new_err(
+                "determinizations, depth, and beam_width must all be >= 1",
+            ));
+        }
+        let state = self.state;
+        let belief = self.belief;
+        let cfg = SolverConfig {
+            determinizations,
+            depth,
+            beam_width,
+            seed,
+        };
+        let solved = py.detach(|| choose_action(&state, &belief, cfg));
+
+        let d = PyDict::new(py);
+        let Some(res) = solved else {
+            d.set_item("action", py.None())?;
+            d.set_item("action_kind", "none")?;
+            d.set_item("value", evaluate(&state, &belief))?;
+            d.set_item("legal_count", 0usize)?;
+            return Ok(d);
+        };
+
+        d.set_item("action", res.action.to_index())?;
+        d.set_item("value", res.value)?;
+        d.set_item("legal_count", res.legal_count)?;
+        match res.action {
+            Action::Move(dir) => {
+                d.set_item("action_kind", "move")?;
+                d.set_item("dir", dir_str(dir))?;
+            }
+            Action::Cast { wand, dir } => {
+                d.set_item("action_kind", "cast")?;
+                d.set_item("wand", wand)?;
+                d.set_item("dir", dir_str(dir))?;
+            }
+            Action::UseArtifactTile(pos) => {
+                d.set_item("action_kind", "use_artifact_tile")?;
+                d.set_item("pos", (pos.x, pos.y))?;
+            }
+            Action::UseArtifactWand(wand) => {
+                d.set_item("action_kind", "use_artifact_wand")?;
+                d.set_item("wand", wand)?;
+            }
+            Action::UseArtifactSlot(slot) => {
+                d.set_item("action_kind", "use_artifact_slot")?;
+                d.set_item("slot", slot)?;
+            }
+            Action::CastPersonalWand(dir) => {
+                d.set_item("action_kind", "cast_personal_wand")?;
+                d.set_item("dir", dir_str(dir))?;
+            }
+            Action::ChooseModal(choice) => {
+                d.set_item("action_kind", "choose_modal")?;
+                d.set_item("choice", choice)?;
+            }
+        }
+        Ok(d)
     }
 
     /// Return the exact Bayesian posterior tensor `[5, 5, 50]` over `Wand` `Effect`s.

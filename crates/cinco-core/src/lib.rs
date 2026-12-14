@@ -7,6 +7,7 @@ pub mod belief;
 pub mod effect;
 pub mod obs;
 pub mod rng;
+pub mod solver;
 pub mod state;
 pub mod step;
 pub mod types;
@@ -20,6 +21,10 @@ pub use obs::{
     write_action_mask, write_obs,
 };
 pub use rng::MonkeyRng;
+pub use solver::{
+    MAX_LEGAL_ACTIONS, SolverConfig, SolverResult, choose_action, evaluate, legal_actions,
+    sample_world,
+};
 pub use state::{
     Actor, ActorKind, ArtifactState, FloorItem, GameState, NoopTrace, OwnedArtifact, Tile, Trace,
     TraceEvent, Wand, WandSlot,
