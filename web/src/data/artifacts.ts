@@ -1079,14 +1079,14 @@ discard Mushrooms and advance turn`,
       'Passive (when at the front of your Artifact queue). When 2 or more awake Foes stand adjacent to the Wizard during the Animal turn phase, reflects 1 damage onto all of them and cancels their turn.',
     explanation: [
       'Escape Cloak works automatically whenever it sits in the front slot of your active Artifact tray (you do not manually tap it to trigger its protection, unless you own Swap +58 to swap it out).',
-      'At the start of the Animal turn phase, if at least two awake Foes are orthogonally adjacent to the Wizard (across open edges, or across Walls/Locks for Foes with the Phase Walls Streak Trait), Escape Cloak flashes automatically: EVERY adjacent awake Foe takes 1 reflected damage and loses its turn while the Wizard takes zero damage!',
+      'Right after Foe Pass 0 Streak Wands (so Wand Discards Artifact can pop it first), if at least two active (awake, non-entering, non-skipped) Foes stand orthogonally open-adjacent to the Wizard, Escape Cloak flashes automatically: EVERY adjacent attacking Foe takes 1 reflected damage and loses its turn while the Wizard takes zero damage!',
       'Because Escape Cloak only watches while it is at the front of your queue, it cannot save you while buried behind another Artifact. Also, if Wand Protect (Effect 45) is already active on that turn, Wand Protect takes priority so your Escape Cloak is NOT wasted.',
     ],
-    pseudocode: `// Checked passively at start of Animal turn phase when Escape Cloak is at front of queue:
+    pseudocode: `// Checked passively after Foe Pass 0 Streak Wands when Escape Cloak is at front of queue:
 if Wand Protect (Effect 45) is already active:
   do NOT trigger Escape Cloak (Wand Protect takes priority)
 
-adj_foes = count of awake Foes adjacent to Wizard (ignoring Walls for PhaseWalls Foes)
+adj_foes = count of awake, non-entering, non-skipped Foes open-adjacent to Wizard
 if adj_foes >= 2 or (owning Amulet +56 and wizard.health == 1 and adj_foes >= 1):
   for each adjacent awake Foe:
     deal 1 reflected damage (drops Golden Treasure if lethal and owning Golden +61)
@@ -1219,6 +1219,8 @@ if adj_foes >= 2 or (owning Amulet +56 and wizard.health == 1 and adj_foes >= 1)
     explanation: [
       'Personal Wand adds an extra 6th Wand to your arsenal whenever it reaches the front of your active Artifact queue. At the start of each Game, its 5 Effect slots are freshly generated following the same single-wand HardBan and SoftBan rules — but completely OUTSIDE the cross-wand copy limits of your five active Wands (so it can carry a second Duplicate, a second Earthquake, or a fourth Attack!).',
       'Personal Wand starts each Game with 2 Charges (plus 1 per Savings upgrade, up to 6 Charges) and 0 revealed slots. The moment it enters the front slot of your active Artifact tray, it automatically reveals 1 random slot — plus 1 more slot for each Identify upgrade you own (up to all 5 slots revealed immediately).',
+      'Personal Wand is the ONLY Artifact that can be recharged directly by an upgrade modal: choosing a Savings upgrade (+68..+71) while Personal Wand is already discarded immediately grants +1 Charge and puts Personal Wand right back at the front of your active queue! (Upgrading any other discarded Artifact NEVER recharges it.)',
+      'Choosing an Identify upgrade (+64..+67) from a modal immediately reveals 1 hidden slot ONLY when Personal Wand is currently sitting at the front of your active tray (and the upgrade modal deterministically offers Identify vs. Savings).',
       'Unlike your five active Wands, Personal Wand NEVER recharges when you exit a Zone or enter a Secret Zone, cannot be targeted by Recharge Lantern, Identify, Forget, Haruspex, or Books, and stays active across Zones until you spend its very last Charge (or you recycle it back to full Charges with Trash Rod).',
     ],
     pseudocode: `// At start of each Game:
@@ -1472,6 +1474,9 @@ else: advance turn`,
     ],
     quirks: [
       'Even WITHOUT Shuffle (+79 Always last), Trash Rod NEVER lands in the front slot at the start of a Game whenever you own 2 or more Artifacts.',
+      'There is no manual way to reorder your Artifact queue — order only changes via Shuffle start-of-Game pins (Haruspex +0, Recharge Lantern +19, Trash Rod +79), active Swap (Trocar) upgrades (+15, +25, +58), Trash Rod recycling, or upgrading a discarded Personal Wand with Savings (+68..+71).',
+      'The ONLY two ways Trash Rod can sit at position 1 with zero other Artifacts spent are: (1) you acquired Trash Rod as your very first Artifact and then unlocked new 5-Gem Artifacts in the same Game (new 5-Gem Artifacts always insert strictly behind position 1), or (2) you swapped it forward using a Trocar upgrade (+15 Long Hand, +25 Permutation Sphere, or +58 Escape Cloak).',
+      'Upgrading a discarded non-Personal-Wand Artifact NEVER recharges it back into your active queue.',
       'Expensive Recycle (+77) consumes Trash Rod, restores your chosen Artifact to position 1, and (with >= 1 Gem and another discarded Artifact) places a second random discarded Artifact at position 2.',
       'Recycling Personal Wand restores ALL of its Charges (2 + Savings upgrades), not just 1.',
       'If Trash Rod is your ONLY owned Artifact (1 owned), it cannot activate because no other Artifact can ever be discarded.',

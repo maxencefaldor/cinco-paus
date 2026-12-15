@@ -227,16 +227,13 @@ impl WandBelief {
             {
                 elim |= 1u64 << (Effect::EarthHeal as u8);
             }
-            if obs_beam.hit_outer(Dir::North)
-                && let Some(col) = obs_beam
-                    .tiles()
-                    .iter()
-                    .rev()
-                    .find(|p| p.y == 0)
-                    .map(|p| p.x as usize)
+            if let Some(col) = obs_beam.north_hit_col.map(usize::from)
                 && col < 5
-                && col != w
-                && pre.wands[col].charges == 0
+                && (if col == w {
+                    pre.wands[col].charges == 1
+                } else {
+                    pre.wands[col].charges == 0
+                })
             {
                 elim |= 1u64 << (Effect::Energy as u8);
             }
@@ -253,34 +250,36 @@ impl WandBelief {
                     elim |= 1u64 << (Effect::LeftRoot as u8);
                 }
             }
-            if let Some(side) = obs_beam.end_outer
-                && let Some(end) = obs_beam.end_tile()
-            {
-                let wrapped = match side {
-                    Dir::West => Pos::new(4, end.y),
-                    Dir::East => Pos::new(0, end.y),
-                    Dir::North => Pos::new(end.x, 4),
-                    Dir::South => Pos::new(end.x, 0),
-                };
+            if let Some((end, side)) = obs_beam.last_outer {
                 let slot = match side {
                     Dir::West | Dir::East => end.y,
                     Dir::North | Dir::South => end.x,
                 };
                 let new_exit = crate::Door::new(side, slot);
-                // An unrevealed `Wrap` wrapping onto an already-visited tile stays unrevealed
-                // AND suppresses `end_outer`, so only eliminate `TheExit` when wrap target is unvisited.
-                if (obs_visited & (1u32 << wrapped.index())) == 0
-                    && new_exit != pre.exit
-                    && new_exit != post.exit
-                {
+                // `TheExit` never overwrites `pre.entrance` (`[VERIFIED: adv_eff_theexit_entrance_collision]`).
+                if new_exit != pre.entrance && new_exit != pre.exit && new_exit != post.exit {
                     elim |= 1u64 << (Effect::TheExit as u8);
                 }
             }
         }
 
-        // 4. `Instant` (44): if turn did not skip while living animals exist.
+        // 4. `Instant` (44): skips animal phase ONLY when a real `Animal` (not solo `Scarecrow`,
+        // not newly spawned/skipped, and not an inactive sleeping/walled-in Animal) would act
+        // (`[VERIFIED: oracle #048, adv_eff_edge_instant_only_scarecrow, live g004_202784_t005]`).
         if post.outcome == Outcome::Playing
-            && post.actor_len > 1
+            && !has_rev(Effect::NewShrimp)
+            && !has_rev(Effect::Duplicate)
+            && post.actors().iter().skip(1).any(|a| {
+                matches!(
+                    a.kind,
+                    ActorKind::Animal(sp) if sp != Animal::Ghost || pre.active_animal_upgrade_count() == 0
+                ) && (a.entering
+                    || a.poisoned
+                    || (!a.asleep
+                        && Dir::ALL.iter().any(|&d| {
+                            edge_wall(&post.h_walls, &post.v_walls, a.pos, d) == WallKind::Open
+                        })))
+            })
             && (post.action_counter != pre.action_counter
                 || post.reinforcements_spawned != pre.reinforcements_spawned)
         {
@@ -323,9 +322,16 @@ impl WandBelief {
                 }
             }
             if !short_stopped_on_animal
-                && let Some(end) = obs_beam.end_tile()
-                && end.step(obs_beam.end_dir).is_some()
-                && edge_wall(&pre.h_walls, &pre.v_walls, end, obs_beam.end_dir) == WallKind::Wall
+                && (0..obs_beam.tiles().len()).any(|si| {
+                    obs_beam.hit_edge_at(si)
+                        && obs_beam.tiles()[si].step(obs_beam.dirs()[si]).is_some()
+                        && edge_wall(
+                            &pre.h_walls,
+                            &pre.v_walls,
+                            obs_beam.tiles()[si],
+                            obs_beam.dirs()[si],
+                        ) == WallKind::Wall
+                })
             {
                 elim |= 1u64 << (Effect::Demolition as u8);
             }
@@ -396,10 +402,14 @@ impl WandBelief {
                     let a = pre.actors[idx];
                     beam_animals += 1;
                     elim |= (1u64 << (Effect::Attack as u8))
-                        | (1u64 << (Effect::Sleep as u8))
                         | (1u64 << (Effect::Polymorph as u8))
-                        | (1u64 << (Effect::Toxic as u8))
                         | (1u64 << (Effect::TimeWarp as u8));
+                    if !a.asleep {
+                        elim |= 1u64 << (Effect::Sleep as u8);
+                    }
+                    if !a.poisoned {
+                        elim |= 1u64 << (Effect::Toxic as u8);
+                    }
                     if let ActorKind::Animal(kind) = a.kind {
                         match kind {
                             Animal::Shrimp
@@ -461,11 +471,18 @@ impl WandBelief {
                 {
                     elim |= 1u64 << (Effect::LostTreasure as u8);
                 }
-                // `Explosion` (3): hits Wizard or any non-entering animal within Chebyshev <= 1 of `end`.
-                if pre
-                    .actors()
-                    .iter()
-                    .any(|a| !a.entering && a.pos.x.abs_diff(end.x) <= 1 && a.pos.y.abs_diff(end.y) <= 1)
+                // `Explosion` (3): hits Wizard, any non-entering animal, or floor `Thorns` within Chebyshev <= 1 of `end`.
+                let any_thorns = (0..5u8).any(|x| {
+                    x.abs_diff(end.x) <= 1
+                        && (0..5u8).any(|y| {
+                            y.abs_diff(end.y) <= 1 && pre.tiles[Pos::new(x, y).index()].has_thorns()
+                        })
+                });
+                if any_thorns
+                    || pre
+                        .actors()
+                        .iter()
+                        .any(|a| !a.entering && a.pos.x.abs_diff(end.x) <= 1 && a.pos.y.abs_diff(end.y) <= 1)
                 {
                     elim |= 1u64 << (Effect::Explosion as u8);
                 }

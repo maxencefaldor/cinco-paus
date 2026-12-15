@@ -28,22 +28,40 @@ pub struct BeamModifiers {
     pub stop_mask: u32,
 }
 
+/// Maximum number of tile entries in a traced `Beam` (every tile can be entered
+/// at most once per cardinal direction; `origin` blocks all 4 directions).
+pub const MAX_BEAM_LEN: usize = TILE_COUNT * 4;
+
+/// Per-step modifier/edge event bits recorded in [`Beam::step_mods`].
+pub const STEP_PENETRATION: u8 = 1 << 0;
+/// `41` (*Envolver*) wrapped across an outer border leaving this step.
+pub const STEP_WRAP: u8 = 1 << 1;
+/// `42` (*Reflexão*) turned 90° off a blocking edge leaving this step.
+pub const STEP_REFLECTION: u8 = 1 << 2;
+/// `43` (*Raio Curto*) terminated the beam early on an `Animal` at this step.
+pub const STEP_SHORT: u8 = 1 << 3;
+/// Beam terminated against a blocking edge (inner `Wall`/`Lock` or outer border) at this step.
+pub const STEP_STOPPED: u8 = 1 << 4;
+
 /// Complete traced `Beam` path and modifier-usage flags (stack-allocated, `Copy`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct Beam {
     /// Ordered tiles traversed by the beam (excludes the `Wizard`'s origin tile).
-    tiles: [Pos; TILE_COUNT],
+    tiles: [Pos; MAX_BEAM_LEN],
     /// Local travel direction upon entering each tile (`dirs[i]` corresponds to `tiles[i]`).
-    dirs: [Dir; TILE_COUNT],
-    /// Bit `i` is set iff the step leaving `tiles[i]` pierced an inner `Wall` or `Lock`.
-    pierced_mask: u32,
-    /// Number of valid entries in `tiles` (`0..=25`).
+    dirs: [Dir; MAX_BEAM_LEN],
+    /// Per-step edge/modifier bitmask (`STEP_*` constants) for the exit of `tiles[i]`.
+    step_mods: [u8; MAX_BEAM_LEN],
+    /// Number of valid entries in `tiles` (`0..=MAX_BEAM_LEN`).
     len: u8,
     /// Direction of travel at termination.
     pub end_dir: Dir,
-    /// Outer border side struck when the beam terminated, if any.
-    pub end_outer: Option<Dir>,
+    /// Last outer border `(tile, side)` struck along the beam (including `Reflection`/`Wrap`
+    /// contacts and termination, for `Effect::TheExit`, `[VERIFIED: live g001_202741_t000]`).
+    pub last_outer: Option<(Pos, Dir)>,
+    /// Column `x` (`0..5`) where the beam struck the North outer wall (for `Effect::Energy`).
+    pub north_hit_col: Option<u8>,
     /// Bitmask of outer border sides touched along the beam (`1 << dir as u8`).
     pub touched_outer: u8,
     /// Whether `40` (*Penetração*) actually pierced an inner `Wall`/`Lock`.
@@ -71,11 +89,31 @@ impl Beam {
         &self.dirs[..self.len as usize]
     }
 
+    /// Per-step exit event bitmask (`STEP_*` constants) at `step_idx`.
+    #[must_use]
+    #[inline]
+    pub const fn step_mods(&self, step_idx: usize) -> u8 {
+        if step_idx < (self.len as usize) {
+            self.step_mods[step_idx]
+        } else {
+            0
+        }
+    }
+
+    /// True iff the beam struck a blocking edge `(tiles[step_idx], dirs[step_idx])`
+    /// (stopped, pierced via `Penetration`, wrapped via `Wrap`, or bounced via `Reflection`).
+    #[must_use]
+    #[inline]
+    pub const fn hit_edge_at(&self, step_idx: usize) -> bool {
+        (self.step_mods(step_idx) & (STEP_PENETRATION | STEP_WRAP | STEP_REFLECTION | STEP_STOPPED))
+            != 0
+    }
+
     /// True iff the step leaving `tiles[step_idx]` in `dirs[step_idx]` pierced an inner `Wall`/`Lock`.
     #[must_use]
     #[inline]
     pub const fn pierced_after(&self, step_idx: usize) -> bool {
-        step_idx < (self.len as usize) && (self.pierced_mask & (1u32 << step_idx)) != 0
+        (self.step_mods(step_idx) & STEP_PENETRATION) != 0
     }
 
     /// Last tile reached by the beam, if non-empty.
@@ -95,12 +133,28 @@ impl Beam {
     pub const fn hit_outer(&self, side: Dir) -> bool {
         (self.touched_outer & (1 << (side as u8))) != 0
     }
+
+    #[inline]
+    fn record_outer(&mut self, cur: Pos, side: Dir) {
+        self.last_outer = Some((cur, side));
+        self.touched_outer |= 1 << (side as u8);
+        if side == Dir::North {
+            self.north_hit_col = Some(cur.x);
+        }
+    }
 }
 
 /// Read the [`WallKind`] of the edge leaving `pos` in `dir`.
+///
+/// Outer-board boundary edges (`pos.step(dir).is_none()`) ALWAYS report `WallKind::Wall`
+/// for gameplay queries even if levelgen's `repair_connectivity` fallback cleared the raw
+/// serialized border slot to `0` (`[VERIFIED: live g006_t052, g007_t022, g002_t019]`).
 #[must_use]
 #[inline]
 pub const fn edge_wall(h_walls: &[WallKind; 30], v_walls: &[WallKind; 30], pos: Pos, dir: Dir) -> WallKind {
+    if pos.step(dir).is_none() {
+        return WallKind::Wall;
+    }
     let x = pos.x as usize;
     let y = pos.y as usize;
     match dir {
@@ -228,12 +282,13 @@ pub fn trace(
     animal_mask: u32,
 ) -> Beam {
     let mut beam = Beam {
-        tiles: [origin; TILE_COUNT],
-        dirs: [initial_dir; TILE_COUNT],
-        pierced_mask: 0,
+        tiles: [origin; MAX_BEAM_LEN],
+        dirs: [initial_dir; MAX_BEAM_LEN],
+        step_mods: [0; MAX_BEAM_LEN],
         len: 0,
         end_dir: initial_dir,
-        end_outer: None,
+        last_outer: None,
+        north_hit_col: None,
         touched_outer: 0,
         used_penetration: false,
         used_wrap: false,
@@ -249,15 +304,20 @@ pub fn trace(
         return beam;
     };
 
+    // Track visited `(tile, dir)` states so a reflected beam can cross an earlier tile
+    // perpendicularly (`[VERIFIED: live g004_202704_t011]`), while `origin` blocks all
+    // 4 directions so the beam can never re-enter the Wizard's standing tile.
     let mut dir = initial_dir;
-    let mut visited: u32 = 1 << origin.index();
+    let mut visited_dir = [0u8; TILE_COUNT];
+    visited_dir[origin.index()] = 0x0F;
 
     loop {
-        if (visited & (1 << cur.index())) != 0 || (beam.len as usize) >= TILE_COUNT {
+        let dir_bit = 1u8 << (dir as u8);
+        if (visited_dir[cur.index()] & dir_bit) != 0 || (beam.len as usize) >= MAX_BEAM_LEN {
             break;
         }
         let step_idx = beam.len as usize;
-        visited |= 1 << cur.index();
+        visited_dir[cur.index()] |= dir_bit;
         beam.tiles[step_idx] = cur;
         beam.dirs[step_idx] = dir;
         beam.len += 1;
@@ -272,11 +332,16 @@ pub fn trace(
         let adv = next_step(h_walls, v_walls, cur, dir, mods);
 
         // `43` Short Beam stops on the first tile containing an Animal iff the beam would
-        // otherwise have advanced onto a new unvisited tile (`[VERIFIED: v1.10, oracle #045]`).
+        // otherwise have advanced onto an unvisited `(tile, dir)` state (`[VERIFIED: v1.10, oracle #045]`).
         if mods.short_beam
             && (animal_mask & (1 << cur.index())) != 0
-            && matches!(adv, Advance::Step { next, .. } if (visited & (1 << next.index())) == 0)
+            && matches!(
+                adv,
+                Advance::Step { next, dir: next_dir, .. }
+                    if (visited_dir[next.index()] & (1u8 << (next_dir as u8))) == 0
+            )
         {
+            beam.step_mods[step_idx] |= STEP_SHORT;
             beam.used_short = true;
             break;
         }
@@ -291,19 +356,28 @@ pub fn trace(
                 bounced_outer,
             } => {
                 if let Some(side) = bounced_outer {
-                    beam.touched_outer |= 1 << (side as u8);
+                    beam.record_outer(cur, side);
                 }
-                if (visited & (1 << next.index())) != 0 {
-                    // Terminates right before re-entering Wizard / loop tile without
-                    // advancing onto a new tile, so `41` Wrap is NOT revealed
+                if (visited_dir[next.index()] & (1u8 << (next_dir as u8))) != 0 {
+                    // Terminates right before re-entering Wizard / `(tile, dir)` loop without
+                    // advancing onto a new state, so `41` Wrap is NOT revealed
                     // (`[VERIFIED: full_game_replay full_game_unsynced_run1_01_z1]`).
                     if refl {
+                        beam.step_mods[step_idx] |= STEP_REFLECTION;
                         beam.used_reflection = true;
+                    } else if pen || wrap {
+                        beam.step_mods[step_idx] |= STEP_STOPPED;
                     }
                     break;
                 }
                 if pen {
-                    beam.pierced_mask |= 1u32 << step_idx;
+                    beam.step_mods[step_idx] |= STEP_PENETRATION;
+                }
+                if wrap {
+                    beam.step_mods[step_idx] |= STEP_WRAP;
+                }
+                if refl {
+                    beam.step_mods[step_idx] |= STEP_REFLECTION;
                 }
                 beam.used_penetration |= pen;
                 beam.used_wrap |= wrap;
@@ -312,9 +386,9 @@ pub fn trace(
                 dir = next_dir;
             }
             Advance::Stop { outer } => {
-                beam.end_outer = outer;
+                beam.step_mods[step_idx] |= STEP_STOPPED;
                 if let Some(side) = outer {
-                    beam.touched_outer |= 1 << (side as u8);
+                    beam.record_outer(cur, side);
                 }
                 break;
             }

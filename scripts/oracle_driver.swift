@@ -37,7 +37,7 @@ let wx = Double(bestBounds["X"] as? Int ?? 0)
 let wy = Double(bestBounds["Y"] as? Int ?? 0)
 let src = CGEventSource(stateID: .hidSystemState)
 
-let wandX: [Double] = [90.0, 182.0, 275.0, 368.0, 460.0]
+let wandX: [Double] = [107.0, 201.0, 295.0, 390.0, 484.0]
 
 func delta(_ dir: String) -> (Double, Double) {
     switch dir {
@@ -55,6 +55,7 @@ func drag(_ p0: CGPoint, _ p1: CGPoint, steps: Int = 14, holdBeforeUpUs: UInt32 
     CGEvent(mouseEventSource: src, mouseType: .mouseMoved, mouseCursorPosition: p0, mouseButton: .left)?.post(tap: .cghidEventTap)
     usleep(30_000)
     CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: p0, mouseButton: .left)?.post(tap: .cghidEventTap)
+    usleep(40_000)
     for step in 1...steps {
         let t = Double(step) / Double(steps)
         let p = CGPoint(x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t)
@@ -109,7 +110,7 @@ func runCommand(_ arg: String) {
         let wxTile = sub.count >= 3 ? (Int(sub[1]) ?? 2) : 2
         let wyTile = sub.count >= 3 ? (Int(sub[2]) ?? 2) : 2
         let tileX: [Double] = [107.0, 201.0, 295.0, 390.0, 484.0]
-        let tileY: [Double] = [287.0, 381.0, 474.0, 567.0, 660.0]
+        let tileY: [Double] = [287.0, 381.0, 474.0, 567.0, 640.0]
         let (tx, ty): (Int, Int) = switch dir {
         case "north": (wxTile, max(0, wyTile - 1))
         case "south": (wxTile, min(4, wyTile + 1))
@@ -117,7 +118,7 @@ func runCommand(_ arg: String) {
         case "west":  (max(0, wxTile - 1), wyTile)
         default: (wxTile, wyTile)
         }
-        let p0 = CGPoint(x: wx + wandX[w], y: wy + 120.0)
+        let p0 = CGPoint(x: wx + wandX[w], y: wy + 125.0)
         let p1 = CGPoint(x: wx + tileX[tx], y: wy + tileY[ty])
         if parts[0] == "fastcast" {
             drag(p0, p1, steps: 15, holdBeforeUpUs: 200_000)

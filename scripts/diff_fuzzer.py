@@ -68,8 +68,8 @@ DIR_DELTA: dict[str, tuple[int, int]] = {
 # Verified macOS CincoPaus.app window-relative coordinates (`oracle_driver.swift` / Batch D).
 TILE_X: tuple[int, ...] = (107, 201, 295, 390, 484)
 TILE_Y: tuple[int, ...] = (287, 381, 474, 567, 660)
-WAND_X: tuple[int, ...] = (90, 182, 275, 368, 460)
-SAFE_WAND_Y = 175  # Safely below the macOS Game Center notification banner.
+WAND_X: tuple[int, ...] = (107, 201, 295, 390, 484)
+SAFE_WAND_Y = 140  # Safely below the macOS Game Center notification banner and inside wand hitbox.
 ART_X = 120
 ART_Y = 755
 
@@ -520,7 +520,7 @@ def make_state(
     exit_door: tuple[int, int] = (5, 0),
     secret_door: tuple[int, int] = (-4, -4),
     treasure_pos: tuple[int, int] = (-5, -5),
-    action_counter: int = 24,
+    action_counter: int | None = None,
     reinforcements_spawned: int = 0,
     strong_right_arm_wand: int = -1,
     protect_wand: int = -1,
@@ -559,6 +559,7 @@ def make_state(
     st.meta[2] = streak
     st.meta[12] = gems
     st.meta[13] = keys
+    st.meta[17] = 50  # Suppress the "New Streak Animal Upgrade" banner on boot.
     st.extra_2 = [0]
     st.extra_3 = [0]
     st.discovered_effects = [1] * 50
@@ -573,7 +574,9 @@ def make_state(
     g.secret_door = secret_door
     g.treasure_pos = treasure_pos
     g.header_13 = 0
-    g.action_counter = action_counter
+    # Avoid `zone == 0 && action_counter == 24` when `streak >= 5`, which opens
+    # the start-of-Game Streak Animal Upgrade splash screen in `CincoPaus.app`.
+    g.action_counter = (23 if streak >= 5 and zone == 0 else 24) if action_counter is None else action_counter
     g.header_15_19 = [
         reinforcements_spawned,
         strong_right_arm_wand,
@@ -874,8 +877,8 @@ def action_to_driver_cmds(state: SaveState, action: dict[str, Any], *, fast: boo
             y = (380, 510, 630)[c]
             return [f"drag:140:{y}:120:770", "wait:300"]
         if g.modal[3] == 1 and g.modal[2] >= 0:  # Upgrade Step 2 (2 options)
-            y = (410, 560)[min(c, 1)]
-            return [f"tap:355:{y}", "wait:300"]
+            y = (405, 560)[min(c, 1)]
+            return [f"drag:350:{y}:118:774", "wait:300"]
         # 5-Gem Artifact Choice or Upgrade Step 1 (2 options)
         y = (400, 560)[min(c, 1)]
         return [f"drag:140:{y}:118:774", "wait:300"]
@@ -993,8 +996,23 @@ def pick_policy_action(
         raw_act = env.solve_action()
         if isinstance(raw_act, int) and raw_act in legal:
             return _index_to_action_dict(raw_act)
-        if isinstance(raw_act, dict) and "kind" in raw_act:
-            return raw_act
+        if isinstance(raw_act, dict):
+            ak = raw_act.get("action_kind") or raw_act.get("kind")
+            if ak == "move":
+                return {"kind": "move", "dir": raw_act["dir"]}
+            if ak == "cast":
+                return {"kind": "cast", "wand": int(raw_act["wand"]), "dir": raw_act["dir"]}
+            if ak == "use_artifact_tile":
+                px, py = raw_act["pos"] if "pos" in raw_act else (raw_act["x"], raw_act["y"])
+                return {"kind": "use_artifact_tile", "x": int(px), "y": int(py)}
+            if ak == "use_artifact_wand":
+                return {"kind": "use_artifact_wand", "wand": int(raw_act["wand"])}
+            if ak == "use_artifact_slot":
+                return {"kind": "use_artifact_slot", "slot": int(raw_act["slot"])}
+            if ak == "cast_personal_wand":
+                return {"kind": "cast_personal_wand", "dir": raw_act["dir"]}
+            if ak == "choose_modal":
+                return {"kind": "choose_modal", "choice": int(raw_act["choice"])}
 
     # Clean 1-ply lookahead GOFAI fallback using zero-overhead `env.copy()`.
     cur = env.summary()
@@ -1239,9 +1257,35 @@ def run_adversarial_live(
                 print(f"[{idx}/{len(cases)}] SKIP {c.id} (already recorded)")
                 continue
             st_before = decode_save(c.before)
+            needs_streak_dismiss = st_before.meta[2] >= 5
+            active_upgs = (st_before.meta[2] + 1) // 5
+            has_wandsleep = any(
+                (u // 5) == 4 for u in st_before.extra_6[: min(active_upgs, 10)]
+            )
             if len(c.actions) == 1:
                 cmds = action_to_driver_cmds(st_before, c.actions[0])
-                after = oracle.run_driver_step(c.before, cmds, boot_wait=boot_wait, post_wait=post_wait)
+                if needs_streak_dismiss:
+                    cmds = ["tap:295:474", "wait:300", *cmds]
+                if has_wandsleep:
+                    cmds = [*cmds, "wait:5000"]
+                oracle.quit_app()
+                oracle.write_state(c.before.strip())
+                subprocess.run(["open", "-a", "CincoPaus"], check=True)
+                time.sleep(boot_wait)
+                res = subprocess.run([str(oracle.DRIVER_BIN), *cmds])
+                if res.returncode != 0:
+                    time.sleep(1.2)
+                    subprocess.run([str(oracle.DRIVER_BIN), *cmds], check=True)
+                # Poll until CincoPaus finishes animating and writes the post-turn save
+                # (multi-effect casts, 4-upgrade Artifacts, and Zone exits can animate > 1s).
+                after, changed = _wait_for_save_change(c.before, timeout=3.2)
+                if not changed and not c.expect_noop:
+                    # Retry once in case splash/GameCenter banner intercepted the first input.
+                    subprocess.run([str(oracle.DRIVER_BIN), *cmds], check=False)
+                    after, _ = _wait_for_save_change(c.before, timeout=2.5)
+                time.sleep(post_wait)
+                oracle.quit_app()
+                after = oracle.read_state()
             else:
                 # Multi-action adversarial sequence inside one clean app session.
                 oracle.quit_app()
@@ -1255,6 +1299,9 @@ def run_adversarial_live(
                     text=True,
                 )
                 try:
+                    if needs_streak_dismiss:
+                        _send_repl(repl, "tap:295:474")
+                        time.sleep(0.35)
                     cur = oracle.read_state()
                     for act in c.actions:
                         cur_st = decode_save(cur)
@@ -1344,7 +1391,7 @@ def run_live_games(
             # Frame-1 floor-item shimmers match `full_step_parity.rs` identically.
             title_save = _make_title_menu_save(seed + gi)
             z1_save = oracle.run_driver_step(
-                title_save, ["tap:295:515", "wait:1500"], boot_wait=boot_wait, post_wait=0.5
+                title_save, ["hold:295:515:150", "wait:1800"], boot_wait=max(boot_wait, 2.8), post_wait=0.5
             )
             st_z1 = decode_save(z1_save)
             if st_z1.game is None:

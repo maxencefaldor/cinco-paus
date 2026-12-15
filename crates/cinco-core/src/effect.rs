@@ -192,8 +192,10 @@ const HARDBAN: [u64; Effect::COUNT] = {
         0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 21, 22, 23, 24, 25, 26, 28, 35, 48, 49,
     ]);
 
-    // Incapacitators / full-kill-first (Sleep, Polymorph, Toxic, Expensive Kill)
-    t[22] = mask(&[0, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 25, 48, 49]);
+    // Incapacitators / full-kill-first (Sleep, Polymorph, Toxic, Expensive Kill).
+    // `[VERIFIED: adv_eff_tp_then_forget, P4 7/7 seeds]`: `Sleep (22)` does NOT hard-ban `Drain (25)`,
+    // whereas `Duplicate (24)` DOES hard-ban `Drain (25)`.
+    t[22] = mask(&[0, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 48, 49]);
     t[23] = mask(&[0, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 49]);
     t[26] = mask(&[0, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 48, 49]);
     t[48] = mask(&[0, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 25, 28, 49]);
@@ -203,7 +205,7 @@ const HARDBAN: [u64; Effect::COUNT] = {
 
     // Treasure-economy clique {18, 24, 36, 37, 38, 39} + Collection (35) + movers/poly
     t[18] = mask(&[24, 36, 37, 38, 39]);
-    t[24] = mask(&[18, 26, 36, 37, 38, 39]);
+    t[24] = mask(&[18, 25, 26, 36, 37, 38, 39]);
     t[35] = mask(&[24]);
     t[36] = mask(&[18, 21, 23, 24, 27, 35, 37, 38, 39]);
     t[37] = mask(&[18, 21, 23, 24, 27, 35, 36, 38, 39]);

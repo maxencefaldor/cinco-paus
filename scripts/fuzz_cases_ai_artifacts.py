@@ -1559,10 +1559,10 @@ def build_artifact_status_cases() -> list[FuzzCase]:
         wiz_pos=(0, 0),
         wands_spec=[
             ([0, 1, 34, 3, 4], 1, [0, 0, 0, 0, 0]),
-            ([5, 6, 34, 8, 9], 1, [0, 0, 0, 0, 0]),
+            ([5, 6, 7, 8, 9], 1, [0, 0, 0, 0, 0]),
             ([10, 11, 34, 13, 14], 1, [0, 0, 1, 0, 0]),  # slot (2,2) ALREADY REVEALED as Effect 34!
-            ([15, 16, 34, 18, 19], 1, [0, 0, 0, 0, 0]),
-            ([20, 21, 34, 23, 24], 1, [0, 0, 0, 0, 0]),
+            ([15, 16, 17, 18, 19], 1, [0, 0, 0, 0, 0]),
+            ([20, 21, 22, 23, 24], 1, [0, 0, 0, 0, 0]),
         ],
         owned_artifacts=[(ART_HARUSPEX, [2, 3, 4, 6])],
         active_artifacts=[0],
@@ -1752,8 +1752,8 @@ def build_artifact_status_cases() -> list[FuzzCase]:
         animal_upgrades=[enc_upg(4, FROG), enc_upg(14, FROG)] + [0] * 8,  # Frog WandSleep + WandPiercesWalls
         wiz_pos=(1, 2),
         wiz_hp=5,
-        action_counter=24,
-        v_walls_inner=[(4, y, 1) for y in range(5)],  # seal Frog in col 4 (can cast through wall, never walk out)
+        action_counter=23,
+        v_walls_inner=[(3, y, 1) for y in range(5)],  # wall at x=3 (1 tile west of Frog so WandPiercesWalls fires!)
         wands_spec=[([45, 34, 40, 46, 18], 2, [0, 1, 1, 1, 1])],  # Protect (45)
         animals=[
             make_actor(FROG, 4, 2, hp=3),  # Pass 0: casts WandSleep (4) through wall -> wizard.asleep = true
@@ -1778,8 +1778,8 @@ def build_artifact_status_cases() -> list[FuzzCase]:
         animal_upgrades=[enc_upg(4, FROG), enc_upg(14, FROG)] + [0] * 8,
         wiz_pos=(1, 1),
         wiz_hp=5,
-        action_counter=24,
-        v_walls_inner=[(4, y, 1) for y in range(5)],  # isolate Frog in col 4
+        action_counter=23,
+        v_walls_inner=[(3, y, 1) for y in range(5)],  # wall at x=3 so Frog fires WandSleep through wall
         owned_artifacts=[(ART_CLOAK, [])],
         active_artifacts=[0],
         animals=[
@@ -1810,8 +1810,8 @@ def build_artifact_status_cases() -> list[FuzzCase]:
         wiz_hp=5,
         wiz_poison_wand=53,
         wiz_toxic_counter=7,
-        action_counter=24,
-        v_walls_inner=[(4, y, 1) for y in range(5)],  # isolate Frog in col 4
+        action_counter=23,
+        v_walls_inner=[(3, y, 1) for y in range(5)],  # wall at x=3 so Frog fires WandSleep through wall
         animals=[make_actor(FROG, 4, 2, hp=3)],
     )
     cases.append(
@@ -1834,8 +1834,8 @@ def build_artifact_status_cases() -> list[FuzzCase]:
         wiz_hp=5,
         wiz_poison_wand=53,
         wiz_toxic_counter=3,
-        action_counter=24,
-        v_walls_inner=[(4, y, 1) for y in range(5)],
+        action_counter=23,
+        v_walls_inner=[(3, y, 1) for y in range(5)],
         animals=[make_actor(FROG, 4, 2, hp=3)],
     )
     cases.append(
@@ -1846,6 +1846,28 @@ def build_artifact_status_cases() -> list[FuzzCase]:
             before=encode_save(st),
             actions=[{"kind": "move", "dir": "south"}],
             suspect="Directly measures Wizard toxic_counter increment across 5 sleep auto-turns without crossing 10.",
+        )
+    )
+
+    # 34b. [DISCOVERED LIVE] WandPiercesWalls (14) directly behind adjacent wall at x=4: refuses to cast!
+    st = make_state(
+        seed=920_240,
+        streak=10,
+        animal_upgrades=[enc_upg(4, FROG), enc_upg(14, FROG)] + [0] * 8,
+        wiz_pos=(1, 1),
+        wiz_hp=5,
+        action_counter=23,
+        v_walls_inner=[(4, y, 1) for y in range(5)],  # wall DIRECTLY adjacent to Frog(4,2)
+        animals=[make_actor(FROG, 4, 2, hp=3)],
+    )
+    cases.append(
+        FuzzCase(
+            id="stk_08_wandpierceswalls_adj_wall_blocks",
+            family="artifacts_status",
+            note="DISCOVERED LIVE: Frog(4,2) with WandSleep+WandPiercesWalls facing adjacent wall x=4 refuses to cast",
+            before=encode_save(st),
+            actions=[{"kind": "move", "dir": "south"}],
+            suspect="CONFIRMED BUG: Animal WandPiercesWalls (14) cannot initiate a beam across an immediately adjacent wall!",
         )
     )
 

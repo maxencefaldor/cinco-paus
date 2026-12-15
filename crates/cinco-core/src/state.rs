@@ -92,10 +92,11 @@ pub struct Actor {
     pub toxic_counter: u8,
     /// `extra[3] == 1` (*Máscara* / *Estátua de Sapo* / *Espantalho* friendly faction).
     pub friendly: bool,
-    /// `extra[4] != 0`: `Streak` upgrades drained (`Effect::Drain` `25`) or animal `Wand` expended.
-    pub drained: bool,
-    /// `extra[5]`: spent count for `ExtraWandCharge` (`17`) or `FirstStrikeDouble` (`15`).
-    pub ability_uses: u8,
+    /// `extra[4] != 0`: species `Wand` upgrade (`0..=9`) expended or drained by `Effect::Drain`.
+    pub wand_drained: bool,
+    /// `extra[5] != 0`: species `Trait` upgrade (`10..=19`) expended (`FirstStrikeDouble` /
+    /// `ExtraWandCharge`) or drained by `Effect::Drain`.
+    pub trait_drained: bool,
     /// `true` when an anti-stall reinforcement Frog is standing in `entrance` off-board,
     /// waiting to step onto `pos = entrance.tile()` on the next turn.
     pub entering: bool,
@@ -117,8 +118,8 @@ impl Actor {
             poison_wand: -1,
             toxic_counter: 0,
             friendly: false,
-            drained: false,
-            ability_uses: 0,
+            wand_drained: false,
+            trait_drained: false,
             entering: false,
             rooted_wand: -1,
         }
@@ -137,8 +138,8 @@ impl Actor {
             poison_wand: -1,
             toxic_counter: 0,
             friendly: false,
-            drained: false,
-            ability_uses: 0,
+            wand_drained: false,
+            trait_drained: false,
             entering: false,
             rooted_wand: -1,
         }
@@ -157,8 +158,8 @@ impl Actor {
             poison_wand: -1,
             toxic_counter: 0,
             friendly: true,
-            drained: false,
-            ability_uses: 0,
+            wand_drained: false,
+            trait_drained: false,
             entering: false,
             rooted_wand: -1,
         }
@@ -410,6 +411,10 @@ pub struct GameState {
     pub wands: [Wand; 6],
     pub actors: [Actor; MAX_ACTORS],
     pub actor_len: u8,
+    /// Logical index (`0..actor_len`) of `Wizard` (`actors[0]`) in Monkey X's serialized
+    /// `actors` list (`0` at Zone start; updated when `Teleport`, `WandTeleport`, or
+    /// `PermutationSphere` re-appends the `Wizard` to the back of the list).
+    pub wizard_slot: u8,
     pub warped_actors: [Actor; MAX_ACTORS],
     pub warped_actor_len: u8,
     pub items: [FloorItem; MAX_ITEMS],
@@ -515,7 +520,16 @@ impl GameState {
             self.actors[i] = self.actors[i + 1];
         }
         self.actor_len -= 1;
+        if idx > 0 && idx <= self.wizard_slot as usize {
+            self.wizard_slot -= 1;
+        }
         removed
+    }
+
+    /// Re-append `Wizard` (`actors[0]`) to the back of Monkey X's logical `actors` list.
+    #[inline]
+    pub fn reappend_wizard(&mut self) {
+        self.wizard_slot = self.actor_len.saturating_sub(1);
     }
 
     /// Remove floor `Item` at `idx` preserving relative order of remaining items.
@@ -610,11 +624,11 @@ impl GameState {
         None
     }
 
-    /// Check whether living actor `actor` currently has active trait `trait_kind` (not drained).
+    /// Check whether living actor `actor` currently has active trait `trait_kind` (`extra[5] == 0`).
     #[must_use]
     #[inline]
     pub fn actor_has_trait(&self, actor: &Actor, trait_kind: AnimalUpgrade) -> bool {
-        if actor.drained {
+        if actor.trait_drained {
             return false;
         }
         let ActorKind::Animal(species) = actor.kind else {
@@ -623,18 +637,15 @@ impl GameState {
         self.species_trait_upgrade(species) == Some(trait_kind)
     }
 
-    /// Check whether `actor` currently carries any active `Streak` upgrade (not drained).
+    /// Check whether `actor` currently carries any undrained `Streak` `Wand` or `Trait` upgrade.
     #[must_use]
     #[inline]
     pub fn actor_has_any_upgrade(&self, actor: &Actor) -> bool {
-        if actor.drained {
-            return false;
-        }
         let ActorKind::Animal(species) = actor.kind else {
             return false;
         };
-        self.species_wand_upgrade(species).is_some()
-            || self.species_trait_upgrade(species).is_some()
+        (!actor.wand_drained && self.species_wand_upgrade(species).is_some())
+            || (!actor.trait_drained && self.species_trait_upgrade(species).is_some())
     }
 
     /// Bitmask of tiles occupied by a non-drained `Animal` with Trait `13` (`StopBeams`).

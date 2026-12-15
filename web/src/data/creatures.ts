@@ -223,6 +223,8 @@ when Ghost attacks on its own turn:
       ],
     },
     quirks: [
+      'A Ghost can flee at most ONCE per turn: if a Ghost already fled earlier in the same turn (e.g. pushed by the Wizard or another Animal), a second melee bump on that same turn kills it directly without fleeing!',
+      'A Ghost that fled earlier in the turn skips moving/attacking on its faction pass, but STILL ticks its Toxic poison counter (unlike newly spawned or duplicated Animals, which skip Toxic on their spawn turn).',
       'A sleeping Ghost cannot flee: bumping a sleeping Ghost in open space kills it immediately in one hit.',
       'Armed Strong Right Arm (Effect 17 or any Artifact Strong Arm upgrade) bypasses fleeing and kills an awake, non-cornered Ghost on contact.',
       'When a Friendly Ghost (charmed by Mask or Frog Statue Upgrade 33) attacks an awake hostile Ghost — or when a hostile Ghost attacks a Friendly Ghost — it kills the other Ghost directly without pushing it away.',
@@ -436,23 +438,24 @@ export const STREAK_UPGRADES: readonly StreakUpgradeEntry[] = [
     textPt: 'Varinha com Ataque.',
     textEn: 'Wand with Attack.',
     summary:
-      'Fires a straight beam that deals 1 damage whenever the Wizard or a Scarecrow stands in line of sight.',
+      'Fires a straight beam that deals 1 damage to every Actor on the beam whenever an opposing target stands in line of sight.',
     explanation: [
-      'An Animal with Wand with Attack gains a single-use ranged laser (or two uses if the same species also carries Extra Wand Charge). Before moving on its turn, it checks all four cardinal lines of sight; if you or a live Scarecrow stand along an unobstructed row or column, it fires immediately and deals 1 damage.',
-      'Crucially, adjacent melee still takes priority over firing the Wand, and the beam only hurts the Wizard and Scarecrows — hostile Animals standing in between are completely unharmed.',
+      'An Animal with Wand with Attack gains a single-use ranged laser (or two uses if the same species also carries Extra Wand Charge). During the pre-movement Pass 0 Wand phase, it checks all four cardinal lines of sight; if an opposing target (the Wizard, a Friend, or a live Scarecrow) stands along an unobstructed row or column, it fires immediately and deals 1 damage.',
+      'Crucially, adjacent open melee still takes priority over firing the Wand — AND the beam hits EVERY non-entering Actor along its path, including the caster’s own allies! You can bait a ranged Foe into shooting straight through its own teammates standing between you.',
     ],
-    pseudocode: `if awake and undrained and not adjacent to a melee target:
+    pseudocode: `if awake and !wand_drained and not open-adjacent to a melee target:
   for dir in shuffled(ai_dirs):
     beam = trace_straight_beam(pos, dir, pierce_walls = has_trait(14))
-    if beam contains Wizard or live Scarecrow:
+    if beam contains any opposing target:
       spend 1 Animal Wand charge
-      if Wizard on beam: Wizard.hp -= 1
-      for Scarecrow on beam: Scarecrow.hp -= 1 (triggers Retaliation if owned)
+      for every non-entering Actor on beam (including allies!):
+        deal 1 damage (triggers Scarecrow Retaliation if Scarecrow hit)
       end turn`,
     quirks: [
       'Protect (Effect 45) and Escape Cloak (Artifact 7) only reflect adjacent melee attacks — they do NOT block or reflect Wand with Attack.',
-      'If the caster is already standing adjacent to you (or a Scarecrow or Friend), it chooses melee instead of firing its Wand, saving its Wand charge for later.',
-      'A live Scarecrow absorbs the beam and triggers Scarecrow Upgrade 47 (Retaliation) for 1 damage back to the caster.',
+      'Friendly fire is real: Wand with Attack damages EVERY Actor standing on the beam, including other Foes (verified live in P0_3_wandattack_ally).',
+      'If the caster is already standing open-adjacent to you (or a Scarecrow or Friend), it chooses melee instead of firing its Wand, saving its Wand charge for later.',
+      'A live Scarecrow hit by the beam triggers Scarecrow Upgrade 47 (Retaliation) for 1 damage back to the caster.',
     ],
     counterplay: [
       'Stay off shared rows and columns with undrained holders, especially in open Zone 1 rooms where there are few inner walls for cover.',
@@ -520,10 +523,8 @@ export const STREAK_UPGRADES: readonly StreakUpgradeEntry[] = [
       'Wizard poison behaves quite differently from Animal poison: instead of ticking every 5 actions, it ticks every 10 actions, and it stays on you even when you walk through a Zone Exit into the next Zone. Fortunately, any Wizard heal wipes it away completely.',
     ],
     pseudocode: `on hit:
-  if Wizard on beam:
-    Wizard.poisoned = true; Wizard.toxic_counter = 0
-  if Scarecrow on beam:
-    Scarecrow.poisoned = true; Scarecrow.toxic_counter = 0   // ticks every 5 turns
+  for every non-entering Actor on beam (including allies!):
+    actor.poisoned = true; actor.toxic_counter = 0   // 10 actions on Wizard, 5 turns on Animals/Scarecrow
 
 each player Action (after Move or Cast):
   if Wizard.poisoned:
@@ -595,8 +596,8 @@ each player Action (after Move or Cast):
       'Each skipped turn also advances the Zone’s reinforcement counter by 1, bringing reinforcement Frogs up to five turns closer. Unlike sleeping Foe Animals, the Wizard does NOT wake up merely because an Animal walks adjacent — you only wake up early once an attack or hazard actually reduces your Health.',
     ],
     pseudocode: `on hit:
-  if Wizard on beam:
-    Wizard.asleep = true
+  for every non-entering Actor on beam (including allies!):
+    actor.asleep = true
 
 at end of turn (resolve_wizard_sleep):
   repeat up to 5 times:
@@ -607,8 +608,8 @@ at end of turn (resolve_wizard_sleep):
     if Wizard.hp < hp_before: break   // wakes ONLY on actual HP loss!
   Wizard.asleep = false`,
     quirks: [
-      'Unlike sleeping Foes, the Wizard does NOT wake up when an Animal walks next to them: in live trace a3b_wand4_sleep_wake_on_hit, a Rooster walked right up adjacent to the sleeping Wizard and the Wizard stayed asleep until the Rooster dealt melee damage on the next turn.',
-      'If the beam hits only a Scarecrow and misses the Wizard, the Scarecrow is NOT put to sleep (though it still triggers Scarecrow Upgrade 47 Retaliation if owned).',
+      'Unlike sleeping Animals, the Wizard does NOT wake up when an Animal walks next to them: in live trace a3b_wand4_sleep_wake_on_hit, a Rooster walked right up adjacent to the sleeping Wizard and the Wizard stayed asleep until the Rooster dealt melee damage on the next turn.',
+      'Friendly fire applies here too: Wand with Sleep puts EVERY non-entering Actor on its beam to sleep — including other Foes standing in front of you (verified live in P0_6_wandsleep_ally)!',
       'If no Foe can reach you while you sleep — for example, when shot through walls by a Wand Passes Through Walls caster — you sleep through all 5 turns and lose 5 full ticks on the reinforcement Frog clock.',
       'Adjacent melee still beats Pass 0 Wand with Sleep, so a caster standing right next to you will punch you instead of putting you to sleep.',
     ],
@@ -701,12 +702,13 @@ while Wizard.rooted_wand >= 0:
       'Every floor Item caught in the same beam is also teleported to a random unoccupied tile not adjacent to the caster, which can even pull a locked Treasure straight out of its purple Locks!',
     ],
     pseudocode: `on hit:
-  forbidden_actors = beam_tiles | caster_tile | orthogonal_neighbors(caster)
+  // scanned_tiles = union of all beams traced across ai_dirs up to and including the fired direction
+  forbidden_actors = scanned_tiles | caster_tile | orthogonal_neighbors(caster)
   for tile in beam_tiles (nearest to farthest):
     if Actor at tile:
       teleport Actor to uniform random unoccupied tile outside forbidden_actors
     if Item at tile:
-      teleport Item to uniform random empty-item tile outside orthogonal_neighbors(caster)`,
+      teleport Item to uniform random empty-item tile outside scanned_tiles`,
     quirks: [
       'Can never drop you directly next to the caster, though it CAN drop you right next to a different hostile Animal waiting elsewhere in the room.',
       'If the beam crosses the Zone’s locked Treasure and teleports it out of its cage, the purple Locks will automatically open on the very next auto-unlock check — saving you the Key!',
@@ -802,14 +804,14 @@ while Wizard.rooted_wand >= 0:
     textPt: 'Fantasma quando morre.',
     textEn: 'Ghost when it dies.',
     summary:
-      'Whenever an Animal of this species dies (unless Drained), a hostile 1-Health Ghost spawns in its place.',
+      'Whenever an Animal of this species dies (unless its Trait is Drained), a 1-Health Ghost of the same alignment spawns in its place.',
     explanation: [
-      'Every non-drained Animal of this species leaves behind a brand-new hostile 1-Health Ghost on the exact tile where it died. The replacement Ghost does not act on the turn it spawns, giving you a brief window before it starts chasing you.',
+      'Every Animal of this species whose Trait has not been Drained leaves behind a brand-new 1-Health Ghost on the exact tile where it died, preserving its alignment (a dying Foe spawns a hostile Ghost; a dying Friend spawns a Friendly Ghost). The replacement Ghost does not act on the turn it spawns, giving you a brief window before it starts moving.',
       'On high-frequency species like Shrimp or Lizard, this trait effectively doubles the number of bodies you must clear across every Zone — and if the Ghost species itself happens to roll this trait, killing a Ghost spawns another Ghost until you stop the cycle with Drain, Mask, Polymorph, or Time Warp.',
     ],
     pseudocode: `on Animal death at pos:
-  if not actor.drained and species has Trait 10 and pos has no Actor:
-    spawn hostile Ghost at pos
+  if not actor.trait_drained and species has Trait 10 and pos has no Actor:
+    spawn Ghost at pos with friendly = dying_actor.friendly
     add spawned Ghost to skip_mask (skips this turn AND later slots of same Wand cast)`,
     quirks: [
       'The freshly spawned Ghost is protected from later Effect slots on the same Wand cast — for example, a Wand with Attack above Mask will kill the host and spawn the Ghost, but Mask will NOT charm that newly spawned Ghost on the same cast.',
@@ -831,25 +833,28 @@ while Wizard.rooted_wand >= 0:
     textPt: 'Pode passar pelas paredes.',
     textEn: 'Can pass through walls.',
     summary:
-      'Lets Animals of this species walk and strike in melee straight through inner Walls and purple Locks.',
+      'Lets Animals of this species walk straight through inner Walls and purple Locks, while melee attacks still strictly require an open edge.',
     explanation: [
-      'Can Pass Through Walls transforms how a Zone’s layout works. Normally, inner walls and purple Locks funnel Animals around predictable corridors and protect you from direct contact. With this trait active, the affected species completely ignores every interior Wall and Lock when pathfinding, moving, and attacking.',
-      'They still cannot walk off the 5×5 outer border, and the trait does not let their Streak Wand beams pass through walls — that requires Trait #14 (Wand Passes Through Walls).',
+      'Can Pass Through Walls transforms how a Zone’s layout works. Normally, inner walls and purple Locks funnel Animals around predictable corridors. With this trait active, the affected species walks straight through every interior Wall and Lock when pathfinding and moving (with a subtle tie-break preference for wall-phasing routes at equal distance).',
+      'Crucially, however, melee attacks STILL strictly require an open edge: a wall-phasing Animal standing directly across a solid inner Wall or purple Lock from you CANNOT strike through the barrier and must step through or around it first. They also cannot walk off the 5×5 outer border, and the trait does not let their Streak Wand beams pass through walls — that requires Trait #14 (Wand Passes Through Walls).',
     ],
-    pseudocode: `edge_passable(pos, dir):
+    pseudocode: `movement_edge_passable(pos, dir):
   if pos.step(dir) is out of bounds: return false
-  if actor has Trait 11 (and not drained): return true   // ignores inner Walls & Locks!
-  return edge_wall(pos, dir) == Open`,
+  if actor has Trait 11 (and !trait_drained): return true   // moves through inner Walls & Locks!
+  return edge_wall(pos, dir) == Open
+
+melee_edge_passable(pos, dir):
+  return edge_wall(pos, dir) == Open   // melee ALWAYS requires an Open edge!`,
     quirks: [
-      'Wall-phasing Foes can attack the Wizard in melee directly across a solid inner Wall or purple Lock — never treat an inner wall as safe cover beside them!',
-      'Conversely, Escape Cloak (Artifact 7) also counts wall-phasing Foes across inner walls as adjacent, so Escape Cloak still triggers and reflects their strikes properly.',
+      'Wall-phasing Foes CANNOT melee attack across a solid inner Wall or purple Lock — standing across a wall buys you one safe turn while they phase onto an open-adjacent tile (verified live in z4_ai_16 and fac_14)!',
+      'Because melee requires an open edge, Escape Cloak (Artifact 7) also only counts open-adjacent attacking Foes.',
       'Does NOT allow the Wizard to walk or melee back through the wall — you must step around the wall or break it with Demolition, Penetration, or Explosion.',
     ],
     counterplay: [
-      'Judge distance to wall-phasing Foes by pure Manhattan grid distance rather than corridor distance, since walls never slow them down.',
+      'Use inner walls to manipulate parity and steal a tempo turn: a wall-phasing Foe adjacent across a wall must step through or around instead of hitting you immediately.',
       'Remember that you can still use checkerboard parity against them: because they move one orthogonal tile at a time just like normal Animals, their parity obeys the exact same rule.',
     ],
-    traceIds: ['animal_traits_11_12_18'],
+    traceIds: ['animal_traits_11_12_18', 'z4_ai_15_phasewalls_bfs_through_lock', 'z4_ai_16_phasewalls_no_melee_through_wall'],
   },
   {
     id: 12,

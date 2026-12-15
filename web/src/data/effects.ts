@@ -47,26 +47,26 @@ export const EFFECTS: readonly EffectEntry[] = [
     summary:
       'Deals 1 damage to Animals standing directly beside the Beam across open edges, radiating sideways only from empty Beam tiles.',
     explanation: [
-      'Fire turns a straight Beam into a three-tile-wide lane of heat. As the Beam passes through each tile, it looks orthogonally across open edges into neighboring tiles that are not part of the Beam itself and deals 1 damage to any non-Wizard actor standing there.',
-      'Two subtle geometry rules shape how Fire behaves in real Zones. First, Fire only radiates sideways from Beam tiles that are empty of actors — if an Animal is standing directly on a Beam tile, it shields the tiles immediately beside it from Fire. Second, Fire respects Walls and Locks, so flames never cross a barrier.',
-      'Fire never hits the Wizard, never hits actors standing directly on the Beam, and ignores alignment: friendly Animals and Scarecrows next to the Beam take 1 damage just like Foes.',
+      'Fire turns a straight Beam into a three-tile-wide lane of heat. As the Beam passes through each tile, it looks strictly perpendicular to the Beam’s local travel direction across open edges and deals 1 damage to any non-Wizard actor standing there.',
+      'Two subtle geometry rules shape how Fire behaves in real Zones. First, Fire only radiates sideways from Beam tiles that are empty of both living actors and corpses just killed earlier in the same cast — an Animal (or freshly slain corpse) standing on a Beam tile shields the tiles immediately beside it from Fire. Second, Fire respects Walls and Locks, so flames never cross a barrier.',
+      'Fire never hits the Wizard and ignores alignment: friendly Animals and Scarecrows beside the Beam take 1 damage just like Foes. Because Fire checks perpendicular open neighbors without excluding other Beam tiles, on a Reflection or Wrap Beam an empty Beam tile CAN scorch an Animal standing on another arm of the same Beam!',
     ],
-    pseudocode: `for each tile in beam.tiles:
-  if an actor stands on tile:
+    pseudocode: `for each (tile, step_dir) in beam:
+  if living actor or just-killed corpse stands on tile:
     continue   // occupied Beam tiles do not radiate Fire
-  for each cardinal direction:
-    if edge in direction is Open:
-      neighbor = step(tile, direction)
-      if neighbor is not Wizard and neighbor is not on beam:
-        if non-Wizard actor stands on neighbor:
-          deal 1 damage to actor (triggers Golden if lethal)
-          mark Fire as triggered`,
+  for each perp_dir perpendicular to step_dir:
+    if edge in perp_dir is Open:
+      neighbor = step(tile, perp_dir)
+      if neighbor is not Wizard and non-Wizard actor stands on neighbor:
+        deal 1 damage to actor (triggers Golden if lethal)
+        mark Fire as triggered`,
     revealCondition:
-      'Reveals when at least one non-Wizard actor adjacent to an empty Beam tile takes damage.',
+      'Reveals when at least one non-Wizard actor perpendicularly adjacent to an empty Beam tile takes damage.',
     samplingNotes:
       'Up to 2 copies across the five active Wands. Forbids Teleport Other and Time Warp in lower slots on the same Wand, with no other HardBan or SoftBan constraints. Qualifies to unlock Golden in slot 5 during slot re-rolls.',
     quirks: [
-      'An Animal standing on a Beam tile blocks Fire from radiating sideways out of that tile.',
+      'An Animal (or even a just-killed corpse from an earlier slot on the same cast) standing on a Beam tile blocks Fire from radiating sideways out of that tile.',
+      'Radiates strictly perpendicular to the local travel direction — on a Reflection or Wrap Beam, an empty tile on one arm CAN damage an Animal standing on another arm of the same Beam!',
       'If the Wand also has Reflection and turns a 90-degree corner, the inside corner tile touches two empty Beam tiles and gets hit twice for 2 total damage.',
       'Hits Friends and Scarecrows standing beside the Beam, though it never damages the Wizard.',
     ],
@@ -89,29 +89,32 @@ export const EFFECTS: readonly EffectEntry[] = [
       'Deals 1 damage to Animals standing on the far side of any Wall or Lock bordering the Beam.',
     explanation: [
       'Debris is the wall-bound twin of Fire. For every tile the Beam travels through, Debris looks across every blocking edge — both ordinary Walls and purple Locks — and deals 1 damage to any non-Wizard actor standing on the adjacent tile on the other side.',
-      'Unlike Fire, Debris radiates even from Beam tiles that have an Animal standing on them. It never hits the Wizard and never hits tiles that are themselves part of the Beam (for example, if Penetration carried the Beam through that same Wall).',
+      'Unlike Fire, Debris radiates even from Beam tiles that have an Animal standing on them, and checks all four blocking edges around every Beam tile — including straight through walls pierced by Penetration, through the end wall ahead of the Beam, and even across a freshly Built wall directly in front of the Wizard! It never hits the Wizard.',
       'Because Debris only cares about Walls and Locks alongside the Beam, it shines in cluttered middle Zones like Zones 3 and 4, letting you chip Foes safely before they round a corner.',
     ],
-    pseudocode: `for each tile in beam.tiles:
+    pseudocode: `if edge directly in front of Wizard is blocked (e.g. just placed by Build):
+  if non-Wizard actor stands on first tile ahead:
+    deal 1 damage to actor
+for each tile in beam.tiles:
   for each cardinal direction:
     if edge in direction is Wall or Lock:
       neighbor = step(tile, direction)
-      if neighbor is in bounds and neighbor is not Wizard and neighbor is not on beam:
+      if neighbor is in bounds and neighbor is not Wizard:
         if non-Wizard actor stands on neighbor:
           deal 1 damage to actor (triggers Golden if lethal)
           mark Debris as triggered`,
     revealCondition:
-      'Reveals when at least one non-Wizard actor behind a Wall or Lock beside the Beam takes damage.',
+      'Reveals when at least one non-Wizard actor behind a Wall or Lock bordering the Beam takes damage.',
     samplingNotes:
       'Up to 2 copies across the five active Wands. Has zero HardBan or SoftBan constraints with any other Effect, so it can appear in any slot alongside anything. Qualifies to unlock Golden in slot 5 during slot re-rolls.',
     quirks: [
       'Unlike Fire, an Animal standing directly on a Beam tile does NOT stop Debris from hitting actors on the other side of nearby Walls.',
-      'Works across both inner Walls and purple Locks, making it effective against Animals pacing outside or trapped next to a locked vault.',
+      'Works across both inner Walls and purple Locks — including walls pierced by Penetration and a wall placed in front of the Wizard by Build in the same cast!',
       'With Reflection, a Beam that bends around two walled sides of the same tile strikes an Animal standing there twice for 2 total damage.',
     ],
     strategy: [
       'Use Walls as cover while firing parallel to them to whittle down Lizards and Frogs safely without ever giving them line of sight.',
-      'Remember that Demolition in a higher slot removes the Wall before Debris runs — if a Wand has both, check their top-to-bottom order.',
+      'Because on-tile Debris runs before step-exit Demolition on each tile, Debris still gets to use a Wall before Demolition breaks it!',
     ],
     traceIds: ['eff_o46_02_debris', 'c13b_reflection_debris_corner'],
   },
@@ -124,29 +127,34 @@ export const EFFECTS: readonly EffectEntry[] = [
     category: 'Offense',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
-      'Deals 1 damage to every actor — including the Wizard, Friends, and Scarecrows — inside the 3x3 area centered on the Beam end tile, ignoring Walls.',
+      'Deals 1 damage to every actor (including the Wizard, Friends, and Scarecrows) and clears all floor Thorns inside the 3x3 area centered on the Beam end tile, ignoring Walls.',
     explanation: [
-      'Explosion detonates at the final tile reached by the Beam, striking that tile and all eight tiles surrounding it (both orthogonal and diagonal). Walls and Locks provide zero shelter from the blast.',
-      'The official prose says "todos" ("everyone") and means it literally: if the Beam ends adjacent or diagonal to the Wizard, the Wizard takes 1 damage as well. Friendly Animals and Scarecrows inside the blast radius are damaged too.',
+      'Explosion detonates at the final tile reached by the Beam after the Beam walk finishes, striking that tile and all eight tiles surrounding it (both orthogonal and diagonal). Walls and Locks provide zero shelter from the blast, and any floor Thorns inside the 3x3 blast are destroyed too.',
+      'The official prose says "todos" ("everyone") and means it literally: if the Beam ends adjacent or diagonal to the Wizard, the Wizard takes 1 damage as well (though Earth Heal on the same Wand can still save you from 0 Health before the end-of-cast mortality check!). Friendly Animals and Scarecrows inside the blast radius are damaged too.',
       'Because Explosion hits even on the end tile itself, firing a short one-tile Beam directly into a nearby Wall or into an adjacent Animal with Short Beam will put the Wizard right inside the 3x3 blast zone.',
     ],
-    pseudocode: `end = beam.end_tile
+    pseudocode: `// Runs in end-of-beam phase (after on-beam tile effects like Finish Off):
+end = beam.end_tile
 if end exists:
   if Wizard is within 1 tile of end (including diagonals):
     deal 1 damage to Wizard
     mark Explosion as triggered
-  for each on-board non-Wizard actor:
-    if actor is within 1 tile of end (including diagonals):
+  for dx in [+1, 0, -1], dy in [+1, 0, -1]:
+    tile = (end.x + dx, end.y + dy)
+    if floor Thorns sit on tile:
+      clear Thorns; mark Explosion as triggered
+    if on-board non-Wizard actor stands on tile:
       deal 1 damage to actor (triggers Golden if lethal)
       mark Explosion as triggered`,
     revealCondition:
-      'Reveals whenever the 3x3 blast damages at least one actor — including if it only damages the Wizard.',
+      'Reveals whenever the 3x3 blast damages at least one actor (including the Wizard) OR clears at least one floor Thorns tile.',
     samplingNotes:
       'Up to 2 copies across the five active Wands. Forbids Teleport Other below it on the same Wand, and is forbidden below New Shrimp and Teleport. Soft-banned with Thorns in either order (1 in 3 chance to pass). Qualifies to unlock Golden in slot 5 during slot re-rolls.',
     quirks: [
-      'Damages the Wizard if the Beam ends within 1 tile orthogonally or diagonally — Protect does NOT shield against your own Explosion.',
+      'Clears every floor Thorns tile inside the 3x3 blast radius — and reveals Explosion even if zero actors were in the blast!',
+      'Damages the Wizard if the Beam ends within 1 tile orthogonally or diagonally — Protect does NOT shield against your own Explosion (though Earth Heal on the same Wand can save you from 0 Health!).',
       'Ignores Walls and Locks completely, so you can detonate an Explosion against a Wall to hit Foes hiding behind it.',
-      'Skips reinforcement Frogs that are still queued in the doorway and not yet on the board.',
+      'Runs after on-beam tile effects, so an Explosion ABOVE Finish Off will NOT wound targets before Finish Off runs.',
       'Never appears below Teleport on the same Wand, preventing an automatic self-detonation after teleporting, though Teleport below Explosion is allowed.',
     ],
     strategy: [
@@ -389,7 +397,7 @@ for each tile in beam.tiles:
     quirks: [
       'Destroys injured Friends and injured Scarecrows — a 4/5 Health Scarecrow dies immediately to Finish Off.',
       'Cannot ever kill Shrimps or Ghosts since their maximum Health is 1.',
-      'Can appear BELOW Fire, Debris, Explosion, or The Earthquake on the same Wand, letting those earlier slots wound a target for Finish Off to execute in one cast!',
+      'Can appear BELOW Fire, Debris, or The Earthquake on the same Wand, letting those earlier on-beam slots wound a target for Finish Off to execute in one cast! (Explosion runs in the end-of-beam phase after Finish Off, so Explosion does not pre-wound targets for Finish Off.)',
     ],
     strategy: [
       'Pair Finish Off with a single melee poke, a Thorns tile, or an Earthquakes/Debris chip to delete 4-Health Roosters without risking a drawn-out brawl.',
@@ -564,7 +572,7 @@ if end exists and no actor stands on end:
       'Up to 2 copies across the five active Wands. Cannot share a Wand with Teleport in either order. Forbids Explosion and Duplicate below it on the same Wand. Soft-banned with Shrimp Cocktail in either order (1 in 3 chance to pass).',
     quirks: [
       'The spawned Shrimp skips the Animal turn phase on the turn it appears, giving you a full turn to react.',
-      'If you have an Attack or Kill slot ABOVE New Shrimp that clears the end tile, New Shrimp sees the now-empty tile and spawns a fresh Shrimp there.',
+      'Like Teleport, New Shrimp runs in the end-of-beam phase BEFORE corpse cleanup — so killing an Animal on the end tile earlier in the same cast still leaves its corpse blocking New Shrimp from spawning!',
       'In Streak Games where Shrimps hold a Streak Wand or Trait, freshly spawned Shrimps inherit all active Shrimp Streak upgrades!',
     ],
     strategy: [
@@ -652,26 +660,25 @@ if end exists and no actor stands on end:
       'When the Beam touches the top outer border, recharges the active Wand sitting directly above that column — except the Wand you just cast.',
     explanation: [
       'Look at the top of the Cinco Paus screen: your five active Wands hang directly above the five columns of the 5x5 board. Whenever a Beam with Energy touches the top outer border, it pours 1 Charge into the Wand hanging above the column where the Beam reached the top row.',
-      'There is one crucial restriction: an Energy Wand can never recharge itself. If you cast Wand 3 upward along column 3, Energy fizzles. To recharge Wand 3, you must cast a different Energy Wand in column 3 — or cast a Personal Wand carrying Energy, since Personal Wand is separate from all five columns!',
+      'Because casting a Wand spends 1 Charge before slots resolve, an Energy Wand CAN recharge itself back to 1 Charge (or +1 on Savings) when fired straight up along its own column!',
       'On an empty Wand, Energy restores it from 0 to 1 Charge. On a Savings Wand that already has 1 to 5 Charges, Energy adds +1 Charge (up to the maximum of 6) and reveals Savings.',
     ],
     pseudocode: `if beam touched North outer border:
   col = column of the last beam tile on the top row
-  if col != cast_wand_index:
-    if active_wand[col].charges == 0:
-      active_wand[col].charges = 1
-      mark Energy as triggered
-    else if active_wand[col] has Savings and charges < 6:
-      active_wand[col].charges += 1
-      reveal Savings on active_wand[col]
-      mark Energy as triggered`,
+  if active_wand[col].charges == 0:
+    active_wand[col].charges = 1
+    mark Energy as triggered
+  else if active_wand[col] has Savings and charges < 6:
+    active_wand[col].charges += 1
+    reveal Savings on active_wand[col]
+    mark Energy as triggered`,
     revealCondition:
       'Reveals when touching the top border actually adds a Charge to the active Wand in that column.',
     samplingNotes:
       'Up to 2 copies across the five active Wands. Part of the six-Effect treasure-economy clique: mutually hard-banned (either order) with Duplicate, Lost Treasure, Hidden Treasure, The Pillar, and Golden.',
     quirks: [
-      'Cannot recharge the same active Wand that cast it — aim from another column to charge a different Wand.',
-      'If Personal Wand rolls Energy, it CAN recharge all five active Wands (columns 1 through 5), since it is not one of the five column Wands.',
+      'CAN recharge the very Wand that cast it — firing an Energy Wand northward in its own column immediately restores the Charge you just spent (effectively making casts up that column free!).',
+      'If Personal Wand rolls Energy, it can recharge all five active Wands (columns 1 through 5) as well.',
       'If a Wand has Reflection or Wrap and visits multiple tiles along the top row, Energy targets the LAST top-row tile in Beam order.',
       'Does not trigger or reveal if the target Wand is already at full Charges (1 for normal Wands, 6 for Savings Wands).',
     ],
@@ -764,7 +771,7 @@ if end exists and end was unoccupied before the cast and end is still unoccupied
     summary:
       'Randomly teleports every Animal, Scarecrow, and floor Item along the Beam to safe unoccupied tiles away from the Beam and away from the Wizard.',
     explanation: [
-      'Teleport Other sweeps the Beam clean by scattering everything on it across the rest of the Zone. It moves non-Wizard actors first (in Beam order), and then moves floor Items (in Beam order).',
+      'Teleport Other sweeps the Beam clean by scattering everything on it across the rest of the Zone. On each Beam tile, it relocates any floor Item first and then any non-Wizard actor (re-appending moved Items and actors to the back of their lists).',
       'Destinations are chosen uniformly at random from free tiles that are NOT on the Beam, NOT the Wizard’s tile, and NOT orthogonally adjacent to the Wizard (even across Walls). That guarantees Teleport Other will never drop a Foe directly into melee range of the Wizard.',
       'Because Teleport Other moves floor Items too, firing it through a locked Treasure (via Penetration) teleports the Treasure right out of its vault — which automatically unlocks every Lock in the Zone!',
     ],
@@ -811,12 +818,12 @@ for each floor Item along beam (in beam order):
       'Sleep affects Friends and Scarecrows too. Sleeping Friends never wake up simply from standing next to you or a Foe — they stay asleep until struck in melee.',
     ],
     pseudocode: `for each tile in beam.tiles:
-  if non-Wizard actor stands on tile:
+  if awake non-Wizard actor stands on tile:
     set actor.asleep = true
     skip actor on this turn's Animal phase
     mark Sleep as triggered`,
     revealCondition:
-      'Reveals whenever at least one non-Wizard actor along the Beam is hit by Sleep (even if it was already asleep).',
+      'Reveals whenever at least one awake non-Wizard actor along the Beam is put to sleep (fizzles on already-sleeping actors).',
     samplingNotes:
       'Up to 2 copies across the five active Wands. Forbids below it: Attack, Password, Shrimp Cocktail, Lizard Death, Frog Death, Rooster Death, Finish Off, Goliath, Odd and Even, Exact Target, Blood, Drain, Expensive Kill, and The Earthquake. Forbidden below Teleport Other and Time Warp. Soft-banned with Mask in either order and soft-banned below Duplicate (1 in 3 chance).',
     quirks: [
@@ -974,7 +981,7 @@ for each floor Item along beam (with local beam direction d):
       'Toxic ignores alignment — it poisons Friends and Scarecrows too — and ticks down right through Sleep without waking the target up.',
     ],
     pseudocode: `for each tile in beam.tiles:
-  if non-Wizard actor stands on tile:
+  if non-poisoned non-Wizard actor stands on tile:
     set actor.poisoned = true
     set actor.poison_source = this Wand
     set actor.toxic_counter = 0
@@ -988,7 +995,7 @@ if actor.toxic_counter == 4:
 else:
   actor.toxic_counter += 1`,
     revealCondition:
-      'Reveals as soon as the Beam poisons at least one Animal or Scarecrow.',
+      'Reveals when the Beam newly poisons at least one non-poisoned Animal or Scarecrow (fizzles on already-poisoned actors).',
     samplingNotes:
       'Up to 2 copies across the five active Wands. Forbids below it: Attack, Password, Shrimp Cocktail, Lizard Death, Frog Death, Rooster Death, Finish Off, Goliath, Odd and Even, Exact Target, Blood, Expensive Kill, and The Earthquake. Forbidden below Teleport Other, Duplicate, and Time Warp. Qualifies to unlock Golden in slot 5 during slot re-rolls.',
     quirks: [
@@ -1094,15 +1101,16 @@ for each item in warped_items:
     category: 'Offense',
     targetScope: 'Foes Only (inimigos)',
     summary:
-      'Whenever the immediately preceding Effect slot on this Wand triggers, deals 1 damage to a random Foe not standing on a tile already hit by that preceding slot.',
+      'Whenever the immediately preceding Effect slot on this Wand triggers — including triggered Beam Modifiers like Reflection or Short Beam — deals 1 damage to a random Foe off the current Beam tile.',
     explanation: [
-      'Additional is a chain-reaction follow-up Effect. It watches ONLY the slot directly above it on the same Wand: if that previous slot actually triggered during this cast, Additional reaches anywhere across the Zone (ignoring Walls and the Beam) and deals 1 damage to one random on-board Foe.',
-      'To avoid wasting the bonus hit on the same spot, Additional excludes any Foe standing on a tile that was already damaged or put to sleep by the immediately preceding slot. If the previous slot was a non-combat Effect like Earth Heal, Collection, or Build, every on-board Foe is eligible.',
-      'Additional is one of only four Wand Effects that strictly targets Foes ("inimigos") — it never hits Friends, never hits Scarecrows, and never hits reinforcement Frogs still waiting in the doorway.',
+      'Additional is a chain-reaction follow-up Effect. It watches ONLY the slot directly above it on the same Wand: every time that previous slot triggers during the cast, Additional reaches anywhere across the Zone (ignoring Walls and the Beam) and deals 1 damage to one random on-board Foe.',
+      'Even triggered Beam Modifiers (Penetration, Wrap, Reflection, Short Beam) feed Additional directly on every step where they fire! A Reflection Wand with Additional right underneath it fires a separate 1-damage strike on EVERY corner bounce — up to 6+ hits in a single cast!',
+      'During the per-tile Beam walk, Additional only excludes the current Beam tile itself (off-beam victims of Fire or Debris are NOT excluded). Additional is strictly Foe-only ("inimigos"): it never hits Friends, Scarecrows, or doorway-queued reinforcement Frogs.',
     ],
-    pseudocode: `if the immediately preceding slot did NOT trigger:
+    pseudocode: `// Runs on every step/phase where the immediately preceding slot triggered:
+if preceding slot did NOT trigger here:
   return not triggered
-candidates = all on-board Foes not standing on tiles affected by preceding slot
+candidates = all living on-board Foes not standing on exclude_tile (current Beam tile in walk)
 if candidates is non-empty:
   pick random target from candidates
   deal 1 damage to target (triggers Golden if lethal)
@@ -1110,12 +1118,13 @@ if candidates is non-empty:
     revealCondition:
       'Reveals when the slot immediately above it triggers AND Additional damages at least one eligible Foe.',
     samplingNotes:
-      'Up to 2 copies across the five active Wands. Never appears in slot 1 (top slot) during generation or slot re-rolls. Forbidden below Instant on the same Wand (since Instant is a passive that never triggers inside the slot loop). Qualifies to unlock Golden in slot 5 during slot re-rolls.',
+      'Up to 2 copies across the five active Wands. Never appears in slot 1 (top slot) during generation or slot re-rolls. Forbidden below Instant on the same Wand. Qualifies to unlock Golden in slot 5 during slot re-rolls.',
     quirks: [
       'Strictly Foe-only: skips Friends, Scarecrows, and doorway-queued reinforcement Frogs.',
-      'Never triggers after a passive or beam-modifier slot (Savings, Golden, Penetration, Wrap, Reflection, Short Beam, Instant, Protect), because those never trigger inside the slot loop. Only Instant is hard-banned above Additional, so if Additional sits directly below Savings or Wrap, it cannot fire unless that slot is replaced by Forget.',
+      'Triggered Beam Modifiers (Penetration, Wrap, Reflection, Short Beam) DO chain into a following Additional on EVERY step where they trigger — Reflection + Additional can machine-gun the entire Zone in one shot!',
+      'Purely passive slots (Savings, Golden, Instant, Protect) never fire inside the slot loop, so Additional underneath Savings or Golden cannot trigger unless that slot is replaced by Forget.',
       'If Forget on an unrevealed slot or Identify on an already-revealed slot fizzles right above Additional, Additional does NOT fire.',
-      'Skips Foes standing on tiles damaged or put to sleep by the previous slot, so hitting the lone Foe on the board with Attack right above Additional leaves zero valid targets for Additional.',
+      'During the Beam walk, excludes ONLY the current Beam tile (not off-beam Fire/Debris victims), so hitting a lone Foe on the Beam leaves zero targets on that tile, whereas Fire + Additional can double-tap an off-beam Foe!',
     ],
     strategy: [
       'Additional shines directly underneath reliable utility triggers like Strong Right Arm, Build, Collection, or Sleep — turning every utility cast into free global chip damage.',
@@ -1169,28 +1178,25 @@ if edge is Open:
     category: 'Movement & Terrain',
     targetScope: 'Terrain & Doors',
     summary:
-      'Destroys the inner Wall stopping the Beam — and when paired with Penetration, destroys EVERY inner Wall the Beam pierced along its path.',
+      'Destroys the inner Wall stopping the Beam — as well as EVERY inner Wall the Beam pierced via Penetration OR bounced off via Reflection.',
     explanation: [
       'Demolition smashes through interior stonework to open shortcuts, escape dead ends, and break into locked vaults if one side of the vault is bordered by an ordinary Wall. It only breaks inner Walls; outer Zone borders and purple Locks are completely immune.',
-      'When Demolition shares a Wand with Penetration, it becomes a wrecking ball: regardless of which slot comes first, Demolition shatters EVERY inner Wall that the Beam pierced along its entire trajectory, plus any inner Wall at the end if the Beam stopped at one.',
+      'When Demolition shares a Wand with Penetration OR Reflection, it shatters EVERY inner Wall the Beam physically struck along its trajectory — whether pierced straight through by Penetration, bounced off at a 90-degree corner by Reflection, or stopped against at the end!',
       'If smashing an inner Wall opens a walkable path from the Wizard to the Zone’s locked Treasure, the game’s auto-unlock rule immediately opens all remaining purple Locks for free!',
     ],
     pseudocode: `for each step i along beam:
-  if beam pierced an inner Wall leaving step i:
+  if beam struck an inner Wall leaving step i (stopped, pierced, or reflected):
     set that Wall to Open
-    mark Demolition as triggered
-if beam ended facing an inner Wall (not outer border or Lock):
-  set that Wall to Open
-  mark Demolition as triggered`,
+    mark Demolition as triggered`,
     revealCondition:
       'Reveals when at least one inner Wall is destroyed (never triggers on outer borders or purple Locks).',
     samplingNotes:
       'Up to 2 copies across the five active Wands. Forbids The Pillar below it on the same Wand (since destroying an isolated Wall removes it before The Pillar could fire). No other HardBan or SoftBan constraints.',
     quirks: [
       'Never breaks purple Locks or the outer perimeter walls of the Zone.',
-      'With Penetration, destroys EVERY pierced inner Wall along the Beam — even if Demolition sits in a higher slot than Penetration, because Beam geometry is traced before slots run.',
+      'With Penetration OR Reflection, destroys EVERY pierced or bounced inner Wall along the Beam — even if Demolition sits in a higher slot than Penetration or Reflection, because Beam geometry is traced on the pre-Demolition grid.',
       'Breaking a Wall directly into a locked Treasure chamber immediately triggers the auto-unlock law, unlocking all purple Locks without needing a Key!',
-      'Because Demolition runs in slot order, if Debris sits below Demolition on the same Wand, the broken Wall is already gone before Debris checks for Walls.',
+      'Runs on step-exit edges after on-tile effects at that step, so Debris still gets to use an intact Wall before Demolition shatters it!',
     ],
     strategy: [
       'Check whether the locked Treasure sits behind at least one ordinary Wall — breaking in with Demolition lets you save the Zone’s Key for the Secret Door!',
@@ -1207,25 +1213,26 @@ if beam ended facing an inner Wall (not outer border or Lock):
     category: 'Movement & Terrain',
     targetScope: 'Terrain & Doors',
     summary:
-      'When the Beam terminates against an outer border wall at a different edge than the current Exit, relocates the Zone’s Exit Door to that exact spot.',
+      'When the Beam touches an outer border wall anywhere along its path (including via Reflection or Wrap) at a different edge than the current Exit, relocates the Zone’s Exit Door to the last outer border touched.',
     explanation: [
-      'The Exit lets you summon the Exit Door straight to wherever you want to leave. Fire the Wand so the Beam stops directly against an outer border wall, and the Zone’s Exit Door immediately relocates to that exact outer edge.',
-      'Unlike the four directional border Effects (Earth Heal, Strong Right Arm, Energy, Left Root), The Exit specifically requires the Beam to END against an outer wall. Wrapping across the border with Wrap or bouncing away with Reflection does NOT move the Exit Door.',
-      'If the Beam ends against the exact edge where the Exit Door is already located, nothing moves and The Exit stays hidden.',
+      'The Exit lets you summon the Exit Door straight to wherever you want to leave. Whenever the Beam contacts any outer border wall — whether stopping against it, bouncing off it with Reflection, or crossing it with Wrap — the Zone’s Exit Door relocates to the LAST outer border edge touched along the Beam.',
+      'If a Reflection Beam bounces off multiple outer walls and then stops against an interior Wall, The Exit STILL triggers and moves the Exit Door to the last outer border edge the Beam bounced off!',
+      'If that last outer edge is already where the Exit Door sits, nothing moves and The Exit stays hidden.',
     ],
-    pseudocode: `if beam terminated against an outer border side at beam.end_tile:
+    pseudocode: `if beam touched at least one outer border side (stop, bounce, or wrap):
+  (pos, side) = beam.last_outer
   new_exit = Door(side, coordinate along side)
   if new_exit != current_exit:
     current_exit = new_exit
     mark The Exit as triggered`,
     revealCondition:
-      'Reveals when the Beam ends against an outer border wall and moves the Exit Door to a new position.',
+      'Reveals when the Beam touches an outer border wall and moves the Exit Door to a new position.',
     samplingNotes:
       'Unique across the five active Wands (maximum 1 copy per Game). Has zero HardBan or SoftBan constraints with any other Effect.',
     quirks: [
-      'Only checks the Beam’s final outer stop — crossing a border with Wrap or bouncing off it with Reflection will NOT relocate the Exit Door.',
-      'Does not trigger or reveal if you shoot directly into the existing Exit Door edge.',
-      'Unlike the Artifact "The Exit" upgrades on Escape Cloak (+59) and Trash Rod (+74) (which move the Exit to the border nearest the Wizard), this Wand Effect moves the Exit to the outer wall hit by the Beam.',
+      'Uses the LAST outer border edge touched anywhere along the Beam — including Reflection bounces and Wrap crossings, even if the Beam later ends against an interior Wall!',
+      'Does not trigger or reveal if that last outer edge is already the current Exit Door.',
+      'Unlike the Artifact "The Exit" upgrades on Escape Cloak (+59) and Trash Rod (+74) (which move the Exit to the border nearest the Wizard), this Wand Effect moves the Exit to the last outer wall touched by the Beam.',
     ],
     strategy: [
       'Pull the Exit Door right next to you in Zone 5 for an immediate Victory, or move it close to the locked Treasure so you can grab the loot and escape in one turn.',
@@ -1449,7 +1456,7 @@ if beam ended facing an isolated inner Wall:
       'Up to 2 copies across the five active Wands. Part of the six-Effect treasure-economy clique: mutually hard-banned with Energy, Duplicate, Lost Treasure, Hidden Treasure, and Golden. Also forbids Collection below it, and is forbidden below Demolition.',
     quirks: [
       'Both endpoints of the Wall segment must touch ZERO other Walls, Locks, or outer borders — even a Lock meeting one endpoint disqualifies it until the Lock is opened!',
-      'With Penetration, triggers behind EVERY isolated inner Wall the Beam pierces, as well as an isolated Wall at the Beam’s end.',
+      'Triggers behind EVERY isolated inner Wall struck by the Beam: beam-end walls, walls pierced by Penetration, walls bounced off by Reflection, AND even a freshly isolated wall built directly in front of the Wizard by Build!',
       'Opening all purple Locks in a Zone can turn a previously touching Wall into an isolated Wall!',
     ],
     strategy: [
@@ -1602,7 +1609,9 @@ if exactly one of {left, right} is Open and in bounds:
       'Up to 2 copies across the five active Wands. Mutually hard-banned (either order) with both Penetration and Wrap. No other HardBan or SoftBan constraints.',
     quirks: [
       'Turns ONLY at an L-corner (1 perpendicular edge open, 1 blocked) — stops at T-junctions and dead ends.',
-      'Bouncing off outer walls triggers Earth Heal, Strong Right Arm, Energy, and Left Root along the way, so a single loop around the border can trigger several border Effects in one Charge!',
+      'Visited states are tracked per (tile, direction), so a reflected Beam CAN cross an earlier Beam tile perpendicularly (hitting any Animal there a second time!) while still stopping before repeating the same direction or re-entering the Wizard.',
+      'Bouncing off outer walls triggers Earth Heal, Strong Right Arm, Energy, Left Root, AND The Exit along the way, while bouncing off inner walls triggers Demolition and The Pillar!',
+      'When Additional sits directly below Reflection, EVERY corner bounce triggers a separate Additional strike — up to 6+ hits in a single cast!',
       'At an L-corner, Fire and Debris both inspect the inside corner tile from two perpendicular Beam tiles, hitting an Animal there TWICE for 2 damage!',
       'Duplicate uses the Beam’s local post-Reflection direction at every tile, rotating its copy axis 90 degrees after each turn.',
     ],
@@ -1657,23 +1666,25 @@ if non-Wizard actor stands on current tile:
     category: 'Defense & Utility',
     targetScope: 'Wizard',
     summary:
-      'Passive. When at least one non-Wizard actor remains alive after casting this Wand, skips the Animal turn phase and reinforcement timer so you act again immediately.',
+      'Passive. When at least one real Animal would actually act on this turn after casting, skips the Animal turn phase and reinforcement timer so you act again immediately.',
     explanation: [
-      'Instant gives the Wizard a free turn after casting. As soon as all five slots on the Wand finish resolving, the game skips the entire Animal turn phase and freezes the Zone’s reinforcement countdown, handing control right back to you.',
-      'There is one exact condition: at least one living non-Wizard actor (Foe, Friend, or Scarecrow) must still be present in the Zone after the cast resolves. If the board is completely empty — or if the cast itself just killed the very last Animal — Instant does NOT trigger, does NOT reveal, and the reinforcement timer ticks down by 1 as usual.',
-      'Wizard Toxic still ticks normally on an Instant cast, and if you crossed 5 Gems during the cast, the 5-Gem Artifact modal still opens immediately.',
+      'Instant gives the Wizard a free turn after casting. As soon as all five slots on the Wand finish resolving, if at least one non-Scarecrow Animal would actually take an action on the upcoming turn, the game skips the entire Animal turn phase and freezes the Zone’s reinforcement countdown, handing control right back to you.',
+      'Notice the exact action condition: solo Scarecrows, newly spawned Animals (from New Shrimp or Duplicate), completely walled-in Animals with zero open edges, and inactive sleeping Animals (far from the Wizard/Scarecrow and not poisoned, or just put to sleep on this cast) do NOT trigger Instant! If no Animal can act, Instant stays hidden and the reinforcement timer ticks down by 1.',
+      'By contrast, an awake Animal with at least one open edge (even if blocked by an ally), a queued reinforcement Frog about to enter, any poisoned Animal (even while asleep!), or a pre-existing sleeping Foe standing open-adjacent to the Wizard or Scarecrow (about to wake up) ALL trigger Instant.',
     ],
     pseudocode: `// Checked at end of cast (after all 5 slots and Wizard Toxic tick):
-if this Wand has Instant and count of non-Wizard actors >= 1:
+if this Wand has Instant and any non-Scarecrow Animal (not skipped this turn) can act
+   (entering, poisoned, pre-asleep Foe adjacent to Wizard/Scarecrow, or awake with a passable edge):
   reveal Instant on this Wand
   check 5-Gem modal
   skip Animal turn phase and reinforcement counter!`,
     revealCondition:
-      'Reveals when the cast finishes with at least one living non-Wizard actor still in the Zone.',
+      'Reveals when the cast finishes with at least one non-Scarecrow Animal that would act on this turn.',
     samplingNotes:
       'Up to 2 copies across the five active Wands. Forbids Additional below it on the same Wand (since Instant is passive). No other HardBan or SoftBan constraints.',
     quirks: [
-      'Does NOT trigger or reveal on an empty board (including if this cast just killed the final Animal in the Zone).',
+      'Does NOT trigger or reveal when only a Scarecrow, only newly spawned Animals (New Shrimp/Duplicate), only completely walled-in Animals, or only inactive/just-slept Animals remain!',
+      'If a Wand has both Sleep and Instant and puts the last awake Foes to sleep on that cast, Instant fizzles and stays hidden because no Animal can act on that turn.',
       'If the Wand also carries Protect, Protect’s shield stays armed across the Instant free turn and protects you on the NEXT Animal phase!',
       'Skips the reinforcement Frog countdown whenever it triggers — unlike Wand Instant, the Artifact Instant upgrades on Recharge Lantern (+23) and Trash Rod (+78) skip the countdown even on an empty board.',
     ],

@@ -172,8 +172,14 @@ fn diff_state(actual: &GameState, expected: &GameState) -> Vec<String> {
     diffs
 }
 
-fn diff_victory(actual: &GameState, expected: &SaveState) -> Vec<String> {
+fn diff_terminal(actual: &GameState, expected: &SaveState) -> Vec<String> {
     let mut diffs = Vec::new();
+    if actual.outcome == Outcome::Lost {
+        if expected.meta.len() >= 3 && expected.meta[2] != 0 {
+            diffs.push(format!("expected streak 0 on death, got {}", expected.meta[2]));
+        }
+        return diffs;
+    }
     if actual.outcome != Outcome::Won {
         diffs.push(format!("outcome {:?} != Won", actual.outcome));
     }
@@ -215,7 +221,7 @@ fn diff_victory(actual: &GameState, expected: &SaveState) -> Vec<String> {
             i32::from(a.poison_wand),
             i32::from(a.toxic_counter),
             i32::from(a.friendly),
-            i32::from(a.drained),
+            i32::from(a.wand_drained),
             i32::from(a.rooted_wand),
         ]);
     }
@@ -246,6 +252,8 @@ fn full_step_parity_audit() {
         "fan_quirks.jsonl",
         "artifact_upgrades.jsonl",
         "full_game_replay.jsonl",
+        "fuzz_adversarial.jsonl",
+        "fuzz_live_games.jsonl",
     ];
 
     let mut total = 0usize;
@@ -260,17 +268,12 @@ fn full_step_parity_audit() {
         let mut carried_dirs = CoreDir::ALL;
 
         for tr in &traces {
-            // Skip 2 known Swift-driver UI misfires plus the 2 un-localized Zone-4 multi-turn
-            // replay traces (tested explicitly in `full_game_replay_zone4_open_investigation` below
-            // once per-turn Zone-4 checkpoints are recorded):
+            // Skip 2 known Swift-driver UI misfires:
             // - `beam_o51_41_adj_border`: drag clamped onto Wizard's own tile `(4,2)` (cast North instead of East).
             // - `ai_o52_fghost_vs_sleep_0`: missed UI drag on launch (`lcg = 0`, succeeded on `_1`).
             if matches!(
                 tr.id.as_str(),
-                "beam_o51_41_adj_border"
-                    | "ai_o52_fghost_vs_sleep_0"
-                    | "full_game_unsynced_run1"
-                    | "full_game_unsynced_run1_04_z4"
+                "beam_o51_41_adj_border" | "ai_o52_fghost_vs_sleep_0"
             ) {
                 prev_after = None;
                 session_loaded = false;
@@ -322,7 +325,7 @@ fn full_step_parity_audit() {
                 let expected = save_to_game_state(&sa, ga, state.ai_dirs);
                 diff_state(&state, &expected)
             } else {
-                diff_victory(&state, &sa)
+                diff_terminal(&state, &sa)
             };
             total += 1;
             if diffs.is_empty() {
@@ -353,8 +356,7 @@ fn full_step_parity_audit() {
 }
 
 #[test]
-#[ignore = "Zone 4 multi-turn replay (-450 LCG draws across z4[0..=11]): awaits per-turn live checkpoints"]
-fn full_game_replay_zone4_open_investigation() {
+fn full_game_replay_all_5_zones_unsynced() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let traces = load_traces(&manifest_dir.join("../../spec/traces/full_game_replay.jsonl"))
         .expect("load full_game_replay.jsonl");
@@ -372,7 +374,7 @@ fn full_game_replay_zone4_open_investigation() {
     for &act in &tr.actions {
         let _ = step(&mut state, to_core_action(act), &mut NoopTrace);
     }
-    let diffs = diff_victory(&state, &sa);
+    let diffs = diff_terminal(&state, &sa);
     assert!(
         diffs.is_empty(),
         "full_game_unsynced_run1 diverged: {}",

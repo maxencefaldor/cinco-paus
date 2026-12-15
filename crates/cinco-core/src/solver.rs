@@ -684,7 +684,7 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
         }
 
         // Streak Animal Wand LOS hazard.
-        if !a.drained
+        if !a.wand_drained
             && state.species_wand_upgrade(species).is_some()
             && (a.pos.x == wiz.pos.x || a.pos.y == wiz.pos.y)
         {

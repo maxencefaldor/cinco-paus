@@ -29,8 +29,8 @@ fn decode_actor(a: &ActorSave, entrance: Door) -> Actor {
         poison_wand: a.extra[1] as i8,
         toxic_counter: a.extra[2].max(0) as u8,
         friendly: a.extra[3] == 1,
-        drained: a.extra[4] != 0,
-        ability_uses: a.extra[5].max(0) as u8,
+        wand_drained: a.extra[4] != 0,
+        trait_drained: a.extra[5] != 0,
         entering,
         rooted_wand: a.extra[6] as i8,
     }
@@ -98,14 +98,16 @@ pub fn save_to_game_state(s: &SaveState, g: &GameSave, ai_dirs: [Dir; 4]) -> Gam
     for (i, a) in g.actors.iter().take(actor_len).enumerate() {
         actors[i] = decode_actor(a, entrance);
     }
-    // Keep Wizard at index 0 while preserving relative Animal order when PermutationSphere
-    // or WandTeleport appends moved actors to the end of the serialized list.
+    // Keep Wizard at index 0 while preserving Monkey X's logical `wizard_slot` and relative Animal
+    // order when PermutationSphere, WandTeleport, or Teleport appends Wizard to the back.
+    let mut wizard_slot = 0u8;
     if let Some(wiz_idx) = actors[..actor_len]
         .iter()
         .position(|a| a.kind == ActorKind::Wizard)
         && wiz_idx > 0
     {
         actors[..=wiz_idx].rotate_right(1);
+        wizard_slot = wiz_idx as u8;
     }
 
     let mut warped_actors = [Actor::wizard(Pos::new(0, 0), 5); TILE_COUNT];
@@ -205,6 +207,7 @@ pub fn save_to_game_state(s: &SaveState, g: &GameSave, ai_dirs: [Dir; 4]) -> Gam
         wands,
         actors,
         actor_len: actor_len as u8,
+        wizard_slot,
         warped_actors,
         warped_actor_len: g.warped_actors.len().min(TILE_COUNT) as u8,
         items,
