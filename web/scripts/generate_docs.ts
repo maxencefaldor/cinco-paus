@@ -261,8 +261,8 @@ function resolveSpriteToken(tokenBody: string): { src: string; alt: string } | n
   return null;
 }
 
-function inlineImgTag(src: string, alt: string, size = 20): string {
-  return `<img src="${escAttr(withBase(src))}" alt="${escAttr(alt)}" width="${size}" height="${size}" class="inline-sprite pixel-art" />`;
+function inlineImgTag(src: string, alt: string, size = 28): string {
+  return `<img src="${escAttr(withBase(src))}" alt="${escAttr(alt)}" width="${size}" height="${size}" class="inline-sprite pixel-art" style="width:${size}px;height:${size}px;" />`;
 }
 
 function wellImgTag(src: string, alt: string, size = 28, large = false): string {
@@ -296,7 +296,7 @@ function toMdxInline(input: string, inTable = false): string {
         const body = input.slice(i + 2, end);
         const resolved = resolveSpriteToken(body);
         if (resolved && resolved.src) {
-          out += inlineImgTag(resolved.src, resolved.alt, 20);
+          out += inlineImgTag(resolved.src, resolved.alt, 28);
         }
         i = end + 2;
         continue;
@@ -621,23 +621,23 @@ function generateHomePage(): void {
 
   const ruleOfFiveRows = [
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.wands[0], 'Wand', 20)} **5 × 5 Wands & Effects**</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.wands[0], 'Wand', 30)} **5 × 5 Wands & Effects**</span>`,
       'Five Wands, each holding five hidden Effects drawn from a pool of 50 with exact slot and ban rules.',
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.ui.exitDoor, 'Exit Door', 20)} **5 Zones per Game**</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.ui.exitDoor, 'Exit Door', 30)} **5 Zones per Game**</span>`,
       'Five 5×5 rooms with distinct Wall densities and Animal waves, plus an optional Secret Room.',
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['1'], 'Gem', 20)} **5 Gems → Artifact Offer**</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['1'], 'Gem', 30)} **5 Gems → Artifact Offer**</span>`,
       'Collect 5 Gems to claim a persistent Artifact, upgrade an existing one, or take a bonus reward.',
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['0'], 'Key', 20)} **5 Keys → Secret Door**</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['0'], 'Key', 30)} **5 Keys → Secret Door**</span>`,
       'Carry 5 spare Keys into a Zone with a Secret Door to enter the Secret Room without advancing the Zone.',
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.wizard, 'Wizard', 20)} **5 Wizard Health**</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.wizard, 'Wizard', 30)} **5 Wizard Health**</span>`,
       'Maximum 5 Health carried across all five Zones — every point of first-hit tempo and healing matters.',
     ],
   ];
@@ -667,22 +667,22 @@ function generateHomePage(): void {
 
   const refRows: string[][] = [
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.effects['0'], 'Attack', 20)} [Wand Effects](${withBase('/effects/')})</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.effects['0'], 'Attack', 30)} [Wand Effects](${withBase('/effects/')})</span>`,
       `<span class="cp-mono-val cp-nowrap">${EFFECTS.length}</span>`,
       'Every Effect from #0 Attack to #49 The Earthquake — reveal conditions, sampling bans, target scopes, and pseudocode.',
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.artifacts['0'], 'Haruspex', 20)} [Artifacts & Upgrades](${withBase('/artifacts/')})</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.artifacts['0'], 'Haruspex', 30)} [Artifacts & Upgrades](${withBase('/artifacts/')})</span>`,
       `<span class="cp-mono-val cp-nowrap">${ARTIFACTS.length}</span>`,
       `All ${ARTIFACTS.length} run-spanning Artifacts and all ${totalArtifactUpgrades} upgrades, including queue order and Gem rules.`,
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.animals['4'], 'Rooster', 20)} [Animals & Upgrades](${withBase('/animals/')})</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.animals['4'], 'Rooster', 30)} [Animals & Upgrades](${withBase('/animals/')})</span>`,
       `<span class="cp-mono-val cp-nowrap">${CREATURES.length + STREAK_UPGRADES.length}</span>`,
       `The Wizard, Scarecrow, all 5 Animal species with official spawn waves, and all ${STREAK_UPGRADES.length} Streak Animal upgrades.`,
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['4'], 'Chest', 20)} [Items & Modals](${withBase('/items/')})</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['4'], 'Chest', 30)} [Items & Modals](${withBase('/items/')})</span>`,
       `<span class="cp-mono-val cp-nowrap">${ITEMS.length}</span>`,
       `The Key, the 4 official Treasures, and all ${MODALS.length} choice modals triggered by 5 Gems or the Secret Room.`,
     ],
@@ -790,7 +790,7 @@ function generateChapters(): void {
 
     const stripItems = (CHAPTER_SPRITE_STRIPS[chapter.order] ?? CHAPTER_SPRITE_STRIPS[1])();
     const stripHtml = `<div class="cp-chapter-sprites not-content">${stripItems
-      .map((s) => wellImgTag(s.src, s.alt, 26))
+      .map((s) => wellImgTag(s.src, s.alt, 40))
       .join('')}</div>`;
 
     const fm = buildFrontmatter({
@@ -1182,7 +1182,7 @@ function generateEffectPages(): void {
 
     const banner = [
       '<div class="cp-detail-banner not-content">',
-      wellImgTag(spriteSrc, eff.nameEn, 44, true),
+      wellImgTag(spriteSrc, eff.nameEn, 64, true),
       '<div class="cp-detail-banner-body">',
       ptHtml,
       specBar,
@@ -1243,7 +1243,7 @@ function generateArtifactPages(): void {
   });
 
   const rows = ARTIFACTS.map((art) => {
-    const sprite = inlineImgTag(ASSETS.artifacts[String(art.id)] ?? ASSETS.ui.emblem, art.nameEn, 22);
+    const sprite = inlineImgTag(ASSETS.artifacts[String(art.id)] ?? ASSETS.ui.emblem, art.nameEn, 34);
     const ptLine = !sameName(art.nameEn, art.namePt)
       ? `<span class="cp-pt-line">${escHtmlText(cleanName(art.namePt))}</span>`
       : '';
@@ -1305,7 +1305,7 @@ function generateArtifactPages(): void {
 
     const banner = [
       '<div class="cp-detail-banner not-content">',
-      wellImgTag(spriteSrc, art.nameEn, 44, true),
+      wellImgTag(spriteSrc, art.nameEn, 64, true),
       '<div class="cp-detail-banner-body">',
       ptHtml,
       specBar,
@@ -1388,7 +1388,7 @@ function generateAnimalPages(): void {
         : c.spriteKey === 'scarecrow'
           ? ASSETS.scarecrow
           : ASSETS.animals[c.spriteKey] ?? ASSETS.ui.emblem;
-    const sprite = inlineImgTag(spriteSrc, c.nameEn, 22);
+    const sprite = inlineImgTag(spriteSrc, c.nameEn, 34);
     const ptLine = !sameName(c.nameEn, c.namePt)
       ? `<span class="cp-pt-line">${escHtmlText(cleanName(c.namePt))}</span>`
       : '';
@@ -1482,7 +1482,7 @@ function generateAnimalPages(): void {
 
     const banner = [
       '<div class="cp-detail-banner not-content">',
-      wellImgTag(spriteSrc, creature.nameEn, 44, true),
+      wellImgTag(spriteSrc, creature.nameEn, 64, true),
       '<div class="cp-detail-banner-body">',
       ptHtml,
       renderSpecBar(specItems),
@@ -1575,7 +1575,7 @@ function generateAnimalPages(): void {
 
     const banner = [
       '<div class="cp-detail-banner not-content">',
-      wellImgTag(spriteSrc, upg.nameEn, 44, true),
+      wellImgTag(spriteSrc, upg.nameEn, 64, true),
       '<div class="cp-detail-banner-body">',
       ptHtml,
       specBar,
@@ -1628,7 +1628,7 @@ function generateItemPages(): void {
   });
 
   const itemRows = ITEMS.map((item) => {
-    const sprite = inlineImgTag(ASSETS.items[String(item.id)] ?? ASSETS.ui.emblem, item.nameEn, 22);
+    const sprite = inlineImgTag(ASSETS.items[String(item.id)] ?? ASSETS.ui.emblem, item.nameEn, 34);
     const ptCol = !sameName(item.nameEn, item.namePt)
       ? `<span class="cp-nowrap">${escHtmlText(cleanName(item.namePt))}</span>`
       : '—';
@@ -1719,7 +1719,7 @@ function generateItemPages(): void {
 
     const banner = [
       '<div class="cp-detail-banner not-content">',
-      wellImgTag(spriteSrc, item.nameEn, 44, true),
+      wellImgTag(spriteSrc, item.nameEn, 64, true),
       '<div class="cp-detail-banner-body">',
       ptHtml,
       specBar,

@@ -188,7 +188,7 @@ export function ParityExplorer() {
             className={`cp-widget-btn ${mode === 'wizard' ? 'active' : ''}`}
             onClick={() => setMode('wizard')}
           >
-            <Sprite src={OFFICIAL_ASSETS.wizard} alt="" size={16} />
+            <Sprite src={OFFICIAL_ASSETS.wizard} alt="" size={22} />
             <span>Place Wizard</span>
           </button>
           <button
@@ -196,7 +196,7 @@ export function ParityExplorer() {
             className={`cp-widget-btn ${mode === 'foe' ? 'active' : ''}`}
             onClick={() => setMode('foe')}
           >
-            <Sprite src={getCreatureSprite('2')} alt="" size={16} />
+            <Sprite src={getCreatureSprite('2')} alt="" size={22} />
             <span>Place Foe</span>
           </button>
           <button type="button" className="cp-widget-btn" onClick={() => applyPreset('danger')}>
@@ -235,9 +235,9 @@ export function ParityExplorer() {
                       aria-label={`Tile (${x}, ${y})${isWiz ? ', Wizard' : ''}${isFoe ? ', Foe' : ''}`}
                     >
                       {isWiz ? (
-                        <Sprite src={OFFICIAL_ASSETS.wizard} alt="Wizard" size={28} />
+                        <Sprite src={OFFICIAL_ASSETS.wizard} alt="Wizard" size={38} />
                       ) : isFoe ? (
-                        <Sprite src={getCreatureSprite('2')} alt="Foe" size={28} />
+                        <Sprite src={getCreatureSprite('2')} alt="Foe" size={38} />
                       ) : onPath ? (
                         <span className="cp-parity-step">{stepIdx}</span>
                       ) : null}
@@ -553,7 +553,7 @@ export function ZoneAtlas() {
                       title={`${info.name} (${info.hp} HP)`}
                       className="sprite-well"
                     >
-                      <Sprite src={getCreatureSprite(String(info.id))} alt={info.name} size={24} />
+                      <Sprite src={getCreatureSprite(String(info.id))} alt={info.name} size={36} />
                     </span>
                   );
                 })}
@@ -771,7 +771,7 @@ export function DeckOdds() {
                 onClick={() => markSeen(t.id)}
                 title={disabled ? 'No more copies possible in this cycle' : `Mark ${t.name} as seen`}
               >
-                <Sprite src={getItemSprite(t.id)} alt={t.name} size={28} framed="sm" />
+                <Sprite src={getItemSprite(t.id)} alt={t.name} size={42} framed="sm" />
                 <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>
                   {t.name} (+{t.score})
                 </span>
@@ -1016,7 +1016,7 @@ function EffectChipList({
             }}
             title={`Open #${id} ${eff.nameEn} (${eff.namePt})${mutual ? ' — symmetric mutual ban' : ''}${shadowed ? ' — shadowed by HardBan (still draws RNG)' : ''}`}
           >
-            <Sprite src={getEffectSprite(id)} alt="" size={14} />
+            <Sprite src={getEffectSprite(id)} alt="" size={22} />
             <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.7rem', color: 'var(--cp-ink-muted)' }}>
               #{id}
             </span>
@@ -1148,7 +1148,7 @@ export function WandDeduction() {
                 setQuery('');
               }}
             >
-              <Sprite src={getEffectSprite(p.id)} alt="" size={15} />
+              <Sprite src={getEffectSprite(p.id)} alt="" size={22} />
               <span>{p.label}</span>
             </button>
           ))}
@@ -1220,7 +1220,7 @@ export function WandDeduction() {
             marginBottom: '0.85rem',
           }}
         >
-          <Sprite src={getEffectSprite(effect.id)} alt={effect.nameEn} size={32} framed="sm" />
+          <Sprite src={getEffectSprite(effect.id)} alt={effect.nameEn} size={48} framed="sm" />
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0.45rem' }}>
               <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.78rem', color: 'var(--cp-accent)', fontWeight: 600 }}>
@@ -1977,7 +1977,7 @@ export function BlindFireMatrix() {
               className={`cp-widget-btn ${r.speciesId === speciesId ? 'active' : ''}`}
               onClick={() => setSpeciesId(r.speciesId)}
             >
-              <Sprite src={getCreatureSprite(String(r.speciesId))} alt="" size={18} />
+              <Sprite src={getCreatureSprite(String(r.speciesId))} alt="" size={24} />
               <span>
                 {r.species} ({r.hp} HP)
               </span>
@@ -2107,7 +2107,7 @@ export function BlindFireMatrix() {
                   >
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                        <Sprite src={getCreatureSprite(String(r.speciesId))} alt={r.species} size={22} framed="sm" />
+                        <Sprite src={getCreatureSprite(String(r.speciesId))} alt={r.species} size={34} framed="sm" />
                         <strong style={{ color: 'var(--cp-ink)' }}>{r.species}</strong>
                         <span className="cp-cell-id">{r.hp} HP</span>
                       </div>

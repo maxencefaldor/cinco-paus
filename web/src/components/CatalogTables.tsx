@@ -122,7 +122,7 @@ export function EffectsCatalog() {
                   <td className="cp-cell-id">#{eff.id}</td>
                   <td>
                     <div className="cp-cell-name">
-                      <Sprite src={getEffectSprite(eff.id)} alt="" size={24} framed="sm" />
+                      <Sprite src={getEffectSprite(eff.id)} alt="" size={36} framed="sm" />
                       <div>
                         <a href={withBase(`/effects/${eff.id}/`)} className="cp-cell-link">
                           {eff.nameEn}
@@ -540,7 +540,7 @@ export function StreakUpgradesCatalog() {
                   <td className="cp-cell-id">#{upg.id}</td>
                   <td>
                     <div className="cp-cell-name">
-                      <Sprite src={getAnimalUpgradeSprite(upg.id)} alt="" size={24} framed="sm" />
+                      <Sprite src={getAnimalUpgradeSprite(upg.id)} alt="" size={36} framed="sm" />
                       <div>
                         <a href={withBase(`/animals/upgrades/${upg.id}/`)} className="cp-cell-link">
                           {cleanName(upg.nameEn)}

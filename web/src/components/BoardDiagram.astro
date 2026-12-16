@@ -13,15 +13,15 @@ const { cells, caption, legend = [] } = Astro.props;
 
 function cellSprite(token: string): { src: string; alt: string; size: number } | null {
   const upper = token.trim().toUpperCase();
-  if (upper === 'W') return { src: GENERATED_ASSETS.wizard, alt: 'Wizard', size: 28 };
-  if (upper === 'S') return { src: GENERATED_ASSETS.animals['0'], alt: 'Shrimp', size: 28 };
-  if (upper === 'G') return { src: GENERATED_ASSETS.animals['1'], alt: 'Ghost', size: 28 };
-  if (upper === 'L') return { src: GENERATED_ASSETS.animals['2'], alt: 'Lizard', size: 28 };
-  if (upper === 'F') return { src: GENERATED_ASSETS.animals['3'], alt: 'Frog', size: 28 };
-  if (upper === 'R') return { src: GENERATED_ASSETS.animals['4'], alt: 'Rooster', size: 28 };
-  if (upper === 'K') return { src: GENERATED_ASSETS.items['0'], alt: 'Key', size: 24 };
-  if (upper === 'T' || upper === '$') return { src: GENERATED_ASSETS.items['4'], alt: 'Treasure', size: 24 };
-  if (upper === 'E') return { src: GENERATED_ASSETS.ui.exitDoor, alt: 'Exit Door', size: 24 };
+  if (upper === 'W') return { src: GENERATED_ASSETS.wizard, alt: 'Wizard', size: 42 };
+  if (upper === 'S') return { src: GENERATED_ASSETS.animals['0'], alt: 'Shrimp', size: 42 };
+  if (upper === 'G') return { src: GENERATED_ASSETS.animals['1'], alt: 'Ghost', size: 42 };
+  if (upper === 'L') return { src: GENERATED_ASSETS.animals['2'], alt: 'Lizard', size: 42 };
+  if (upper === 'F') return { src: GENERATED_ASSETS.animals['3'], alt: 'Frog', size: 42 };
+  if (upper === 'R') return { src: GENERATED_ASSETS.animals['4'], alt: 'Rooster', size: 42 };
+  if (upper === 'K') return { src: GENERATED_ASSETS.items['0'], alt: 'Key', size: 36 };
+  if (upper === 'T' || upper === '$') return { src: GENERATED_ASSETS.items['4'], alt: 'Treasure', size: 36 };
+  if (upper === 'E') return { src: GENERATED_ASSETS.ui.exitDoor, alt: 'Exit Door', size: 36 };
   return null;
 }
 
@@ -39,7 +39,7 @@ function formatInlineHtml(input: string): string {
   const withPlaceholders = input.replace(/\[\[([^\[\]]+)\]\]/g, (_m, body: string) => {
     const resolved = resolveSpriteToken(body);
     if (!resolved || !resolved.src) return '';
-    const html = `<img src="${escapeHtml(withBase(resolved.src))}" alt="${escapeHtml(resolved.alt)}" width="18" height="18" class="inline-sprite pixel-art" loading="lazy" decoding="async" />`;
+    const html = `<img src="${escapeHtml(withBase(resolved.src))}" alt="${escapeHtml(resolved.alt)}" width="24" height="24" class="inline-sprite pixel-art" loading="lazy" decoding="async" />`;
     const idx = placeholders.push(html) - 1;
     return `\uE000${idx}\uE001`;
   });

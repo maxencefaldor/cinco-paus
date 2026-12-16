@@ -78,13 +78,13 @@ header.header {
 }
 
 .site-title img {
-  image-rendering: pixelated;
-  width: 28px;
-  height: 28px;
+  image-rendering: auto;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
   background: var(--cp-well);
   border: 1px solid var(--cp-well-border);
-  border-radius: 5px;
+  border-radius: 6px;
   padding: 2px;
 }
 
@@ -104,10 +104,9 @@ header.header {
   display: none;
 }
 
-/* Pixel Art & High-Contrast Sprite Wells */
+/* Smooth High-Resolution Hand-Drawn Game Art & Sandstone Wells */
 .pixel-art {
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+  image-rendering: auto;
 }
 
 .sprite-well {
@@ -116,29 +115,29 @@ header.header {
   justify-content: center;
   background: var(--cp-well);
   border: 1px solid var(--cp-well-border);
-  border-radius: 5px;
-  padding: 4px;
+  border-radius: 6px;
+  padding: 5px;
   flex-shrink: 0;
   line-height: 0;
 }
 
 .sprite-well-lg {
-  padding: 8px;
-  border-radius: 8px;
+  padding: 10px;
+  border-radius: 10px;
 }
 
 .inline-sprite {
   display: inline-block;
-  vertical-align: -0.22em;
-  width: 20px;
-  height: 20px;
+  vertical-align: -0.34em;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
   background: var(--cp-well);
   border: 1px solid var(--cp-well-border);
-  border-radius: 4px;
-  padding: 1px;
-  margin: 0 0.14em;
-  image-rendering: pixelated;
+  border-radius: 5px;
+  padding: 2px;
+  margin: 0 0.2em 0 0.05em;
+  image-rendering: auto;
 }
 
 /* Overview Hero Logo */
@@ -148,9 +147,9 @@ header.header {
 
 .cp-hero-logo {
   display: block;
-  height: 52px;
+  height: 64px;
   width: auto;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 
 /* Chapter Sprite Strip */
@@ -428,8 +427,8 @@ header.header {
 
 .cp-board-grid {
   display: grid;
-  grid-template-columns: repeat(5, 48px);
-  grid-template-rows: repeat(5, 48px);
+  grid-template-columns: repeat(5, 56px);
+  grid-template-rows: repeat(5, 56px);
   border: 2px solid var(--cp-border-strong);
   border-radius: 6px;
   overflow: hidden;
@@ -805,8 +804,8 @@ header.header {
 
 .cp-parity-grid {
   display: grid;
-  grid-template-columns: 44px 10px 44px 10px 44px 10px 44px 10px 44px;
-  grid-template-rows: 44px 10px 44px 10px 44px 10px 44px 10px 44px;
+  grid-template-columns: 52px 10px 52px 10px 52px 10px 52px 10px 52px;
+  grid-template-rows: 52px 10px 52px 10px 52px 10px 52px 10px 52px;
   padding: 6px;
   border: 1px solid var(--cp-border-strong);
   border-radius: 8px;
