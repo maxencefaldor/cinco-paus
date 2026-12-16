@@ -845,19 +845,19 @@ for each floor Item along beam (in beam order):
     textPt: 'Muda as coisas para outros tipos.',
     textEn: 'Changes things into other types.',
     category: 'Control & Status',
-    targetScope: 'Animals & Floor Items (skips Scarecrow)',
+    targetScope: 'Animals, Scarecrow & Floor Items',
     summary:
-      'Transforms every Animal along the Beam into a different species (preserving damage taken) and transforms every floor Item into a different Item — including Keys.',
+      'Transforms every non-Wizard actor (Animals and Scarecrow) along the Beam into a different Animal species (preserving damage taken) and transforms every floor Item into a different Item — including Keys.',
     explanation: [
-      'Polymorph scrambles both Animals and floor Items along the Beam into different types. Every Animal (never a Scarecrow) becomes one of the other four Animal species uniformly at random, while keeping its alignment, sleep, poison, and drained status intact.',
+      'Polymorph scrambles both non-Wizard actors and floor Items along the Beam into different types. Every Animal becomes one of the other four Animal species uniformly at random — and a Scarecrow transforms into any of the five Animal species (preserving its friendly alignment!). Status flags like sleep, poison, and drained state carry over.',
       'Crucially, Polymorph preserves DAMAGE TAKEN rather than current Health. If a 4-Health Rooster has taken 1 damage (3/4 Health) and polymorphs into a 1-Health Shrimp or Ghost, its new maximum Health is less than or equal to the damage already taken, so it dies instantly!',
       'Floor Items along the Beam are transformed uniformly into any of the four OTHER Item kinds — including Keys! That means Polymorph can turn a Potion or Book into a Chest or Gem, or even turn a Gem into a spare Key toward the Secret Door (or turn the Zone’s Key into a Treasure!).',
     ],
-    pseudocode: `for each Animal (not Scarecrow) along beam:
+    pseudocode: `for each non-Wizard actor (Animal or Scarecrow) along beam:
   damage_taken = actor.max_health - actor.health
-  actor.species = uniform random species != actor.species
+  actor.species = uniform random Animal species != actor.kind
   if actor.new_max_health <= damage_taken:
-    queue actor for death
+    queue actor for Phase-3 deferred death
   else:
     actor.health = actor.new_max_health - damage_taken
   mark Polymorph as triggered
@@ -866,10 +866,9 @@ for each floor Item along beam:
   item.kind = uniform random Item in {Key, Gem, Potion, Book, Chest} != item.kind
   mark Polymorph as triggered
 
-for each queued dying actor:
-  kill actor (triggers Golden if tile is free)`,
+// Phase 3 resolves queued lethal polymorphs (triggers Golden if tile is free)`,
     revealCondition:
-      'Reveals when at least one Animal (non-Scarecrow) or floor Item along the Beam is transformed.',
+      'Reveals when at least one non-Wizard actor (Animal or Scarecrow) or floor Item along the Beam is transformed.',
     samplingNotes:
       'Up to 2 copies across the five active Wands. Forbids below it: Attack, Password, Shrimp Cocktail, Mask, Lizard Death, Frog Death, Rooster Death, Finish Off, Odd and Even, Exact Target, Blood, and The Earthquake. Forbidden below Teleport Other, Drain, Time Warp, Lost Treasure, and Hidden Treasure. Soft-banned with Teleport Other, Duplicate, Time Warp, and Expensive Kill in either order, and discourages Goliath, The Mirror, and Collection below it (1 in 3 chance).',
     quirks: [

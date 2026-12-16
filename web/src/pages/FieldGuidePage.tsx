@@ -70,9 +70,13 @@ export function FieldGuideOverviewPage() {
                 <div className="index-row-body">
                   <div className="index-row-top">
                     <span className="pill pill-accent">{myth.topic}</span>
-                    <span className="index-row-title">{myth.title}</span>
+                    <span className="index-row-title">
+                      <RichText text={myth.title} />
+                    </span>
                   </div>
-                  <p className="index-row-summary">{myth.hook}</p>
+                  <p className="index-row-summary">
+                    <RichText text={myth.hook} />
+                  </p>
                 </div>
                 <ArrowRight size={16} className="index-row-arrow" aria-hidden="true" />
               </Link>
@@ -101,9 +105,13 @@ export function FieldGuideOverviewPage() {
                 <div className="index-row-body">
                   <div className="index-row-top">
                     <span className="pill">{entry.category}</span>
-                    <span className="index-row-title">{entry.title}</span>
+                    <span className="index-row-title">
+                      <RichText text={entry.title} />
+                    </span>
                   </div>
-                  <p className="index-row-summary">{entry.hook}</p>
+                  <p className="index-row-summary">
+                    <RichText text={entry.hook} />
+                  </p>
                 </div>
                 <ArrowRight size={16} className="index-row-arrow" aria-hidden="true" />
               </Link>
@@ -156,8 +164,12 @@ export function MythDetailPage() {
 
         <header className="page-header">
           <div className="eyebrow">Common Misconception · {myth.topic}</div>
-          <h1 className="page-title">{myth.title}</h1>
-          <p className="page-subtitle">{myth.hook}</p>
+          <h1 className="page-title">
+            <RichText text={myth.title} />
+          </h1>
+          <p className="page-subtitle">
+            <RichText text={myth.hook} />
+          </p>
         </header>
 
         <section id="comparison" className="contrast-grid" aria-label="Common belief versus actual rule">
@@ -276,8 +288,12 @@ export function WeirdSituationDetailPage() {
 
         <header className="page-header">
           <div className="eyebrow">Weird Situation · {entry.category}</div>
-          <h1 className="page-title">{entry.title}</h1>
-          <p className="page-subtitle">{entry.hook}</p>
+          <h1 className="page-title">
+            <RichText text={entry.title} />
+          </h1>
+          <p className="page-subtitle">
+            <RichText text={entry.hook} />
+          </p>
         </header>
 
         <section id="setup" className="article-section">

@@ -7,6 +7,9 @@ import { ARTIFACTS } from '../data/artifacts';
 import { CREATURES, STREAK_UPGRADES } from '../data/creatures';
 import { ITEMS, MODALS } from '../data/items';
 import { MYTHS, WEIRD_SITUATIONS } from '../data/fieldGuide';
+import { PLAYBOOK_TACTICS } from '../data/playbook';
+import { THEOREMS } from '../data/theorems';
+import { RichText } from './RichText';
 import {
   Sprite,
   getAnimalUpgradeSprite,
@@ -134,6 +137,28 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
       });
     }
 
+    for (const tactic of PLAYBOOK_TACTICS) {
+      records.push({
+        key: `pb-${tactic.slug}`,
+        group: 'Expert Playbook',
+        title: tactic.title,
+        subtitle: `${tactic.phase} · ${tactic.headlineStat} — ${tactic.rule}`,
+        href: `/playbook/${tactic.slug}`,
+        searchBlob: `${tactic.phase} ${tactic.title} ${tactic.headlineStat} ${tactic.rule} ${tactic.whyItWorks.join(' ')}`.toLowerCase(),
+      });
+    }
+
+    for (const thm of THEOREMS) {
+      records.push({
+        key: `thm-${thm.slug}`,
+        group: 'Formal Theorems',
+        title: `Theorem ${thm.number}: ${thm.title}`,
+        subtitle: `${thm.keyResult} — ${thm.headline}`,
+        href: `/theorems/${thm.slug}`,
+        searchBlob: `${thm.number} ${thm.title} ${thm.subtitle} ${thm.keyResult} ${thm.headline} ${thm.sections.map((s) => s.heading).join(' ')}`.toLowerCase(),
+      });
+    }
+
     for (const myth of MYTHS) {
       records.push({
         key: `myth-${myth.slug}`,
@@ -247,7 +272,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
             className="search-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search Effects, Artifacts, Upgrades, Animals, Myths, Portuguese terms..."
+            placeholder="Search Tactics, Theorems, Effects, Artifacts, Animals, Myths, Portuguese terms..."
             aria-label="Search encyclopedia"
           />
           <button
@@ -286,8 +311,12 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                       <Sprite src={record.sprite} alt="" size={24} framed="sm" />
                     ) : null}
                     <div className="search-item-body">
-                      <div className="search-item-title">{record.title}</div>
-                      <div className="search-item-sub">{record.subtitle}</div>
+                      <div className="search-item-title">
+                        <RichText text={record.title} />
+                      </div>
+                      <div className="search-item-sub">
+                        <RichText text={record.subtitle} />
+                      </div>
                     </div>
                   </button>
                 ))}

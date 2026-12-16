@@ -228,8 +228,55 @@ export type ChapterBlock =
     }
   | {
       readonly type: 'widget';
-      readonly widget: 'parity-explorer' | 'zone-atlas' | 'deck-odds';
+      readonly widget:
+        | 'parity-explorer'
+        | 'zone-atlas'
+        | 'deck-odds'
+        | 'wand-deduction'
+        | 'scouting-chart'
+        | 'blind-fire-matrix';
     };
+
+export type PlaybookPhase =
+  | 'Opening & Scouting'
+  | 'Combat & AI'
+  | 'Economy & Zones'
+  | 'Artifacts & Queue'
+  | '50-Game Streak';
+
+export interface PlaybookTacticEntry {
+  readonly id: string;
+  readonly slug: string;
+  readonly phase: PlaybookPhase;
+  readonly title: string;
+  /** Crisp 1–2 sentence core tactical rule shown on the scannable overview list and detail banner. */
+  readonly rule: string;
+  /** Short quantitative or mechanical badge (e.g. "13.49–14.40 bits", "62.49% vs. 0%"). */
+  readonly headlineStat: string;
+  /** Unhurried, crystal-clear plain-English explanation of the intuition & background (2–4 paragraphs). */
+  readonly whyItWorks: readonly string[];
+  /** Formal proof, exact numbers, tables, LaTeX, pseudocode, or 5×5 board diagrams. */
+  readonly proofBlocks: readonly ChapterBlock[];
+  /** Concrete decision checklist for applying this tactic during real runs. */
+  readonly inPractice: readonly string[];
+  readonly traceIds: readonly string[];
+}
+
+export interface TheoremEntry {
+  readonly id: string;
+  readonly number: number;
+  readonly slug: string;
+  readonly title: string;
+  readonly subtitle: string;
+  /** Plain-English 1–2 sentence takeaway for the clean overview list. */
+  readonly headline: string;
+  /** Compact quantitative pill for the overview row. */
+  readonly keyResult: string;
+  readonly readingMinutes: number;
+  /** Structured editorial sections: intuition first, then formal math, tables, widgets, and application. */
+  readonly sections: readonly ChapterSection[];
+  readonly traceIds: readonly string[];
+}
 
 export interface ChapterSection {
   readonly id: string;

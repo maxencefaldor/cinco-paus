@@ -776,7 +776,7 @@ discard Frog Statue and advance turn`,
     explanation: [
       'Scarecrow spawns a sturdy 5-Health friendly decoy anywhere on the board that has no actor standing on it. Foes treat the Scarecrow as a fake Wizard — in fact, if a Foe stands adjacent to BOTH the Wizard and a Scarecrow, it strictly prioritizes attacking the Scarecrow first!',
       'The decoy does not move on its own, wakes sleeping Foes that stand open-adjacent to it (just like the Wizard does), and absorbs hostile Streak Animal Wands (such as Wand Attack or Wand Toxic) when they fire down its row or column.',
-      'Be aware of how other Effects treat the Scarecrow: indiscriminate Wand Effects (Attack, Fire, Debris, Explosion, Finish Off, Goliath, The Earthquake, Sleep, Toxic, Odd and Even, Exact Target, Blood) DO hit the Scarecrow, whereas Polymorph and Mushrooms completely ignore it.',
+      'Be aware of how other Effects treat the Scarecrow: indiscriminate Wand Effects (Attack, Fire, Debris, Explosion, Finish Off, Goliath, The Earthquake, Sleep, Toxic, Polymorph, Duplicate, Odd and Even, Exact Target, Blood) DO affect the Scarecrow, whereas base Mushrooms (without Heal +54) ignores it completely.',
     ],
     pseudocode: `target = chosen unoccupied board tile
 spawn friendly Scarecrow (5 Health) on target
@@ -888,7 +888,7 @@ if owning Time Warp (+44):
     quirks: [
       'There is NO "Attacks Ghost" upgrade for Scarecrow — only Shrimp (+40), Lizard (+41), Frog (+42), and Rooster (+43).',
       'Foes strictly prioritize melee-attacking an adjacent Scarecrow over attacking an adjacent Wizard.',
-      'Mushrooms completely excludes Scarecrow (cannot target, bridge through, damage, or heal it), and Polymorph never transforms a Scarecrow — whereas Duplicate CAN clone a Scarecrow!',
+      'Base Mushrooms (without Heal +54) excludes Scarecrow completely (cannot target, bridge through, or damage it), while WITH Heal (+54), Mushrooms CAN bridge through and heal Scarecrow (+1 Health) without counting Scarecrow in the Animal hit count! Both Polymorph and Duplicate DO affect Scarecrow.',
       'Time Warp (+44) carries a living Scarecrow even across Zone 5 Victory into Zone 1 of your next Streak Game.',
       'Explosion (+45) hits the full 3x3 square including the Wizard and friendly Animals.',
     ],
@@ -921,7 +921,7 @@ if owning Time Warp (+44):
       'Flood-fills outward from a chosen Animal across orthogonally adjacent Animals (ignoring Scarecrows) and deals 1 damage to every Animal in the connected cluster.',
     explanation: [
       'Mushrooms spreads a fungal shockwave through any orthogonally connected chain of Animals. Pick an Animal on the board, and Mushrooms traces through every neighboring Animal across open edges, dealing 1 damage to the entire connected cluster in one Action.',
-      'Scarecrows are 100% excluded from Mushrooms: you cannot target a Scarecrow, Mushrooms cannot chain through a Scarecrow, and a Scarecrow is never damaged or healed by it. By default, Mushrooms damages both Foes and friendly Animals in the cluster unless you own Heal (+54).',
+      'Without Heal (+54), Scarecrows and the Wizard are excluded from Mushrooms: you cannot target a Scarecrow, Mushrooms cannot chain through it, and it takes no damage. WITH Heal (+54), BOTH the Wizard and any Scarecrow become valid traversable bridges that heal +1 Health (and count toward Expensive Connect +49’s two-neighbor requirement) without counting toward the Animal hit count! By default, Mushrooms damages both Foes and friendly Animals in the cluster unless you own Heal (+54).',
       'With upgrades, Mushrooms becomes one of the deepest tactical Artifacts in the game: Conductivity (+48) bridges through Walls and Locks, Expensive Connect (+49) lets you target an empty gap between two Animals for 1 Gem, Heal (+54) bridges through and heals the Wizard and Friends, and Treasure of One (+55) / Treasure of Five (+53) print piles of extra Treasures!',
     ],
     pseudocode: `target = chosen board tile (Scarecrows are 100% excluded)
@@ -1046,9 +1046,8 @@ discard Mushrooms and advance turn`,
       },
     ],
     quirks: [
-      'Scarecrow is 100% excluded from Mushrooms: cannot be targeted, cannot bridge clusters, and is never damaged or healed.',
+      'Without Heal (+54), Scarecrow is excluded from Mushrooms (cannot be targeted, bridge clusters, or take damage); WITH Heal (+54), both Wizard and Scarecrow act as traversable bridges and heal +1 Health without incrementing the Animal hit count (whereas connected Friendly Animals ARE counted).',
       'Treasure of Five (+53) checks `< 10` once and then spawns all 5 Treasures — the ONLY mechanism in Cinco Paus that can push a Zone past 10 extra Treasures (up to 14)!',
-      'Heal (+54) bridges through the Wizard and heals the Wizard (+1 Health, curing Toxic) without incrementing the Animal hit count — whereas connected Friends ARE counted.',
       'Treasure of One (+55) never spawns a Treasure underneath the Wizard’s feet (always chooses the target tile and nearest free non-Wizard tile).',
     ],
     strategy: [

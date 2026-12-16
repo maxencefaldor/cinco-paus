@@ -22,7 +22,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
           },
           {
             type: 'paragraph',
-            text: 'A single Game consists of five main Zones (Zone 1 through Zone 5), plus an optional detour into a Secret Room if you bring five Keys to a Secret Door. You play as the Wizard (O Bruxo), who begins each Game with 5 Health and carries that Health from Zone to Zone. Stepping through the Exit Door of Zone 5 wins the Game and extends your Streak by one.',
+            text: 'A single Game consists of five main Zones (Zone 1 through Zone 5), plus an optional detour into a Secret Room if you bring five Keys to a Secret Door. You play as the Wizard (O Bruxo), who begins each Game with 5 Health and carries that Health from Zone to Zone. Stepping through the Exit Door of Zone 5 wins the Game and extends your Streak by one — all the way through Game 50, where winning your 50th consecutive Game completes the 50-Game Streak campaign and resets your Streak, Streak Score, Gems, and Keys back to zero.',
           },
           {
             type: 'board',
@@ -64,7 +64,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
           {
             type: 'ordered',
             items: [
-              'Walking onto an open tile moves the Wizard there, immediately picks up any floor Item on that tile, and triggers floor Thorns if present (dealing 1 damage and clearing the Thorns). One subtle timing detail: picking up a Book by walking onto it waits until right after the Animal phase to reveal a random Wand slot, whereas Collection, Teleport, and Long Hand reveal it immediately.',
+              'Walking onto an open tile moves the Wizard there, immediately picks up any floor Item on that tile, and triggers floor Thorns if present (dealing 1 damage and clearing the Thorns). One subtle timing detail: picking up a Book by walking onto it — or landing on one via Teleport — defers the random Wand slot reveal until the start of the Animal phase, right after actor turn order is shuffled and BEFORE any Animal acts (or right before returning if Instant skips the Animal phase). By contrast, Collection and Long Hand reveal a Book immediately.',
               'Walking through the Exit Door immediately leaves the Zone — no Animal phase runs, your five active Wands each recharge by +1 Charge (capped at 1, or up to 6 with Savings), and Health, Strong Right Arm, and Wizard Toxic carry forward while Protect, Left Root, and the 24-action clock reset.',
               'Bumping an adjacent Animal performs a melee attack for 1 damage without stepping onto its tile (or an instant kill if Strong Right Arm is armed, consuming that buff). If you melee a sleeping Animal without killing it, it wakes up — and skips its counter-attack for that turn.',
               'Casting a Wand is legal only when that Wand has at least 1 Charge AND the tile edge directly in front of the Wizard is Open — even if the Wand has Penetration. Casting clears Left Root, spends 1 Charge, traces the Beam, and executes all five Effect slots strictly top-to-bottom.',
@@ -109,7 +109,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
           },
           {
             type: 'paragraph',
-            text: 'First, the engine shuffles all actors on the board into a single turn order for this round. Then it runs the board in clean, predictable passes: passive Escape Cloak reflection (if armed and triggered), then Streak Animal Wand casts (for awake, undrained Foes in Game 5+ that are not already adjacent to a melee target), then all Foes in shuffled order, and finally all Friends (charmed Ghosts, charmed Frogs, and Scarecrow).',
+            text: 'First, the engine shuffles all actors on the board into a single turn order for this round — and immediately fires any deferred Book reveal (from walking or Teleporting onto a Book) right after that shuffle, BEFORE a single Animal acts. Next comes the pre-Pass-0 Toxic tick for every already-poisoned Animal, followed by Pass 0 Streak Animal Wands (Hostiles get 2 full passes, then Friendlies get 1 pass) BEFORE either faction moves. Only after Foe Pass 0 finishes does passive Escape Cloak check adjacent threats; then Foes take their movement pass, and finally Friends and Scarecrow take theirs.',
           },
           {
             type: 'code',
@@ -117,39 +117,49 @@ export const CHAPTERS: readonly GuideChapter[] = [
             code: `1. Execute Wizard Action (Move, Melee, Cast Wand, or Use Artifact)
 2. Auto-unlock all Locks if locked Treasure is gone OR reachable over Open edges
 3. Tick Wizard Toxic (every 10 player Actions -> 1 dmg; cured by any heal)
-4. If Cast had Instant AND >= 1 living Animal remains:
-       reveal Instant, check 5-Gem offer, and END TURN (skip Animals & clock!)
+4. If Cast had Instant AND >= 1 non-Scarecrow Animal can actually act:
+       reveal Instant, run deferred Book reveal (if any), check 5-Gem offer,
+       and END TURN (skip Animal phase & 24-action clock!)
 5. Animal Phase:
-       Shuffle actor order
-       a) Passive Escape Cloak reflection (if active & triggered)
-       b) Pass 0 (Streak Game 5+): non-adjacent awake Foes may fire Streak Wands
-       c) Foes pass (friendly = false), with a retry pass for ally-trapped Foes
-       d) Friends & Scarecrow pass (friendly = true), with its own retry pass
-6. Deferred Book reveal (if a Book was picked up via Move)
-7. Tick 24-action clock (on 1 -> 0, queue a Reinforcement Frog)
-8. Check 5-Gem modal offer, then resolve Wizard Sleep (up to 5 auto-turns)`,
+       a) Shuffle actor order -> run deferred Book reveal right here (BEFORE any actor acts!)
+       b) Pre-Pass-0 Toxic tick (all already-poisoned non-entering, non-skipped Animals):
+              tc in 0..3 -> tc += 1
+              tc == 4    -> tc = 0, mark toxic_triggered (blocks Pass-0 Wand & movement,
+                            queues deferred 1 dmg on its faction wave)
+       c) Pass 0 (Streak Game 5+, BEFORE movement):
+              Hostiles run 2 passes (enabling WandTeleport -> WandAttack chains;
+                  beams hit ALL non-entering actors including friendly fire!)
+              Friendlies run 1 pass
+       d) Foes pass (friendly = false):
+              Check passive Escape Cloak AFTER Foe Pass 0 (counts only awake, non-entering,
+                  non-skipped, non-toxic_triggered Foes open-adjacent to Wizard)
+              Run Foes in circular trapped-actor retry queue; flush deferred hazards at wave end
+       e) Friends & Scarecrow pass (friendly = true):
+              Run Friends in their own circular trapped-actor retry queue; flush deferred hazards
+6. Tick 24-action clock (on 1 -> 0, queue a Reinforcement Frog)
+7. Check 5-Gem modal offer, then resolve Wizard Sleep (up to 5 auto-turns)`,
           },
           {
             type: 'paragraph',
-            text: 'Inside the Foe and Friend passes, every single Animal follows the exact same decision checklist — all five species share one unified shortest-path pathfinder, differing only in Health, Ghost fleeing, Rooster drops, and any Streak upgrades they carry:',
+            text: 'Inside the Foe and Friend movement passes, every single Animal follows the exact same decision checklist — all five species share one unified weighted wave-BFS pathfinder, differing only in Health, Ghost fleeing, Rooster drops, and any Streak upgrades they carry:',
           },
           {
             type: 'ordered',
             items: [
-              'Entering Reinforcement Frog: steps out of the doorway onto the board tile, triggers Thorns if present, and finishes its turn.',
-              'Toxic tick (checked BEFORE Sleep!): increments its counter 0 → 1 → 2 → 3 → 4 → 0. On every fifth turn (4 → 0), it suffers 1 damage and skips its move and attack for that turn. Toxic ticks even while an Animal is asleep — and ticks on Scarecrow too.',
-              'Sleep check: a sleeping Foe wakes up only if it is open-adjacent to the Wizard or a Scarecrow (never from friendly Animals), and immediately ends its turn without attacking. Sleeping Friends never wake from proximity.',
-              'Scarecrow and Eat Corpses: Scarecrow stays rooted and attacks adjacent matching Foes if upgraded. A Foe with the Streak trait Eat Corpses standing injured on blood heals +1 Health and skips attacking — even while standing right next to the Wizard.',
-              'Adjacent melee attack: if open-adjacent to a hostile target (or across a wall with Phase Walls), the Animal attacks. Crucially, Foes strictly prioritize Scarecrow over the Wizard when adjacent to both! Against a protected Wizard, the strike reflects 1 damage back onto the attacker and reveals Protect.',
-              'Shortest-path pursuit (breadth-first search): if not adjacent to a target, the Animal searches for the shortest path to its nearest hostile target while avoiding tiles occupied by its own allies. If allies seal every clean lane, it either defers to a retry pass (waiting for an ally to clear the way) or searches through the fewest ally blockers; if completely walled off by Locks, it wanders to a random open neighbor.',
+              'Entering Reinforcement Frog: steps out of the doorway onto the board tile, queues Thorns if present, marks itself as having acted, and finishes its turn.',
+              'Toxic damage trigger (already ticked pre-Pass-0!): every already-poisoned Animal already ticked 0 → 1 → 2 → 3 → 4 → 0 before Pass 0 (including while asleep, while fled, and on Scarecrow; Animals freshly poisoned mid-turn by a hostile Wand with Toxic start at 0). Any Animal that rolled 4 → 0 queues 1 deferred Toxic damage at the end of its faction wave and, if awake, skips its Pass-0 Wand, move, and melee attack for the turn.',
+              'Symmetric Sleeping wake: ANY sleeping Animal — Foe OR Friend, including a sleeping Ghost! — wakes up if open-adjacent to ANY awake, non-Ghost opposing-faction actor (unless put to sleep on this exact cast). Awake Ghosts are quiet (they never wake sleepers), while sleeping Ghosts are not deaf — and waking up spends the Animal’s turn (acted_mask), which also prevents a woken Ghost from fleeing later on the same turn.',
+              'Scarecrow and Eat Corpses: Scarecrow stays rooted and attacks adjacent matching Foes if upgraded. An injured Animal with Streak trait Eat Corpses standing on blood heals +1 Health and skips attacking — even while standing right beside the Wizard.',
+              'Adjacent melee attack (strictly Open edges only!): if open-adjacent to an opposing target, the Animal attacks. Even with Streak trait Phase Walls (#11), melee attacks ALWAYS strictly require an Open edge — an Animal can never bite across a Wall or Lock! Foes strictly prioritize Scarecrow over the Wizard when open-adjacent to both; against an armed Escape Cloak or Protect, the strike reflects 1 damage back onto the attacker.',
+              'Weighted wave-BFS pursuit: if not open-adjacent to a target, the Animal runs a unified wave-BFS from its tile with exact step weights: +1 per open empty tile, +25 to step through an awake ally, +55 to step through a sleeping ally, plus a +100 penalty for an ally standing directly adjacent at step 0. Animals with Phase Walls (#11) can phase across inner Walls and Locks during pursuit — and even prefer equal-length paths that cross Walls after step 0 (d > 0) — yet still route toward an Open edge to land melee. If completely walled off, the Animal steps onto a random open neighbor.',
             ],
           },
           {
             type: 'callout',
             tone: 'insight',
-            title: 'Why Allies Never Permanently Traffic-Jam Behind Each Other',
+            title: 'Why Allies Never Permanently Traffic-Jam: The Circular Retry Queue',
             paragraphs: [
-              'If a Lizard at the back of a one-tile corridor is chosen earlier in the shuffled order than the Shrimp blocking its path, the Lizard sees zero open neighbors and marks itself as Trapped. Because another unacted Foe still remains, the engine defers the Lizard to a second retry pass at the end of the Foe phase — so once the Shrimp steps forward, the Lizard immediately follows behind it on the very same turn.',
+              'If a Lizard at the back of a one-tile corridor is chosen earlier in the shuffled order than the Shrimp blocking its path, the Lizard expands step 0, sees zero open empty neighbors, and appends itself to the back of a circular trapped-actor retry queue. As long as at least one actor progresses — or a wave-boundary hazard flush (Thorns, Toxic, Protect, or animal-vs-animal melee) kills a blocker and resets the stall counter — the queue keeps rotating so the Lizard immediately steps forward into the freed tile on the very same turn.',
             ],
           },
         ],
@@ -189,7 +199,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
             tone: 'warning',
             title: 'How Instant and Wizard Sleep Interact With the Clock',
             paragraphs: [
-              'Instant (Effect #44) skips both the Animal phase and the 24-action countdown — buying you genuinely free turns — but ONLY when at least one living Animal remains on the board after the cast resolves. If your shot kills the last Animal in the Zone, Instant does not trigger or reveal, and the clock still ticks.',
+              'Instant (Effect #44) skips both the Animal phase and the 24-action countdown — buying you genuinely free turns — but ONLY when at least one non-Scarecrow Animal would actually act on the upcoming turn (ignoring skipped actors such as a freshly spawned New Shrimp, sleepers without an adjacent waker, and completely walled-off Animals with no open edge or blood snack). If your shot kills or immobilizes every acting Animal in the Zone, Instant does not trigger or reveal, and the clock still ticks.',
               'In Streak play, being put to Sleep by an Animal’s Wand Sleep auto-runs up to 5 full Animal phases and 5 clock ticks in a row (waking early only if you lose Health). Getting put to Sleep safely behind a wall can quietly burn 5 actions off your Frog timer.',
             ],
           },
@@ -223,7 +233,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
           },
           {
             type: 'paragraph',
-            text: 'That top-to-bottom order is not cosmetic. A Wand with Attack in slot 0 and Finish Off in slot 3 wounds a full-health Lizard or Frog with the first slot and immediately executes it with the fourth. Conversely, Attack in slot 0 followed by Teleport in slot 3 will NOT let you teleport onto the Lizard’s tile even if Attack killed it, because Teleport checks whether the beam’s end tile was occupied before any slot began executing.',
+            text: 'That top-to-bottom order is not cosmetic. A Wand with Attack in slot 0 and Finish Off in slot 3 wounds a full-health Lizard or Frog with the first slot and immediately executes it with the fourth. Better yet, Teleport Other (or Time Warp) above Teleport DOES let you teleport onto the end tile because moving the Animal away clears the tile cleanly before Phase 2c runs! By contrast, Attack above Teleport — or Attack above New Shrimp — fails because of Phase-2c corpse blocking: any tile where an Animal died earlier during the same cast stays occupied by its fresh corpse until Phase 3 cleanup finishes after Phase 2c.',
           },
         ],
       },
@@ -256,7 +266,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
               ],
               [
                 'Short Beam (#43)',
-                'An Animal stands on the Beam AND the Beam would otherwise have continued onto another unvisited tile (v1.10 rule).',
+                'An Animal stands on the Beam AND the Beam would otherwise have continued onto another unvisited (tile, dir) state (v1.10 rule).',
                 'No Animal is on the Beam, OR the only Animal stands right against the wall where the Beam ended anyway.',
               ],
               [
@@ -343,6 +353,10 @@ export const CHAPTERS: readonly GuideChapter[] = [
               ],
             ],
           },
+          {
+            type: 'widget',
+            widget: 'wand-deduction',
+          },
         ],
       },
       {
@@ -385,6 +399,10 @@ export const CHAPTERS: readonly GuideChapter[] = [
               'Wounded South probe: At full 5/5 Health, firing South reveals nothing extra. The moment you drop to 4 Health or less, firing South into the bottom outer wall jumps by nearly +1 full bit (10.79 bits) and becomes the safest empty-lane scout in the game because Earth Heal can patch you up for free.',
               'Skip 1-tile East 3-wall niches: Older fan advice recommended firing into tight 3-wall East dead-ends to check Hidden Treasure + Strong Right Arm. In reality, a tight 1-tile 3-wall niche loses 1.27–1.30 bits compared to an East L-corner because a U-dead-end can never trigger Reflection, forbids Build (which would disconnect the tile), has zero open tiles for Thorns, AND exposes you to point-blank Explosion! Only probe a 3-wall niche from 2+ tiles back along a hallway.',
             ],
+          },
+          {
+            type: 'widget',
+            widget: 'scouting-chart',
           },
         ],
       },
@@ -433,20 +451,26 @@ export const CHAPTERS: readonly GuideChapter[] = [
   else:
       Priority 1 — Reflection (#42):
           if EXACTLY ONE perpendicular edge is Open (an L-corner):
-              turn 90° into that open edge (if blocked edge was outer border, record outer touch!)
+              turn 90° into that open edge
+              (inner bounce walls are recorded for Demolition & The Pillar;
+               outer bounce borders update touched_outer and last_outer!)
       Priority 2 — Penetration (#40):
           if blocked edge is an inner Wall or Lock:
-              pierce straight through and record that pierced wall (for Demolition & The Pillar)
+              pierce straight through and record that edge (for Demolition & The Pillar)
       Priority 3 — Wrap (#41):
           if blocked edge is the outer border:
-              record outer border touch and continue from the opposite outer border tile
+              update touched_outer and last_outer, then continue from the opposite border tile
       Priority 4 — Stop:
-          terminate Beam here (recording outer border hit for The Exit & wall triggers)
+          terminate Beam here (recording inner wall for Demolition & The Pillar,
+              or outer border hit in touched_outer and last_outer for The Exit)
 
 Loop guard:
-  Never re-enter the Wizard’s tile or any already-visited tile (Wrap does NOT reveal if blocked here).
+  Visited state is tracked per (tile, dir), while the Wizard’s origin tile blocks all 4 dirs.
+  A Reflection Beam CAN cross an earlier beam tile perpendicularly!
+  (Wrap does NOT reveal if the wrapped (tile, dir) state was already visited.)
 Short Beam (#43, v1.10):
-  Stop on the first tile holding an Animal iff the Beam would otherwise step onto a new unvisited tile.`,
+  Stop on the first tile holding an Animal iff the Beam would otherwise step onto
+  a new unvisited (tile, dir) state.`,
           },
           {
             type: 'board',
@@ -489,10 +513,10 @@ Short Beam (#43, v1.10):
             tone: 'insight',
             title: 'Four Geometric Combos Worth Memorizing',
             paragraphs: [
-              '1. Outer-wall triggers still fire on Reflection and Wrap: Bouncing off the East outer border with Reflection or crossing it with Wrap still counts as touching the East wall — activating Strong Right Arm (and likewise Earth Heal on South, Energy on North, and Left Root on West).',
-              '2. Penetration + Demolition or The Pillar works across the ENTIRE Beam: Regardless of whether Demolition sits above or below Penetration, Demolition destroys EVERY inner Wall pierced along the Beam (not just the final wall), and The Pillar spawns Treasure behind every pierced isolated wall as well as the stopping wall.',
-              '3. Fire and Debris double-hit inside Reflection corners: Remember that Fire (#1) radiates sideways ONLY from empty Beam tiles (tiles occupied by an Animal do not radiate Fire). At a Reflection L-corner, an Animal standing on the inside corner tile touches two Beam segments and takes 2 damage from a single Fire or Debris slot!',
-              '4. Duplicate follows the post-bend axis: After a Reflection turn, Duplicate (#24) spawns copies perpendicular to the Beam’s local direction on that tile — not the direction you originally pressed.',
+              '1. Outer-wall triggers and The Exit track EVERY outer contact (last_outer): Bouncing off an outer border with Reflection or crossing it with Wrap still counts as touching that outer wall — activating Strong Right Arm on East, Earth Heal on South, Energy on North, and Left Root on West. Even better, The Exit (#32) uses last_outer — the LAST outer border touched anywhere along the Beam (including Reflection bounces and Wrap crossings), not just terminal stops!',
+              '2. Demolition and The Pillar act on EVERY struck wall — including Reflection bounces and Build: Regardless of slot order, Demolition (#31) and The Pillar (#38) act on the final stopping wall, every inner wall pierced by Penetration, AND every inner wall bounced off by Reflection! Because Build (#30) executes before the live beam walk, a freshly created entry wall right in front of the Wizard also triggers Debris (#2) and The Pillar (#38).',
+              '3. Fire checks strictly perpendicular edges and respects corpses — while Reflection corners double-hit: Fire (#1) radiates strictly along the two edges perpendicular to the Beam’s local travel direction (step_dir.perp()) from beam tiles empty of BOTH living Animals AND fresh hp = 0 corpses killed earlier on that cast (and CAN hit Animals standing on another arm of a Reflection or Wrap beam!). Meanwhile, Debris (#2) blasts across all four blocked edges around every beam tile. At a Reflection L-corner, an Animal on the inside corner touches two Beam legs and takes 2 damage from a single Fire or Debris slot!',
+              '4. Reflection can self-intersect perpendicularly — and rotates Duplicate: Because the loop guard tracks (tile, dir) rather than bare tiles, a reflected Beam can cross its own earlier leg at 90° (only the Wizard’s origin tile blocks all 4 directions). After every Reflection turn, Duplicate (#24) spawns copies perpendicular to the Beam’s local direction on that tile — not the direction you originally pressed.',
             ],
           },
         ],
@@ -907,6 +931,14 @@ Auto-Unlock Law (checked after every Move and every Wand slot):
               'Normally, firing at a Frog or Rooster backed right against a Wall is even better than firing down an open lane because it activates Exact Target (#13) while keeping New Shrimp from spawning behind them. The one exception is when you are at 1 Health AND standing point-blank: a wall-backed point-blank shot lets Explosion (#3) self-kill you 10.63% of the time! At 1 Health, prefer an open lane behind the target (62.49% survival vs. 56.86% wall-backed) or fire from 2+ tiles away.',
             ],
           },
+          {
+            type: 'widget',
+            widget: 'blind-fire-matrix',
+          },
+          {
+            type: 'paragraph',
+            text: 'For step-by-step tactical checklists built around these thresholds, explore the **Expert Playbook**; for the full Monte Carlo tables, Shannon information-gain formulas, and exact proofs behind the 3-HP crossover, see **Formal Theorems**.',
+          },
         ],
       },
       {
@@ -1015,7 +1047,7 @@ Auto-Unlock Law (checked after every Move and every Wand slot):
         blocks: [
           {
             type: 'paragraph',
-            text: 'A single 5-Zone Game is only the opening movement. As your Streak climbs toward 50 consecutive wins, the dungeon escalates on a fixed mathematical schedule: one new Animal upgrade activates every five wins, until all ten upgrades (one Wand and one Trait for each of the five species) are active by Game 50:',
+            text: 'A single 5-Zone Game is only the opening movement. As your Streak climbs toward 50 consecutive wins, the dungeon escalates on a fixed mathematical schedule: one new Animal upgrade activates every five wins, until all ten upgrades (one Wand and one Trait for each of the five species) are active by Game 50. Winning Zone 5 of Game 50 (when your Streak advances from 49 to 50) completes the 50-Game Streak campaign and resets your Streak, Streak Score, Gems, and Keys cleanly back to zero:',
           },
           {
             type: 'math',
@@ -1042,9 +1074,9 @@ Auto-Unlock Law (checked after every Move and every Wand slot):
           {
             type: 'bullets',
             items: [
-              'Countering Streak Animal Wands: Adjacent melee always takes priority over Animal Wand casting — stepping next to a Wand Sleep or Wand Discard Artifact Foe forces a predictable 1-damage swing instead of a crippling Wand cast! Meanwhile, watch the three Animal Wands that fire even without line of sight to you (Wand Heal, Wand Shrimp, and Wand Collection): Wand Collection can destroy the locked Treasure or a Chest from across the room.',
-              'Exploiting Eat Corpses and curing Wizard Toxic: An injured Eat Corpses Foe standing on blood heals +1 Health and skips melee even when standing right beside you — killing a Shrimp next to a wounded Frog buys you a free turn! And remember Wizard Toxic ticks every 10 Actions, persists across Zone exits, and is cured by ANY heal (Potion, Earth Heal, Shrimp Cocktail, Artifact heals, or even stepping into a Foe’s Wand Heal beam — even at 5/5 Health).',
-              'Controlling your Artifact queue: Embaralhar upgrades pin Haruspex (+0) first, Recharge Lantern (+19) second-to-last, and Trash Rod (+79) last — and even without upgrade +79, Trash Rod never starts in your front Artifact slot when you own 2+ Artifacts. With Trash Rod +77 (Reciclar Caro), spending ONLY your two strongest Artifacts (for instance Mushrooms +53/+55 and Long Hand +12 or Personal Wand) before firing Trash Rod +77 guarantees that the 1-Gem random second recycle returns your exact second favorite Artifact directly into the second active slot!',
+              'Countering Streak Animal Wands (and Pass-0 chains): Adjacent open melee always takes priority over Pass-0 Wand casting — stepping next to a Wand with Sleep or Wand with Discard Artifact Foe forces a predictable 1-damage swing instead of a crippling Wand cast! Remember that Hostile Pass 0 runs TWO passes before movement (allowing Wand with Teleport to fling you straight into a second Foe’s Wand with Attack on the same turn, whereas Friendlies get only 1 pass), hostile Wand with Attack/Toxic/Sleep beams hit ALL non-entering actors including their own fellow Foes, and a 4 → 0 Toxic tick cancels an Animal’s Pass-0 Wand completely. Watch the three off-LOS Animal Wands too (Wand with Heal, Wand with Shrimp, and Wand with Collection): Wand with Collection can destroy the locked Treasure or a Chest from across the room.',
+              'Exploiting Eat Corpses, Phase Walls, and curing Wizard Toxic: An injured Eat Corpses Foe standing on blood heals +1 Health and skips melee even when standing right beside you — killing a Shrimp next to a wounded Frog buys you a free turn! A Phase Walls Foe phases eagerly through inner Walls and Locks during pursuit yet still strictly needs an Open edge to attack you in melee. And remember Wizard Toxic ticks every 10 Actions, persists across Zone exits, and is cured by ANY heal (Potion, Earth Heal, Shrimp Cocktail, Artifact heals, or even stepping into a Foe’s Wand with Heal beam — even at 5/5 Health).',
+              'Controlling your Artifact queue: Embaralhar upgrades pin Haruspex (+0) first, Recharge Lantern (+19) second-to-last, and Trash Rod (+79) last — and even without upgrade +79, Trash Rod never starts in your front slot when you own 2+ Artifacts (the only ways Trash Rod sits at active[0] with zero Artifacts spent are drafting it as your very first Artifact before later 5-Gem Artifacts insert behind it, or swapping via Trocar). Upgrading a discarded Artifact never recharges it — EXCEPT upgrading a discarded Personal Wand with Poupança (68–71), which restores +1 Charge and prepends it straight back to active[0]! With Trash Rod +77 (Reciclar Caro), spending ONLY your two strongest Artifacts (for instance Mushrooms +53/+55 and Long Hand +12 or Personal Wand) before firing Trash Rod +77 guarantees that the 1-Gem random second recycle returns your exact second favorite Artifact directly into the second active slot.',
               'Top Stage 2/3 Artifact engines: Mushrooms +54 (Curar) bridges through and heals the Wizard WITHOUT counting the Wizard toward Mushrooms +55 (Tesouro de Um), letting a single adjacent Animal grant BOTH +1 Health and 2 Treasures — while Scarecrow is completely excluded from Mushrooms. Long Hand +9 (Embriaguez) full-heals the Wizard to 5/5 Health (never healing Animals), +10 reveals an entire Wand from one Book, and +8 kills a Rooster and collects BOTH its drop and any Item underneath.',
             ],
           },
@@ -1055,6 +1087,10 @@ Auto-Unlock Law (checked after every Move and every Wand slot):
             paragraphs: [
               'Scarecrow is one of the finest decoys in Streak play (Foes strictly prioritize attacking Scarecrow over the Wizard, and upgrade +44 carries a living Scarecrow across Zones and across Victory!). Just respect upgrade +45 (Explosão): when an explosive Scarecrow dies, its blast hits the ENTIRE 3×3 neighborhood — including the Wizard, Friends, and all four diagonals.',
             ],
+          },
+          {
+            type: 'paragraph',
+            text: 'Ready to push past fundamentals into complete mastery? Continue to the **Expert Playbook** for concrete phase-by-phase tactics across all five stages of a Streak, or visit **Formal Theorems** for every quantitative proof, exact probability table, and mathematical bound derived from our verified engine.',
           },
         ],
       },

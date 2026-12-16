@@ -79,8 +79,8 @@ export function ChapterPage() {
                   title: `${String(next.order).padStart(2, '0')}. ${next.title}`,
                 }
               : {
-                  to: '/effects',
-                  title: 'Reference: All 50 Wand Effects',
+                  to: '/playbook',
+                  title: 'Expert Playbook: 30 High-Level Tactics',
                 }
           }
         />

@@ -17,6 +17,8 @@ import {
   MythDetailPage,
   WeirdSituationDetailPage,
 } from './pages/FieldGuidePage';
+import { PlaybookDetailPage, PlaybookOverviewPage } from './pages/PlaybookPage';
+import { TheoremDetailPage, TheoremsOverviewPage } from './pages/TheoremsPage';
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -52,6 +54,12 @@ export function App() {
 
               <Route path="/items" element={<ItemsOverviewPage />} />
               <Route path="/items/:slug" element={<ItemDetailPage />} />
+
+              <Route path="/playbook" element={<PlaybookOverviewPage />} />
+              <Route path="/playbook/:slug" element={<PlaybookDetailPage />} />
+
+              <Route path="/theorems" element={<TheoremsOverviewPage />} />
+              <Route path="/theorems/:slug" element={<TheoremDetailPage />} />
 
               <Route path="/field-guide" element={<FieldGuideOverviewPage />} />
               <Route path="/field-guide/myths/:slug" element={<MythDetailPage />} />

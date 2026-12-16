@@ -2,7 +2,14 @@ import { AlertTriangle, BookOpen, Compass, Sparkles } from 'lucide-react';
 import type { ChapterBlock } from '../data/types';
 import { BlockMath, RichText } from './RichText';
 import { OFFICIAL_ASSETS, Sprite, getCreatureSprite, getItemSprite, getUiSprite } from './Sprite';
-import { DeckOdds, ParityExplorer, ZoneAtlas } from './Widgets';
+import {
+  BlindFireMatrix,
+  DeckOdds,
+  ParityExplorer,
+  ScoutingChart,
+  WandDeduction,
+  ZoneAtlas,
+} from './Widgets';
 
 function renderBoardToken(token: string) {
   const trimmed = token.trim();
@@ -185,6 +192,9 @@ export function BlockRenderer({ blocks }: { readonly blocks: readonly ChapterBlo
           case 'widget':
             if (block.widget === 'parity-explorer') return <ParityExplorer key={index} />;
             if (block.widget === 'zone-atlas') return <ZoneAtlas key={index} />;
+            if (block.widget === 'wand-deduction') return <WandDeduction key={index} />;
+            if (block.widget === 'scouting-chart') return <ScoutingChart key={index} />;
+            if (block.widget === 'blind-fire-matrix') return <BlindFireMatrix key={index} />;
             return <DeckOdds key={index} />;
         }
       })}

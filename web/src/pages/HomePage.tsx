@@ -6,6 +6,8 @@ import { ARTIFACTS } from '../data/artifacts';
 import { CREATURES, STREAK_UPGRADES } from '../data/creatures';
 import { ITEMS, MODALS } from '../data/items';
 import { MYTHS, WEIRD_SITUATIONS } from '../data/fieldGuide';
+import { PLAYBOOK_TACTICS } from '../data/playbook';
+import { THEOREMS } from '../data/theorems';
 import { OFFICIAL_ASSETS, Sprite, getArtifactSprite, getCreatureSprite, getEffectSprite, getItemSprite } from '../components/Sprite';
 
 const RULE_OF_FIVE = [
@@ -125,10 +127,71 @@ export function HomePage() {
         </div>
       </section>
 
+      <section className="home-section" aria-labelledby="mastery-heading">
+        <div className="home-section-head">
+          <h2 id="mastery-heading" style={{ fontSize: '1.3rem' }}>
+            Expert Mastery, Theorems &amp; Edge Cases
+          </h2>
+          <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
+            Quantitative tactics &amp; live-verified proofs
+          </span>
+        </div>
+
+        <div className="index-list">
+          <Link to="/playbook" className="index-row">
+            <Sprite src={getEffectSprite(42)} alt="" size={28} framed="sm" />
+            <div className="index-row-body">
+              <div className="index-row-top">
+                <span className="index-row-title">Expert Playbook</span>
+                <span className="pill pill-accent">{PLAYBOOK_TACTICS.length} Tactics</span>
+              </div>
+              <p className="index-row-summary">
+                High-level tactics across scouting, combat parity, deck card-counting, Artifact
+                queue engineering, and 50-Game Streak survival — each with its own full proof page.
+              </p>
+            </div>
+            <ArrowRight size={17} className="index-row-arrow" aria-hidden="true" />
+          </Link>
+
+          <Link to="/theorems" className="index-row">
+            <Sprite src={getEffectSprite(46)} alt="" size={28} framed="sm" />
+            <div className="index-row-body">
+              <div className="index-row-top">
+                <span className="index-row-title">Formal Mathematical Theorems</span>
+                <span className="pill pill-accent">{THEOREMS.length} Theorems · 6 Tools</span>
+              </div>
+              <p className="index-row-summary">
+                Seven rigorous theorems derived from 60,000+ simulated Zones and 852 live traces:
+                sampling skew, Shannon EIG scouting, 3-HP crossover, bipartite parity, 5-bag decks,
+                Zone topology, and Streak combinatorics.
+              </p>
+            </div>
+            <ArrowRight size={17} className="index-row-arrow" aria-hidden="true" />
+          </Link>
+
+          <Link to="/field-guide" className="index-row">
+            <Sprite src={getEffectSprite(27)} alt="" size={28} framed="sm" />
+            <div className="index-row-body">
+              <div className="index-row-top">
+                <span className="index-row-title">Field Guide: Myths &amp; Weird Situations</span>
+                <span className="pill pill-accent">
+                  {MYTHS.length} Myths · {WEIRD_SITUATIONS.length} Walkthroughs
+                </span>
+              </div>
+              <p className="index-row-summary">
+                Non-obvious community misconceptions debunked against v1.10, plus step-by-step
+                walkthroughs of Cinco Paus&apos;s sharpest engine edge cases.
+              </p>
+            </div>
+            <ArrowRight size={17} className="index-row-arrow" aria-hidden="true" />
+          </Link>
+        </div>
+      </section>
+
       <section className="home-section" aria-labelledby="reference-heading">
         <div className="home-section-head">
           <h2 id="reference-heading" style={{ fontSize: '1.3rem' }}>
-            Reference Catalogs &amp; Field Guide
+            Complete Reference Catalogs
           </h2>
         </div>
 
@@ -194,23 +257,6 @@ export function HomePage() {
               <p className="index-row-summary">
                 Exact pickup rules for the Key and the four official Treasures, plus every 5-Gem and
                 Secret Room choice modal.
-              </p>
-            </div>
-            <ArrowRight size={17} className="index-row-arrow" aria-hidden="true" />
-          </Link>
-
-          <Link to="/field-guide" className="index-row">
-            <Sprite src={getEffectSprite(42)} alt="" size={28} framed="sm" />
-            <div className="index-row-body">
-              <div className="index-row-top">
-                <span className="index-row-title">Field Guide: Myths &amp; Weird Situations</span>
-                <span className="pill pill-accent">
-                  {MYTHS.length} Myths · {WEIRD_SITUATIONS.length} Walkthroughs
-                </span>
-              </div>
-              <p className="index-row-summary">
-                Common community misconceptions corrected against v1.10, plus step-by-step board
-                walkthroughs of surprising rule interactions.
               </p>
             </div>
             <ArrowRight size={17} className="index-row-arrow" aria-hidden="true" />

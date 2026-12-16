@@ -7,8 +7,11 @@ import { ARTIFACTS } from '../data/artifacts';
 import { CREATURES, STREAK_UPGRADES } from '../data/creatures';
 import { ITEMS } from '../data/items';
 import { MYTHS, WEIRD_SITUATIONS } from '../data/fieldGuide';
+import { PLAYBOOK_TACTICS } from '../data/playbook';
+import { THEOREMS } from '../data/theorems';
 import { ZONE_METAS, useSound, useTheme } from '../hooks/useTheme';
 import { SearchModal } from './SearchModal';
+import { RichText } from './RichText';
 import { OFFICIAL_ASSETS, Sprite } from './Sprite';
 
 export interface TocItem {
@@ -98,7 +101,9 @@ export function DetailPager({
       {prev ? (
         <Link to={prev.to} className="pager-link">
           <span className="pager-dir">← Previous</span>
-          <span className="pager-title">{prev.title}</span>
+          <span className="pager-title">
+            <RichText text={prev.title} />
+          </span>
         </Link>
       ) : (
         <div />
@@ -106,7 +111,9 @@ export function DetailPager({
       {next ? (
         <Link to={next.to} className="pager-link next">
           <span className="pager-dir">Next →</span>
-          <span className="pager-title">{next.title}</span>
+          <span className="pager-title">
+            <RichText text={next.title} />
+          </span>
         </Link>
       ) : (
         <div />
@@ -122,7 +129,9 @@ function getLocationLabel(pathname: string): string {
   if (pathname.startsWith('/artifacts')) return 'Reference · Artifacts';
   if (pathname.startsWith('/animals')) return 'Reference · Animals & Upgrades';
   if (pathname.startsWith('/items')) return 'Reference · Items & Modals';
-  if (pathname.startsWith('/field-guide')) return 'Field Guide';
+  if (pathname.startsWith('/playbook')) return 'Mastery · Expert Playbook';
+  if (pathname.startsWith('/theorems')) return 'Mastery · Formal Theorems';
+  if (pathname.startsWith('/field-guide')) return 'Mastery · Myths & Weird Situations';
   return 'Cinco Paus v1.10';
 }
 
@@ -230,8 +239,22 @@ export function Shell({ children }: { readonly children: ReactNode }) {
           </NavLink>
         </nav>
 
-        <nav className="nav-group" aria-label="Field Guide">
-          <div className="nav-group-label">Field Guide</div>
+        <nav className="nav-group" aria-label="Mastery">
+          <div className="nav-group-label">Mastery</div>
+          <NavLink
+            to="/playbook"
+            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+          >
+            <span>Expert Playbook</span>
+            <span className="nav-link-count">{PLAYBOOK_TACTICS.length}</span>
+          </NavLink>
+          <NavLink
+            to="/theorems"
+            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+          >
+            <span>Formal Theorems</span>
+            <span className="nav-link-count">{THEOREMS.length}</span>
+          </NavLink>
           <NavLink
             to="/field-guide"
             className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
