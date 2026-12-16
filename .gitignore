@@ -22,8 +22,8 @@ spec/oracle_cases/*_backup.*
 .vscode/
 .idea/
 
-# Web docs build, generated Starlight content & extracted copyrighted official game assets
-web/public/assets/official/
+# Web docs build, generated Starlight content & large audio assets (visual sprites/icons tracked for GitHub Pages CI)
+web/public/assets/official/sounds/
 web/public/assets/clean/
 web/src/content/docs/
 web/src/generated/

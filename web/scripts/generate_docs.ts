@@ -23,7 +23,9 @@ const BASE = (process.env.BASE_PATH || '/').replace(/\/+$/, '');
 const spriteMap = spriteMapRaw as unknown as SpriteMap & { readonly title: string; readonly wands: string[] };
 
 const officialWizardDiskPath = path.join(WEB_ROOT, 'public/assets/official/sprites/char0.png');
+const officialSoundsDiskPath = path.join(WEB_ROOT, 'public/assets/official/sounds/art0.mp3');
 const USE_OFFICIAL = process.env.CLEAN_ASSETS !== '1' && fs.existsSync(officialWizardDiskPath);
+const HAS_OFFICIAL_AUDIO = USE_OFFICIAL && fs.existsSync(officialSoundsDiskPath);
 
 function withBase(p: string): string {
   if (!p) return p;
@@ -46,7 +48,7 @@ function buildAssetsManifest(): CleanAssetManifest {
     const zoneKeys: readonly (1 | 2 | 3 | 4 | 5 | 'secret')[] = [1, 2, 3, 4, 5, 'secret'];
     return {
       mode: 'official',
-      hasAudio: true,
+      hasAudio: HAS_OFFICIAL_AUDIO,
       title: String(spriteMap.title),
       wizard: spriteMap.wizard,
       scarecrow: spriteMap.scarecrow,
