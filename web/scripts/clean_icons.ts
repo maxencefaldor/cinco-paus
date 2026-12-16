@@ -13,6 +13,7 @@ export interface CleanAssetManifest {
   readonly effects: Record<string, string>;
   readonly artifacts: Record<string, string>;
   readonly artifactIcons: Record<string, string>;
+  readonly artifactUpgrades: Record<string, string>;
   readonly animalUpgrades: Record<string, string>;
   readonly wands: string[];
   readonly ui: Record<string, string>;
@@ -220,6 +221,20 @@ export function generateCleanRoomAssets(
     artifactIcons[String(i)] = url;
   }
 
+  // 80 Artifact Upgrades (colored by parent Artifact)
+  const artifactUpgrades: Record<string, string> = {};
+  for (let id = 0; id < 80; id++) {
+    const accent = artifactPalette[Math.floor(id / 8) % artifactPalette.length];
+    artifactUpgrades[String(id)] = writeSvg(
+      cleanDir,
+      `artifact-upgrade-${id}.svg`,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <rect x="2" y="2" width="28" height="28" rx="6" fill="#f8fafc" stroke="${accent}" stroke-width="2"/>
+  <text x="16" y="20.5" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700" fill="${accent}">U${id}</text>
+</svg>`,
+    );
+  }
+
   // 20 Streak Animal Upgrades
   const animalUpgrades: Record<string, string> = {};
   for (const upg of upgrades) {
@@ -364,6 +379,7 @@ export function generateCleanRoomAssets(
       effects: effectsMap,
       artifacts,
       artifactIcons,
+      artifactUpgrades,
       animalUpgrades,
       wands,
       ui,

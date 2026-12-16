@@ -161,6 +161,36 @@ header.header {
   margin: 0 0 1.25rem;
 }
 
+/* Artifact Detail Dual Icon Cluster & Upgrade Icon Row */
+.cp-banner-icons {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+.cp-upgrade-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  margin: 0 0 1rem;
+}
+
+.cp-upgrade-row .cp-quote {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+/* Game Modal Sprite Strip */
+.cp-modal-sprites {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.45rem 0 0.85rem;
+}
+
 /* Detail Page Header Banner (Sprite + PT name + Spec Bar + Sound) */
 .cp-detail-banner {
   display: flex;

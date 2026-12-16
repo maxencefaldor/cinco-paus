@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHAPTERS } from '../src/data/chapters';
+import { CODE_DOCS } from '../src/data/codeDocs';
 import { EFFECTS } from '../src/data/effects';
 import { ARTIFACTS } from '../src/data/artifacts';
 import { CREATURES, STREAK_UPGRADES } from '../src/data/creatures';
@@ -57,6 +58,7 @@ function buildAssetsManifest(): CleanAssetManifest {
       effects: { ...spriteMap.effects },
       artifacts: { ...spriteMap.artifacts },
       artifactIcons: { ...spriteMap.artifactIcons },
+      artifactUpgrades: { ...spriteMap.artifactUpgrades },
       animalUpgrades: { ...spriteMap.animalUpgrades },
       wands: [...spriteMap.wands],
       ui: { ...spriteMap.ui },
@@ -119,6 +121,7 @@ export interface GeneratedAssets {
   readonly effects: Readonly<Record<string, string>>;
   readonly artifacts: Readonly<Record<string, string>>;
   readonly artifactIcons: Readonly<Record<string, string>>;
+  readonly artifactUpgrades: Readonly<Record<string, string>>;
   readonly animalUpgrades: Readonly<Record<string, string>>;
   readonly wands: readonly string[];
   readonly ui: Readonly<Record<string, string>>;
@@ -137,11 +140,24 @@ export const GENERATED_ASSETS: GeneratedAssets = ${JSON.stringify(manifest, null
 
 function writeSidebarJson(): void {
   const orderedChapters = [...CHAPTERS].sort((a, b) => a.order - b.order);
+  const gettingStarted = CODE_DOCS.filter((d) => d.sectionGroup === 'getting-started');
+  const codebaseApi = CODE_DOCS.filter((d) => d.sectionGroup === 'codebase-api');
+
   const sidebar = [
     {
-      label: 'Documentation',
+      label: 'Getting Started',
       items: [
         { label: 'Overview', slug: 'index' },
+        ...gettingStarted.map((d) => ({ label: d.sidebarLabel, slug: d.slug })),
+      ],
+    },
+    {
+      label: 'Codebase & API',
+      items: codebaseApi.map((d) => ({ label: d.sidebarLabel, slug: d.slug })),
+    },
+    {
+      label: 'Game Guide',
+      items: [
         ...orderedChapters.map((ch) => ({
           label: `${String(ch.order).padStart(2, '0')}. ${ch.title}`,
           slug: `guide/${ch.slug}`,
@@ -155,7 +171,7 @@ function writeSidebarJson(): void {
       ],
     },
     {
-      label: 'Reference',
+      label: 'Game Reference',
       items: [
         { label: `Wand Effects (${EFFECTS.length})`, slug: 'effects' },
         { label: `Artifacts & Upgrades (${ARTIFACTS.length})`, slug: 'artifacts' },
@@ -243,6 +259,15 @@ function resolveSpriteToken(tokenBody: string): { src: string; alt: string } | n
     const idx = Number(arg);
     const art = ARTIFACTS[idx];
     return { src: ASSETS.artifactIcons[arg] ?? ASSETS.ui.emblem, alt: art ? art.nameEn : `Artifact #${idx}` };
+  }
+  if (kind === 'artifactUpgrade') {
+    const idx = Number(arg);
+    const parent = ARTIFACTS[Math.floor(idx / 8)];
+    const upg = parent?.upgrades.find((u) => u.id === idx);
+    return {
+      src: ASSETS.artifactUpgrades[arg] ?? ASSETS.ui.emblem,
+      alt: upg ? cleanName(upg.nameEn) : `Artifact Upgrade #${idx}`,
+    };
   }
   if (kind === 'upgrade') {
     const idx = Number(arg);
@@ -336,6 +361,17 @@ function toMdxInline(input: string, inTable = false): string {
       }
     }
 
+    // 4b. Internal Markdown link `](/...)` -> prefix with `withBase`
+    if (input[i] === ']' && input[i + 1] === '(' && input[i + 2] === '/' && input[i + 3] !== '/') {
+      const end = input.indexOf(')', i + 2);
+      if (end !== -1) {
+        const rawTarget = input.slice(i + 2, end);
+        out += `](${withBase(rawTarget)})`;
+        i = end + 1;
+        continue;
+      }
+    }
+
     // 5. Bare MDX-hazardous characters in plain text
     const ch = input[i];
     if (ch === '<') {
@@ -359,11 +395,12 @@ function toMdxInline(input: string, inTable = false): string {
   return out;
 }
 
-function renderCodeFence(code: string, title?: string): string {
+function renderCodeFence(code: string, title?: string, lang = 'text'): string {
   const clean = code.replace(/\r\n/g, '\n').trimEnd();
   const fence = clean.includes('```') ? '````' : '```';
+  const safeLang = lang.trim() || 'text';
   const meta = title ? ` title=${JSON.stringify(stripInlineMarkup(title))}` : '';
-  return `${fence}text${meta}\n${clean}\n${fence}`;
+  return `${fence}${safeLang}${meta}\n${clean}\n${fence}`;
 }
 
 function renderMathBlock(latex: string, caption?: string): string {
@@ -536,7 +573,7 @@ function renderBlocks(
         break;
       }
       case 'code':
-        parts.push(renderCodeFence(block.code, block.caption));
+        parts.push(renderCodeFence(block.code, block.caption, block.lang));
         break;
       case 'math':
         parts.push(renderMathBlock(block.latex, block.caption));
@@ -603,21 +640,27 @@ function writeDoc(relPath: string, content: string): void {
 
 function generateHomePage(): void {
   const orderedChapters = [...CHAPTERS].sort((a, b) => a.order - b.order);
-  const firstChapter = orderedChapters[0];
+  const firstCodeDoc = CODE_DOCS[0];
   const totalArtifactUpgrades = ARTIFACTS.reduce((acc, a) => acc + a.upgrades.length, 0);
 
   const fm = buildFrontmatter({
-    title: 'Documentation',
+    title: 'Overview',
     description:
-      'Complete mechanics documentation, formal mathematical proofs, tactical rules, and full reference catalog for Cinco Paus v1.10.',
+      'Complete codebase documentation, Rust and Python/JAX API reference, Bayesian solver guide, oracle verification harness, and Cinco Paus v1.10 Game Guide and Reference.',
     prev: false,
-    next: firstChapter
+    next: firstCodeDoc
       ? {
-          label: `01. ${firstChapter.title}`,
-          link: `/guide/${firstChapter.slug}/`,
+          label: firstCodeDoc.sidebarLabel,
+          link: `/${firstCodeDoc.slug}/`,
         }
       : false,
   });
+
+  const codeDocRows: string[][] = CODE_DOCS.map((doc) => [
+    `<span class="cp-badge">${doc.sectionGroup === 'getting-started' ? 'Guide' : 'API'}</span>`,
+    `<span class="cp-nowrap">[${doc.sidebarLabel}](${withBase(`/${doc.slug}/`)})</span>`,
+    toMdxInline(doc.description, true),
+  ]);
 
   const ruleOfFiveRows = [
     [
@@ -656,7 +699,7 @@ function generateHomePage(): void {
     [
       '<span class="cp-mono-val">07</span>',
       `<span class="cp-nowrap">[Mathematical Proofs](${withBase('/theorems/')})</span>`,
-      `All ${THEOREMS.length} exact theorems derived from 60,000+ simulated Zones and 973 live oracle traces, paired with interactive calculators.`,
+      `All ${THEOREMS.length} exact theorems derived from 60,000+ simulated Zones and verified live oracle traces, paired with interactive calculators.`,
     ],
     [
       '<span class="cp-mono-val">08</span>',
@@ -693,30 +736,90 @@ function generateHomePage(): void {
     '',
     `<div class="cp-hero-logo-wrap not-content"><img src="${escAttr(withBase(ASSETS.title))}" alt="Cinco Paus" class="cp-hero-logo pixel-art" /></div>`,
     '',
-    'Complete technical mechanics reference for Michael Brough’s **Cinco Paus v1.10** (`1.91`). Guide the Wizard across five 5×5 Zones with five unidentified Wands, each holding five sequential Effects sampled from fifty possibilities.',
+    '`cinco-paus` is a bit-for-bit deterministic Rust simulator (`cinco-core`), PyO3/Rayon/JAX RL environment (`cinco-py` and `cinco_paus`), sound Bayesian belief tracker and determinized lookahead solver, lossless `.monkeystate` differential oracle harness (`cinco-oracle` and `scripts/`), and complete v1.10 (`1.91`) Game Guide and Reference for Michael Brough’s **Cinco Paus**.',
     '',
-    'Every Wall threshold, Wand sampling ban, Animal pathfinding tie-break, Treasure deck distribution, and Artifact upgrade in this documentation is verified directly against 973 live v1.10 execution traces.',
+    'Every Wall threshold, Wand sampling ban, Animal pathfinding tie-break, Treasure deck draw, Artifact upgrade, and 32-bit Monkey X LCG `Seed` transition is verified against live `CincoPaus.app` execution traces in `spec/traces/*.jsonl`.',
+    '',
+    '## Codebase Documentation',
+    '',
+    '| Section | Page | Scope |',
+    '| --- | --- | --- |',
+    ...codeDocRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
+    '',
+    '## Game Guide',
+    '',
+    '| # | Chapter | Scope |',
+    '| --- | --- | --- |',
+    ...docRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
+    '',
+    '## Game Reference',
+    '',
+    '| Catalog | Entries | Contents |',
+    '| --- | --- | --- |',
+    ...refRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
     '',
     '## The Rule of Five',
     '',
     '| Pillar | Rule |',
     '| --- | --- |',
     ...ruleOfFiveRows.map((r) => `| ${r[0]} | ${r[1]} |`),
-    '',
-    '## Documentation',
-    '',
-    '| # | Section | Scope |',
-    '| --- | --- | --- |',
-    ...docRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
-    '',
-    '## Reference Catalogs',
-    '',
-    '| Catalog | Entries | Contents |',
-    '| --- | --- | --- |',
-    ...refRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
   ].join('\n');
 
   writeDoc('index.mdx', body);
+}
+
+function generateCodeDocs(): void {
+  const orderedChapters = [...CHAPTERS].sort((a, b) => a.order - b.order);
+  const firstChapter = orderedChapters[0];
+
+  CODE_DOCS.forEach((doc, idx) => {
+    const prev =
+      idx > 0
+        ? {
+            label: CODE_DOCS[idx - 1].sidebarLabel,
+            link: `/${CODE_DOCS[idx - 1].slug}/`,
+          }
+        : { label: 'Overview', link: '/' };
+    const next =
+      idx < CODE_DOCS.length - 1
+        ? {
+            label: CODE_DOCS[idx + 1].sidebarLabel,
+            link: `/${CODE_DOCS[idx + 1].slug}/`,
+          }
+        : firstChapter
+          ? {
+              label: `01. ${firstChapter.title}`,
+              link: `/guide/${firstChapter.slug}/`,
+            }
+          : false;
+
+    const imports = { widgets: new Set<string>(), board: false };
+    const sectionsMdx = doc.sections
+      .map((sec) => `## ${toMdxInline(sec.heading)}\n\n${renderBlocks(sec.blocks, imports)}`)
+      .join('\n\n');
+
+    const depth = doc.slug.split('/').length - 1;
+    const importLines = buildComponentImports(depth, imports);
+    const fm = buildFrontmatter({
+      title: doc.title,
+      description: doc.description,
+      prev,
+      next,
+      tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
+    });
+
+    const parts = [
+      fm,
+      ...(importLines ? ['', importLines] : []),
+      ...(doc.specBar && doc.specBar.length > 0 ? ['', renderSpecBar(doc.specBar)] : []),
+      '',
+      doc.intro.map((p) => toMdxInline(p)).join('\n\n'),
+      '',
+      sectionsMdx,
+    ];
+
+    writeDoc(`${doc.slug}.mdx`, parts.join('\n'));
+  });
 }
 
 const CHAPTER_SPRITE_STRIPS: Readonly<Record<number, () => readonly { src: string; alt: string }[]>> = {
@@ -766,6 +869,7 @@ const CHAPTER_SPRITE_STRIPS: Readonly<Record<number, () => readonly { src: strin
 
 function generateChapters(): void {
   const ordered = [...CHAPTERS].sort((a, b) => a.order - b.order);
+  const lastCodeDoc = CODE_DOCS[CODE_DOCS.length - 1];
 
   ordered.forEach((chapter, idx) => {
     const prev =
@@ -774,7 +878,9 @@ function generateChapters(): void {
             label: `${String(ordered[idx - 1].order).padStart(2, '0')}. ${ordered[idx - 1].title}`,
             link: `/guide/${ordered[idx - 1].slug}/`,
           }
-        : { label: 'Overview', link: '/' };
+        : lastCodeDoc
+          ? { label: lastCodeDoc.sidebarLabel, link: `/${lastCodeDoc.slug}/` }
+          : { label: 'Overview', link: '/' };
     const next =
       idx < ordered.length - 1
         ? {
@@ -1244,13 +1350,18 @@ function generateArtifactPages(): void {
 
   const rows = ARTIFACTS.map((art) => {
     const sprite = inlineImgTag(ASSETS.artifacts[String(art.id)] ?? ASSETS.ui.emblem, art.nameEn, 34);
+    const abilityIcon = inlineImgTag(
+      ASSETS.artifactIcons[String(art.id)] ?? ASSETS.ui.emblem,
+      `${art.nameEn} icon`,
+      26,
+    );
     const ptLine = !sameName(art.nameEn, art.namePt)
       ? `<span class="cp-pt-line">${escHtmlText(cleanName(art.namePt))}</span>`
       : '';
     return [
       `<span class="cp-mono-val cp-nowrap">#${art.id}</span>`,
       `<span class="cp-nowrap">${sprite} [${art.nameEn}](${withBase(`/artifacts/${art.slug}/`)})</span>${ptLine}`,
-      `<span class="cp-nowrap">${escHtmlText(art.activation)}</span>`,
+      `<span class="cp-nowrap">${abilityIcon} ${escHtmlText(art.activation)}</span>`,
       `<span class="cp-mono-val">${art.upgrades.length}</span>`,
       toMdxInline(art.summary, true),
     ];
@@ -1294,6 +1405,7 @@ function generateArtifactPages(): void {
     });
 
     const spriteSrc = ASSETS.artifacts[String(art.id)] ?? ASSETS.ui.emblem;
+    const abilityIconSrc = ASSETS.artifactIcons[String(art.id)] ?? ASSETS.ui.emblem;
     const ptHtml = !sameName(art.nameEn, art.namePt)
       ? `<div class="cp-detail-pt">${escHtmlText(art.namePt)}</div>`
       : '';
@@ -1303,9 +1415,14 @@ function generateArtifactPages(): void {
       { label: 'Upgrades', value: String(art.upgrades.length), mono: true },
     ]);
 
+    const bannerIcons =
+      abilityIconSrc !== spriteSrc
+        ? `<div class="cp-banner-icons">${wellImgTag(spriteSrc, art.nameEn, 64, true)}${wellImgTag(abilityIconSrc, `${art.nameEn} ability icon`, 40)}</div>`
+        : wellImgTag(spriteSrc, art.nameEn, 64, true);
+
     const banner = [
       '<div class="cp-detail-banner not-content">',
-      wellImgTag(spriteSrc, art.nameEn, 64, true),
+      bannerIcons,
       '<div class="cp-detail-banner-body">',
       ptHtml,
       specBar,
@@ -1324,10 +1441,13 @@ function generateArtifactPages(): void {
       .map((upg) => {
         const upgEn = cleanName(upg.nameEn);
         const upgPt = !sameName(upg.nameEn, upg.namePt) ? ` (${toMdxInline(cleanName(upg.namePt))})` : '';
+        const upgIconSrc = ASSETS.artifactUpgrades[String(upg.id)] ?? ASSETS.ui.emblem;
+        const quoteHtml = renderQuote(upg.textPt, upg.textEn);
+        const upgHeader = `<div class="cp-upgrade-row not-content">${wellImgTag(upgIconSrc, upgEn, 40)}${quoteHtml}</div>`;
         return [
           `### #${upg.id} ${toMdxInline(upgEn)}${upgPt}`,
           '',
-          renderQuote(upg.textPt, upg.textEn),
+          upgHeader,
           '',
           toMdxInline(upg.summary),
           ...(upg.note ? ['', renderAside('note', 'Edge Case', [upg.note])] : []),
@@ -1642,12 +1762,44 @@ function generateItemPages(): void {
     ];
   });
 
+  const modalSpriteStrips: Readonly<Record<string, readonly { src: string; alt: string }[]>> = {
+    'five-gem-artifact-choice': [
+      { src: ASSETS.items['1'], alt: 'Gem' },
+      { src: ASSETS.artifacts['0'], alt: 'Haruspex' },
+      { src: ASSETS.artifacts['1'], alt: 'Long Hand' },
+    ],
+    'artifact-upgrade': [
+      { src: ASSETS.ui.secretDoor, alt: 'Secret Door' },
+      { src: ASSETS.items['1'], alt: 'Gem' },
+      { src: ASSETS.artifactUpgrades['15'] ?? ASSETS.ui.emblem, alt: 'Upgrade Choice' },
+    ],
+    'secret-room-treasure-choice': [
+      { src: ASSETS.ui.secretDoor, alt: 'Secret Door' },
+      { src: ASSETS.items['4'], alt: 'Chest' },
+      { src: ASSETS.items['1'], alt: 'Gem' },
+    ],
+    'maxed-five-gem-treasure-choice': [
+      { src: ASSETS.items['1'], alt: 'Gem' },
+      { src: ASSETS.items['4'], alt: 'Chest' },
+      { src: ASSETS.items['2'], alt: 'Potion' },
+      { src: ASSETS.items['3'], alt: 'Book' },
+    ],
+  };
+
   const modalsMdx = MODALS.map((modal) => {
     const ptSuffix = !sameName(modal.title, modal.titlePt)
       ? ` *(${toMdxInline(modal.titlePt)})*`
       : '';
+    const icons = modalSpriteStrips[modal.id] ?? [];
+    const stripHtml =
+      icons.length > 0
+        ? `<div class="cp-modal-sprites not-content">${icons
+            .map((ic) => wellImgTag(ic.src, ic.alt, 34))
+            .join('')}</div>`
+        : '';
     return [
       `### ${toMdxInline(modal.title)}${ptSuffix}`,
+      ...(stripHtml ? ['', stripHtml] : []),
       '',
       `**Trigger:** ${toMdxInline(modal.trigger)}`,
       '',
@@ -1765,6 +1917,7 @@ function main(): void {
   fs.mkdirSync(DOCS_DIR, { recursive: true });
 
   generateHomePage();
+  generateCodeDocs();
   generateChapters();
   generatePlaybookPages();
   generateTheoremPages();

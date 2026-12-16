@@ -27,6 +27,10 @@ export function getArtifactIcon(id: number): string {
   return GENERATED_ASSETS.artifactIcons[String(id)] ?? GENERATED_ASSETS.ui.emblem ?? '';
 }
 
+export function getArtifactUpgradeSprite(id: number): string {
+  return GENERATED_ASSETS.artifactUpgrades[String(id)] ?? GENERATED_ASSETS.ui.emblem ?? '';
+}
+
 export function getCreatureSprite(spriteKey: string): string {
   if (spriteKey === 'wizard') return GENERATED_ASSETS.wizard;
   if (spriteKey === 'scarecrow') return GENERATED_ASSETS.scarecrow;
@@ -94,6 +98,10 @@ export function resolveSpriteToken(tokenBody: string): { src: string; alt: strin
   if (kind === 'artifactIcon') {
     const idx = Number(arg);
     return { src: getArtifactIcon(idx), alt: `Artifact #${idx}` };
+  }
+  if (kind === 'artifactUpgrade') {
+    const idx = Number(arg);
+    return { src: getArtifactUpgradeSprite(idx), alt: `Artifact Upgrade #${idx}` };
   }
   if (kind === 'upgrade') {
     const idx = Number(arg);

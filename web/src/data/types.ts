@@ -212,7 +212,7 @@ export type ChapterBlock =
       readonly title: string;
       readonly paragraphs: readonly string[];
     }
-  | { readonly type: 'code'; readonly caption?: string; readonly code: string }
+  | { readonly type: 'code'; readonly caption?: string; readonly lang?: string; readonly code: string }
   | { readonly type: 'math'; readonly caption?: string; readonly latex: string }
   | {
       readonly type: 'table';
@@ -295,6 +295,21 @@ export interface GuideChapter {
   readonly sections: readonly ChapterSection[];
 }
 
+export interface CodeDocPage {
+  readonly slug: string;
+  readonly sidebarLabel: string;
+  readonly title: string;
+  readonly description: string;
+  readonly sectionGroup: 'getting-started' | 'codebase-api';
+  readonly specBar?: readonly {
+    readonly label: string;
+    readonly value: string;
+    readonly mono?: boolean;
+  }[];
+  readonly intro: readonly string[];
+  readonly sections: readonly ChapterSection[];
+}
+
 export interface SpriteMap {
   readonly title: Record<string, string>;
   readonly wizard: string;
@@ -304,6 +319,7 @@ export interface SpriteMap {
   readonly effects: Record<string, string>;
   readonly artifacts: Record<string, string>;
   readonly artifactIcons: Record<string, string>;
+  readonly artifactUpgrades: Record<string, string>;
   readonly animalUpgrades: Record<string, string>;
   readonly ui: Record<string, string>;
   readonly sounds: {

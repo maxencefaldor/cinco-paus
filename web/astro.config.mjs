@@ -20,9 +20,25 @@ const logoSrc = useOfficialLogo
 
 const defaultSidebar = [
   {
-    label: 'Documentation',
+    label: 'Getting Started',
     items: [
       { label: 'Overview', slug: 'index' },
+      { label: 'Installation & Quickstart', slug: 'project/quickstart' },
+      { label: 'Architecture & Ontology', slug: 'project/architecture' },
+    ],
+  },
+  {
+    label: 'Codebase & API',
+    items: [
+      { label: 'Rust Core (cinco-core)', slug: 'api/rust-core' },
+      { label: 'Python & JAX RL API', slug: 'api/python-rl' },
+      { label: 'Bayesian Belief & GOFAI Solver', slug: 'api/solver' },
+      { label: 'Oracle Harness & Verification', slug: 'api/oracle' },
+    ],
+  },
+  {
+    label: 'Game Guide',
+    items: [
       { label: '01. Turn Structure', slug: 'guide/turn-structure' },
       { label: '02. Wands & Deduction', slug: 'guide/wands-and-deduction' },
       { label: '03. Beams, Walls & Zones', slug: 'guide/beams-and-geometry' },
@@ -34,7 +50,7 @@ const defaultSidebar = [
     ],
   },
   {
-    label: 'Reference',
+    label: 'Game Reference',
     items: [
       { label: 'Wand Effects (50)', slug: 'effects' },
       { label: 'Artifacts & Upgrades (10)', slug: 'artifacts' },
