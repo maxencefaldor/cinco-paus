@@ -9,32 +9,33 @@ export const ITEMS: readonly ItemEntry[] = [
     scoreValue: '+1 pt',
     isTreasure: false,
     summary:
-      'Awards 1 Score and immediately unlocks all purple Locks in the current Zone; if the Zone is already unlocked, it instead stores 1 Key (up to 5) toward opening a Secret Door.',
+      'Awards 1 Score and unlocks all purple Locks in the current Zone. If the Zone is already unlocked, it stores 1 Key (up to 5) for a Secret Door.',
     explanation: [
-      'Every normal Zone and every Secret Room spawns one Key on an open tile alongside one locked Treasure surrounded by purple Locks. Walking onto the Key (or pulling it in with Collection or Long Hand) always awards 1 Score.',
-      'What happens next depends strictly on whether the current Zone’s Treasure is still locked. If the Zone still has an active locked Treasure, picking up the Key immediately opens every purple Lock in the room — including all the shortcut Locks in Zone 4 — and does NOT add a Key to your Secret Door counter. You only bank +1 Key toward a Secret Door (capped at 5 Keys across your Streak) when the Zone is already unlocked.',
-      'That rule creates one of Cinco Paus’s most rewarding tactical puzzles. If you bypass the Locks first — for example, by grabbing the locked Treasure directly with Collection, Teleport, or Long Hand, or by breaking a wall into it with Demolition — every Lock in the Zone pops open automatically, turning the untouched Key on the floor into a free stored Key for the Secret Door!',
-      'Finally, note why the Key is an Item (id 0) rather than a Treasure: Keys never appear in the per-Zone Treasure deck or the extra-Treasure bag, and the single Key placed during Zone generation does not count against the 10-extra-Treasure cap. Even so, Polymorph (Effect 23) can roll a Key when transforming any floor Item, and Duplicate (Effect 24) can copy a Key if cap space remains.',
+      'Every normal Zone and every Secret Room spawns one Key on an open tile and one locked Treasure behind purple Locks. Picking up the Key by walking, Collection, or Long Hand always awards 1 Score.',
+      'If the current Zone still has an active locked Treasure, picking up the Key opens every purple Lock in the Zone, including shortcut Locks in Zone 4. This action stores 0 Keys.',
+      'If the Zone is already unlocked, picking up the Key stores 1 Key toward a Secret Door. Stored Keys persist across Zones and Games up to a hard cap of 5.',
+      'Bypassing the Locks first opens every Lock automatically. When you collect the locked Treasure with Collection, Teleport, or Long Hand, or break a Wall into it with Demolition, the untouched floor Key becomes a stored Key.',
+      'Key is an Item (id 0), not a Treasure. Keys never appear in `zone_deck` or `extra_deck`, and the generated Key does not count against the 10-extra-Treasure cap. However, Polymorph (Effect 23) can roll a Key, and Duplicate (Effect 24) can copy one if cap space remains.',
     ],
     pseudocode: `on collect Key:
   score += 1
   if Zone still has an active locked_treasure:
-    unlock_all_locks()            // opens every purple Lock; stores 0 Keys!
+    unlock_all_locks()        // opens all Locks; stores 0 Keys
     locked_treasure = None
   else if keys < 5:
-    keys += 1                     // stored across Zones & Games toward 5-Key Secret Door
-  // (If keys == 5 already, you still keep the +1 Score)`,
+    keys += 1                 // saved across Zones/Games (cap 5)
+  // At 5 Keys, pickup still awards +1 Score`,
     quirks: [
-      'A Key never unlocks a Zone AND stores itself on the same pickup — it only stores if the Zone is already unlocked. The sole exception is Long Hand Upgrade 13 (The Key), which both opens all active Locks and stores +1 Key simultaneously.',
-      'Stored Keys carry across Zone Exits and across Zone 5 Victory into future Games of your Streak, capped hard at 5 Keys. Extra Keys collected while holding 5/5 Keys still award +1 Score.',
-      'Polymorph (Effect 23) rolls uniformly across all five floor Item IDs (0–4) excluding the current type, so it CAN transform a Gem, Potion, Book, or Chest into a Key.',
-      'Although a Key is not drawn from the Treasure bags, Collection (Effect 35) and Long Hand (Artifact 1) both pick up Keys normally, and duplicating a Key with Duplicate (Effect 24) counts against the Zone’s 10-extra-Treasure cap.',
-      'A hostile Streak Animal carrying Wand with Collection (#8) can permanently destroy the Zone’s Key from across the room — or accidentally unlock the Zone for you by destroying the locked Treasure.',
+      'A Key never unlocks a Zone and stores itself on the same pickup. The sole exception is Long Hand Upgrade 13 (The Key), which opens all active Locks and stores 1 Key together.',
+      'Stored Keys carry across Zone Exits and Zone 5 Victory up to a cap of 5. Extra Keys picked up at 5 Keys still award 1 Score.',
+      'Polymorph (Effect 23) rolls uniformly across all five floor Item IDs (0 to 4) excluding the current type. It can turn a Gem, Potion, Book, or Chest into a Key.',
+      'Collection (Effect 35) and Long Hand (Artifact 1) pick up Keys normally. Duplicating a Key with Duplicate (Effect 24) uses 1 slot of the 10-extra-Treasure cap.',
+      'A Foe carrying Wand with Collection (#8) can destroy the floor Key from across the Zone. If it destroys the locked Treasure instead, it unlocks the Zone for you.',
     ],
     strategy: [
-      'Whenever you want to reach the Secret Room, look for ways to unlock the Zone before touching the Key: Collection (35), Demolition (31), Teleport (20), Teleport Other (21), Time Warp (27), Permutation Sphere, Long Hand, and Artifact Open upgrades all turn the room’s Key into a stored Key.',
-      'In Zone 4, remember that grabbing the Key collapses nearly four purple Locks at once, dramatically shortening the walking route — fire Hidden Treasure (Effect 37) before picking up the Key, and fire The Pillar (Effect 38) afterward.',
-      'Duplicating a Key on an already-unlocked floor (or warping a spare Key across a Zone Exit with Time Warp) is a fast way to hit 5 Keys without giving up the locked Treasure.',
+      'Unlock the Zone before touching the Key to bank Keys for a Secret Room. Use Collection (35), Demolition (31), Teleport (20), Teleport Other (21), Time Warp (27), Permutation Sphere, Long Hand, or Artifact Open upgrades.',
+      'In Zone 4, picking up the Key removes nearly four purple Locks at once. Cast Hidden Treasure (Effect 37) before unlocking, and cast The Pillar (Effect 38) afterward.',
+      'Use Duplicate (24) on a Key in an unlocked Zone, or move a spare Key across an Exit with Time Warp (27), to reach 5 Keys faster.',
     ],
     traceIds: [
       'tb_o43_05_pickup_key',
@@ -49,14 +50,15 @@ export const ITEMS: readonly ItemEntry[] = [
     slug: 'gem',
     namePt: 'A Gema',
     nameEn: 'The Gem',
-    scoreValue: '+1 pt (+1 Gem)',
+    scoreValue: '+1 pt',
     isTreasure: true,
     summary:
-      'Awards 1 Score and stores 1 Gem across your Streak; every 5 stored Gems automatically open a progression choice for Artifacts, Artifact Upgrades, or late-Streak Chests.',
+      'Awards 1 Score and stores 1 Gem across your Streak. Every 5 stored Gems open a choice modal for Artifacts, Artifact Upgrades, or Stage-3 Treasures.',
     explanation: [
-      'Gems are the long-term currency of Cinco Paus. Picking up a Gem immediately adds 1 to your Score and increments your Gem counter, which persists across every Zone and carries straight across Victory from Game to Game during a Streak.',
-      'Whenever you end a turn holding 5 or more Gems (with no other dialog open), the game automatically spends 5 Gems and opens a progression modal. While you own fewer than 5 Artifacts, it offers a choice between two new Artifacts; once you hold 5 Artifacts, it upgrades one of them; and once all 5 Artifacts are completely maxed at 4 upgrades each, every 5 Gems offer a Treasure choice whose third card is a 5-point Chest!',
-      'Gems also fuel several powerful "Expensive" (Caro) abilities — such as Expensive Kill (Effect 48), Long Hand’s Extra Gem, Recharge Lantern’s Expensive Identify, Permutation Sphere’s and Escape Cloak’s Expensive Cover, Frog Statue’s Expensive Rooster, Mushrooms’ Expensive Connect, and Trash Rod’s Expensive Recycle.',
+      'Picking up a Gem awards 1 Score and adds 1 to your stored Gem counter. Stored Gems persist across Zone Exits and across Zone 5 Victory throughout your Streak.',
+      'When a turn ends with 5 or more stored Gems and no modal is open, the game spends 5 Gems and opens a progression modal. Below 5 owned Artifacts, it offers 2 new Artifacts. With 5 owned Artifacts, it upgrades an unmaxed Artifact.',
+      'Once all 5 owned Artifacts hold 4 upgrades each (20 total upgrades), every 5 Gems open a Treasure Choice modal whose third card is a 5-point Chest.',
+      'Stored Gems also pay for Expensive (Caro) Effects and upgrades: Expensive Kill (48), Long Hand Extra Gem, Recharge Lantern Expensive Identify, Permutation Sphere and Escape Cloak Expensive Cover, Frog Statue Expensive Rooster, Mushrooms Expensive Connect, and Trash Rod Expensive Recycle.',
     ],
     pseudocode: `on collect Gem:
   score += 1
@@ -64,19 +66,22 @@ export const ITEMS: readonly ItemEntry[] = [
 
 at end of turn (if gems >= 5 and no modal is open):
   gems -= 5
-  if owned_artifacts < 5:        open Stage 1 Artifact Choice (2 Artifacts)
-  else if any Artifact unmaxed:  open Stage 2 Artifact Upgrade
-  else (all 5 Artifacts maxed):  open Stage 3 Treasure Choice (2 Potions / 2 Books / 1 Chest)`,
+  if owned_artifacts < 5:
+    open Stage 1 Artifact Choice (2 Artifacts)
+  else if any Artifact has < 4 upgrades:
+    open Stage 2 Artifact Upgrade
+  else:
+    open Stage 3 Treasure Choice (2 Potions / 2 Books / Chest)`,
     quirks: [
-      'Because you keep the +1 pickup point and every 5 Gems can convert into a +5-point Chest once all 5 Artifacts are maxed (Stage 3), each Gem has an exact long-run score floor of 2.00 points — meaning spending a stored Gem carries a 1.00-point opportunity cost at Stage 3.',
-      'The 5-Gem modal is checked at the END of the turn (after the Animal turn phase and reinforcement timer, or immediately after an Instant cast), so spending a Gem on Expensive Kill or Expensive Cover during the same turn can keep you below 5 Gems.',
-      'Long Hand Upgrade 11 (Extra Gem) stores +2 Gems on a single Gem pickup (and can push you from 3 straight to 5 Gems to open the modal immediately!).',
-      'Every fresh five-Zone Game’s locked Treasure bag contains exactly 1 Gem, 1 Potion, 2 Books, and 1 Chest.',
+      'At Stage 3, 5 Gems convert into a 5-point Chest in addition to the 1 pickup Score per Gem. Each Gem has an exact floor of 2.00 points, so spending 1 stored Gem has a 1.00-point opportunity cost.',
+      'The 5-Gem check runs at turn end, after the Animal phase and 24-Action timer (or after an Instant cast). Spending a Gem on Expensive Kill or Expensive Cover during that turn can keep you below 5 Gems.',
+      'Long Hand Upgrade 11 (Extra Gem) stores 2 Gems from one pickup. Moving from 3 to 5 Gems triggers the modal on that turn.',
+      'Every fresh 5-Zone `zone_deck` contains 1 Gem, 1 Potion, 2 Books, and 1 Chest.',
     ],
     strategy: [
-      'Early in a Streak (Stages 1 and 2), Gems are extraordinarily valuable because every five Gems unlock a permanent Artifact or Artifact Upgrade — avoid burning stored Gems casually on minor fights.',
-      'Once all 5 Artifacts are maxed (Stage 3), treat stored Gems as liquid 1-point fuel: spending 1 Gem on Expensive Kill against a Rooster (+2.25 avg loot and up to 3 Health saved) or on Trash Rod Upgrade 77 (double-recycling two strong Artifacts) is massively profitable.',
-      'Remember that Gems are drawn from the same 5-bag extra-Treasure deck as Potions, Books, and Chests (1 or 2 per five draws).',
+      'In Stages 1 and 2, save stored Gems for permanent Artifacts and Artifact Upgrades instead of spending them on minor fights.',
+      'At Stage 3, spend stored Gems when a single Gem nets more than 1 point of value. Examples include Expensive Kill (48) on a Rooster (+2.25 average loot and up to 3 Health saved) and Trash Rod Upgrade 77.',
+      'Track `extra_deck` draws: each 5-card refill contains 1 or 2 Gems alongside Potions, Books, and Chests.',
     ],
     traceIds: [
       'tb2_13_south_gem5',
@@ -91,13 +96,14 @@ at end of turn (if gems >= 5 and no modal is open):
     slug: 'potion',
     namePt: 'A Poção',
     nameEn: 'The Potion',
-    scoreValue: '+1 pt (+1 Health)',
+    scoreValue: '+1 pt',
     isTreasure: true,
     summary:
-      'Awards 1 Score, restores 1 Health to the Wizard (up to maximum 5), and immediately cures Wizard Toxic poison even at full Health.',
+      'Awards 1 Score, restores 1 Health to the Wizard (up to 5), and cures Wizard Toxic even at full Health.',
     explanation: [
-      'Potions keep your Streak alive. Walking onto a Potion (or collecting it remotely with Collection or Long Hand) immediately grants 1 Score and restores 1 Health up to your maximum of 5.',
-      'Just as importantly in longer Streaks, drinking a Potion cures the Wizard’s 10-action Toxic status completely — even if you are already sitting at 5/5 Health when you pick it up. You are guaranteed exactly one locked Potion in the main Zone deck of every five-Zone Game, plus 1 or 2 Potions per five draws from the extra-Treasure bag.',
+      'Collecting a Potion by walking, Collection, or Long Hand awards 1 Score and restores 1 Health to the Wizard, capped at 5 Health.',
+      'Picking up a Potion always cures Wizard Toxic and resets its 10-Action counter to 0, even when the Wizard is already at 5 Health.',
+      'Every fresh 5-Zone `zone_deck` contains 1 locked Potion. Each 5-card refill of `extra_deck` contains 1 or 2 Potions.',
     ],
     pseudocode: `on collect Potion:
   score += 1
@@ -106,17 +112,17 @@ at end of turn (if gems >= 5 and no modal is open):
   Wizard.toxic_counter = 0
 
 // With Long Hand Upgrade 9 (Drunkenness):
-//   Wizard.hp = 5 (full heal + cure Toxic; never heals Animals!)`,
+//   Wizard.hp = 5 (full heal + cure Toxic; heals 0 Animals)`,
     quirks: [
-      'Always cures Wizard Toxic even when picked up at full 5/5 Health.',
-      'Long Hand Upgrade 9 (Drunkenness — "Poção cura todos") full-heals the Wizard all the way to 5/5 Health and heals ZERO Animals or Scarecrows.',
-      'If a hostile Streak Animal carrying Wand with Collection (#8) destroys a Potion on the floor, that Animal heals +1 Health (up to its species maximum).',
-      'Never leaves a Potion unused on the floor if you are already at full Health and heading for the Exit — it still gives +1 Score, and leaving it behind wastes points unless you plan to Polymorph it into a Chest.',
+      'Always cures Wizard Toxic even at 5 Health.',
+      'Long Hand Upgrade 9 (Drunkenness, "Poção cura todos") sets Wizard Health to 5 and cures Toxic. It heals 0 Animals and 0 Scarecrows.',
+      'If a Foe carrying Wand with Collection (#8) destroys a floor Potion, that Animal heals 1 Health up to its species maximum.',
+      'Collect floor Potions before exiting even at 5 Health to claim the 1 Score, unless you plan to Polymorph or Time Warp them.',
     ],
     strategy: [
-      'If you are already at full 5/5 Health with no Toxic poison and you have Polymorph (Effect 23) available, Polymorphing a spare Potion gives a 1-in-4 chance to turn it into a 5-point Chest (and a 1-in-4 chance each for Gem, Book, or Key).',
-      'When you are missing Health and also hold Long Hand with Upgrade 9 (Drunkenness), save that Long Hand charge for a Potion when you drop to 1 or 2 Health to convert a +1 heal into a +3 or +4 full recovery.',
-      'If you have Time Warp (Effect 27) and a spare Potion while at full 5/5 Health, warping the Potion into the next Zone banks a free heal for tougher rooms ahead.',
+      'At 5 Health without Toxic, Polymorph (Effect 23) on a spare Potion gives a 25% chance to create a 5-point Chest and a 25% chance each for Gem, Book, or Key.',
+      'When holding Long Hand with Upgrade 9 (Drunkenness), save that Long Hand use for a Potion at 1 or 2 Health to recover 3 or 4 Health.',
+      'With Time Warp (Effect 27) at 5 Health, warp a spare Potion into the next Zone to save healing for later rooms.',
     ],
     traceIds: [
       'tb2_11_east_pot',
@@ -130,31 +136,34 @@ at end of turn (if gems >= 5 and no modal is open):
     slug: 'book',
     namePt: 'O Livro',
     nameEn: 'The Book',
-    scoreValue: '+1 pt (Reveals 1 Effect)',
+    scoreValue: '+1 pt',
     isTreasure: true,
     summary:
-      'Awards 1 Score and reveals one random hidden Effect slot across your five active Wands.',
+      'Awards 1 Score and reveals 1 random unrevealed Effect slot across your five active Wands.',
     explanation: [
-      'Books turn raw information into survival. Picking up a Book awards 1 Score and randomly reveals one currently hidden Effect across your five regular Wands (Wands 1 through 5), choosing uniformly among all remaining unrevealed slots.',
-      'Because every fresh five-Zone Game’s locked Zone deck contains TWO Books (alongside one Gem, one Potion, and one Chest), Books are the most common guaranteed locked Treasure in Cinco Paus. They never reveal slots on your sixth Personal Wand (Artifact 8), which follows its own front-of-tray reveal rule.',
+      'Picking up a Book awards 1 Score and reveals 1 uniformly random unrevealed Effect slot across your five active Wands (Wands 1 through 5).',
+      'Every fresh 5-Zone `zone_deck` contains 2 locked Books alongside 1 Gem, 1 Potion, and 1 Chest. Books never reveal slots on Personal Wand (Artifact 8), which uses its own reveal rules.',
+      'Reveal timing depends on the pickup method. Walking onto a Book or Teleporting onto one defers the reveal until the start of the Animal phase, right after actor order shuffles and before any Animal acts. Collection (35) and Long Hand (Artifact 1) reveal immediately.',
     ],
     pseudocode: `on collect Book:
   score += 1
-  // Walking onto a Book defers the reveal until AFTER the Animal turn phase;
-  // Collection (35), Teleport (20), and Long Hand reveal immediately!
-  unrevealed = all (wand in 0..5, slot in 0..5) where !wands[wand].slots[slot].revealed
+  // Walk or Teleport: reveal runs after Shuffle(actors),
+  // before any Animal acts (or right before return on Instant).
+  // Collection (35) and Long Hand reveal immediately.
+  unrevealed = all (w in 0..5, s in 0..5)
+               where !wands[w].slots[s].revealed
   if unrevealed is non-empty:
     pick one uniformly at random and set revealed = true`,
     quirks: [
-      'Walking onto a Book (including chasing a Ghost onto its tile) defers the Effect reveal until AFTER the Animal turn phase finishes. Picking up a Book with Collection (Effect 35), Teleport (Effect 20), or Long Hand (Artifact 1) reveals immediately.',
-      'Books only ever reveal slots on your five active Wands (wands[0..5]), never on your Personal Wand (wands[5]).',
-      'If all 25 slots across your five active Wands are already revealed, picking up a Book still awards +1 Score cleanly.',
-      'Long Hand Upgrade 10 (Deep Study) REPLACES the Book’s normal 1-slot reveal with a single full-Wand reveal — exposing every hidden slot on one randomly chosen active Wand that still has at least one hidden Effect.',
+      'Walking onto a Book (including chasing a Ghost onto its tile) or Teleporting onto one defers the reveal until after actor order shuffles and before any Animal acts. Collection (35) and Long Hand (Artifact 1) reveal immediately.',
+      'Books reveal slots only on the five active Wands (`wands[0..5]`), never on Personal Wand (`wands[5]`).',
+      'If all 25 active Wand slots are already revealed, picking up a Book still awards 1 Score.',
+      'Long Hand Upgrade 10 (Deep Study) replaces the 1-slot reveal with a full-Wand reveal. It reveals every hidden slot on one random active Wand that has at least one hidden slot.',
     ],
     strategy: [
-      'Early in a Game (Zones 1 and 2), Books are often worth more than Gems for pure survival because one lucky reveal of Attack, Sleep, Instant, or Duplicate transforms your whole run.',
-      'If you own Long Hand with Upgrade 10 (Deep Study), save it for a Book early in the Game before you have revealed most slots — turning one Book into up to five Effect reveals at once!',
-      'Late in a Game (Zone 5), once your main Wands are already known, Books lose their informational punch and become prime candidates for Polymorph (Effect 23) to fish for a 5-point Chest.',
+      'In Zones 1 and 2, Books reduce scouting risk by revealing key Effects such as Attack, Sleep, Instant, or Duplicate early.',
+      'If you own Long Hand with Upgrade 10 (Deep Study), use it on an early Book while Wands still have 4 or 5 hidden slots.',
+      'In Zone 5, when most useful Wands are already known, target spare Books with Polymorph (Effect 23) to roll for a 5-point Chest.',
     ],
     traceIds: [
       'tb_o43_15_book_all_rev',
@@ -171,28 +180,30 @@ at end of turn (if gems >= 5 and no modal is open):
     scoreValue: '+5 pts',
     isTreasure: true,
     summary:
-      'Pure high-score treasure worth 5 Score on pickup — five times as much as any other floor Item — and the single best target for Duplicate and Long Hand Riches.',
+      'Awards 5 Score on pickup with no secondary effect. Worth five times any other floor Item.',
     explanation: [
-      'The Chest has no secondary utility, no healing, and no hidden tricks: it simply hands you 5 Score on the spot. Every fresh five-Zone Game guarantees exactly one locked Chest inside the five-Zone Treasure deck, and every 5-item refill of the extra-Treasure bag contains either one Chest (75% chance) or two Chests (25% chance).',
-      'Because every Zone enforces a strict shared cap of 10 extra Treasures spawned, Chests sit at the very center of expert scoring math. Spending a cap slot on a random Rooster drop or Golden kill yields an average of 2.00 to 2.25 points, whereas spending that exact same cap slot to Duplicate a Chest guarantees a deterministic 5.00 points — more than double the payout!',
+      'The Chest awards 5 Score immediately on pickup and has no other effect. Every fresh 5-Zone `zone_deck` contains 1 locked Chest.',
+      'Each 5-card refill of `extra_deck` contains 1 Chest (75% chance) or 2 Chests (25% chance).',
+      'Every Zone enforces a shared cap of 10 extra Treasures. A random `extra_deck` spawn averages 2.00 to 2.25 points, whereas using Duplicate (Effect 24) on a Chest guarantees 5.00 points per cap slot.',
     ],
     pseudocode: `on collect Chest:
   score += 5
-  // With Long Hand Upgrade 12 (Riches): score += 10 total!
+  // With Long Hand Upgrade 12 (Riches): score += 10 total
 
 // Extra-Treasure Bag (extra_deck) refill rule:
-//   bag = Shuffle([Uniform(Gem, Potion, Book, Chest), Gem, Potion, Book, Chest])
-//   -> 100% chance of Chest on the 5th draw if the first 4 draws had 0 Chests!`,
+//   wild = Uniform(Gem, Potion, Book, Chest)
+//   bag = Shuffle([wild, Gem, Potion, Book, Chest])
+//   4 draws with 0 Chests -> 100% Chest on draw 5`,
     quirks: [
-      'Long Hand Upgrade 12 (Riches) doubles the Chest’s Score to a massive +10 points in a single action.',
-      'Because the extra-Treasure bag refills in shuffled 5-item batches containing at least one of each Treasure, card-counting works: if you see four extra Treasures in a row without a Chest, the very next extra Treasure is guaranteed 100% to be a Chest.',
-      'Once all 5 Artifacts are completely maxed (20/20 upgrades), the third option of the 5-Gem Treasure Choice modal becomes The Chest (+5 Score) instead of Two Gems.',
-      'Time Warping a Chest out of Zone 5 carries it right across Victory into Game k+1 Zone 1 — letting you bring a Chest into a brand-new Game with fresh Duplicate Wands or a refreshed Long Hand Riches!',
+      'Long Hand Upgrade 12 (Riches) doubles Chest pickup Score from 5 points to 10 points.',
+      'Because `extra_deck` refills in 5-item batches with at least one of each Treasure, four draws without a Chest guarantee a Chest on the fifth draw.',
+      'Once all 5 Artifacts reach 4 upgrades (20 total upgrades), the third option of the 5-Gem Treasure Choice modal becomes The Chest (+5 Score).',
+      'Time Warping a Chest out of Zone 5 carries it across Victory into Game k+1 Zone 1 under a fresh 0/10 extra-Treasure cap.',
     ],
     strategy: [
-      'Whenever you find a Wand with Duplicate (Effect 24) in the same Game as a Chest, protect that Chest and spend your Zone’s 10-extra-Treasure cap duplicating the Chest rather than burning cap slots on random Golden or Lost Treasure spawns (theoretical ceiling: +50 points in one Zone!).',
-      'If a Zone is already close to its 10-Treasure cap (or you want to reuse Long Hand Riches next Game), use Time Warp (Effect 27) on a Chest to carry it into the next Zone under a fresh 0/10 cap.',
-      'Watch out for hostile Streak Animals with Wand with Collection (#8): they can erase a floor Chest from across the room on Turn 1 if they align with it.',
+      'When you have both Duplicate (Effect 24) and a Chest, spend the Zone’s 10-extra-Treasure cap duplicating the Chest before spending cap slots on random spawns (maximum +50 points per Zone).',
+      'When a Zone nears 10/10 extra Treasures, use Time Warp (Effect 27) on a Chest to carry it into the next Zone’s fresh cap or into the next Game for Long Hand Riches.',
+      'Watch for Foes carrying Wand with Collection (#8): they can remove a floor Chest from across the Zone on Turn 1 if aligned with it.',
     ],
     traceIds: [
       'tb2_10_west_chest',
@@ -210,30 +221,30 @@ export const MODALS: readonly ModalGuideEntry[] = [
     title: '5-Gem Artifact Choice (Stage 1)',
     titlePt: 'Escolha um artefato:',
     trigger:
-      'Ending a turn with 5 or more stored Gems while owning fewer than 5 Artifacts (and no other modal is open).',
+      'End a turn with 5+ Gems while owning fewer than 5 Artifacts and no modal is open.',
     summary:
-      'Spends 5 Gems to let you choose permanently between the next two Artifacts from your Streak’s shuffled 10-Artifact deck.',
+      'Spends 5 Gems to choose permanently between the next two Artifacts in your Streak’s 10-Artifact deck.',
     explanation: [
-      'When a brand-new Streak begins, all 10 Artifacts are shuffled into a fixed hidden deck of five pairs. Each time you reach 5 Gems while owning fewer than 5 Artifacts, the game deducts 5 Gems and presents the next pair from that deck on two brightly colored cards.',
-      'Whichever Artifact you pick becomes yours for the rest of the Streak (up to a maximum of 5 owned Artifacts). You can activate each owned Artifact once per five-Zone Game, and every newly picked Artifact joins your active tray right away so you can start using it during the current Game.',
+      'At the start of a new Streak, all 10 Artifacts are shuffled into a fixed deck of five pairs. Each time you reach 5 Gems with fewer than 5 owned Artifacts, the game spends 5 Gems and offers the next pair.',
+      'The selected Artifact remains owned for the rest of the Streak (up to 5 owned Artifacts). It enters your active tray during the current Game and can be used once per 5-Zone Game.',
     ],
     choices: [
       {
         label: 'Left Card (Artifact A)',
         detail:
-          'Permanently adds the first offered Artifact to your collection and inserts it into your current active tray.',
+          'Adds the first offered Artifact to your owned set and inserts it into the current active tray.',
       },
       {
         label: 'Right Card (Artifact B)',
         detail:
-          'Permanently adds the second offered Artifact to your collection and inserts it into your current active tray.',
+          'Adds the second offered Artifact to your owned set and inserts it into the current active tray.',
       },
     ],
     quirks: [
-      'A newly acquired Artifact never evicts the Artifact currently sitting at the front of your active tray (active[0]): if your active tray is empty it lands in front, otherwise it is inserted uniformly into one of the behind-the-front slots (active[1..]).',
-      'The rejected Artifact from the pair is gone for the rest of that Streak — you will only ever see each of the 10 Artifacts once across your five Stage-1 offers.',
-      'If you pick Personal Wand (Artifact 8) while your active tray is empty so it enters active[0] immediately, it spawns with 2 Charges and instantly reveals 1 random Effect slot.',
-      'Opening and resolving this modal does not advance the Animal turn phase or change the Zone’s reinforcement counter.',
+      'A new Artifact never evicts the front slot (`active[0]`). If the active tray is empty it takes `active[0]`; otherwise it inserts uniformly into `active[1..]`.',
+      'The declined Artifact is removed for the rest of the Streak. Each of the 10 Artifacts is offered at most once.',
+      'If Personal Wand (Artifact 8) is chosen while the active tray is empty so it enters `active[0]`, it starts with 2 Charges and immediately reveals 1 random slot.',
+      'Resolving this modal does not run an Animal phase or change the 24-Action timer.',
     ],
   },
   {
@@ -241,31 +252,31 @@ export const MODALS: readonly ModalGuideEntry[] = [
     title: 'Artifact Upgrade (Secret Room & 5-Gem Stage 2)',
     titlePt: 'Melhora um artefato:',
     trigger:
-      'Entering a Secret Room (5 Keys) while owning at least 1 Artifact with fewer than 4 upgrades, OR ending a turn with 5+ Gems once you already own 5 Artifacts and at least 1 is not maxed.',
+      'Enter a Secret Room with an unmaxed Artifact, or end a turn at 5+ Gems with 5 Artifacts (1+ unmaxed).',
     summary:
-      'Upgrades one of your owned Artifacts with a permanent new power (each Artifact can hold up to 4 of its 8 possible upgrades).',
+      'Adds one permanent upgrade to an owned Artifact. Each Artifact holds up to 4 upgrades from its pool of 8.',
     explanation: [
-      'Both the Secret Room and Stage 2 of the 5-Gem progression open the exact same Artifact Upgrade flow. If two or more of your owned Artifacts still have room for upgrades (fewer than 4 upgrades), Step 1 asks you to pick between two randomly selected unmaxed Artifacts. If only one owned Artifact still has room, the game skips Step 1 and opens Step 2 directly.',
-      'In Step 2, the game shuffles that Artifact’s remaining NEVER-OFFERED upgrades (out of 8 total) and lets you choose between two of them. Crucially, BOTH the upgrade you pick AND the upgrade you decline are permanently recorded as already-offered for the entire Streak (reducing the unseen pool from 8 → 6 → 4 → 2 across your four upgrade tiers), so any upgrade you pass up once can never reappear later in the same Streak!',
+      'Secret Rooms and Stage 2 of 5-Gem progression share this two-step modal. If 2 or more owned Artifacts have fewer than 4 upgrades, Step 1 offers 2 random unmaxed Artifacts. If only 1 unmaxed Artifact remains, Step 1 is skipped.',
+      'In Step 2, the game draws 2 never-offered upgrades from that Artifact’s 8-upgrade pool. Both the chosen upgrade and the declined upgrade are marked as offered for the entire Streak, reducing the remaining pool from 8 to 6, 4, and 2 across the four upgrade tiers.',
     ],
     choices: [
       {
         label: 'Step 1 — Choose Artifact (when 2+ unmaxed)',
         detail:
-          'Pick which of two randomly offered unmaxed Artifacts will receive an upgrade.',
+          'Select which of two randomly offered unmaxed Artifacts receives an upgrade.',
       },
       {
         label: 'Step 2 — Choose Upgrade (1 of 2)',
         detail:
-          'Permanently attach one of two randomly drawn never-offered upgrades (both offered cards are removed from the Streak’s remaining pool).',
+          'Attach one of two never-offered upgrades permanently. Both offered upgrades are removed from the Streak pool.',
       },
     ],
     quirks: [
-      'Entering the Secret Room starts the room’s reinforcement counter at 25 and decrements it to 24 the moment the Secret Room upgrade modal finishes; by contrast, a 5-Gem Stage 2 upgrade modal leaves the reinforcement counter completely untouched.',
-      'Declining an upgrade in Step 2 permanently burns it from that Artifact’s pool for the rest of the Streak (each non-Personal-Wand Artifact has 8 upgrades = 4 non-repeating pairs of 2).',
-      'Upgrades applied to Personal Wand (Artifact 8) offer Identify vs. Savings deterministically: Identify (64–67) immediately reveals one hidden slot ONLY when Personal Wand is at the front of your active tray, while Savings (68–71) immediately grants +1 Charge — and if Personal Wand was already discarded, immediately restores it to the front of your active tray!',
-      'If you already hold 5+ Gems when closing a Secret Room Upgrade Step 2 modal, the 5-Gem progression modal opens immediately right after it closes.',
-      'Because each of your 5 owned Artifacts can take up to 4 upgrades, you can collect at most 20 total Artifact Upgrades across a Streak before entering Stage 3.',
+      'Entering a Secret Room starts its timer at 25 and decrements it to 24 when the modal closes. A 5-Gem Stage 2 modal leaves the Zone timer unchanged.',
+      'Declining an upgrade in Step 2 removes it permanently from that Artifact’s pool for the rest of the Streak.',
+      'Personal Wand (Artifact 8) always offers Identify (64–67) versus Savings (68–71). Identify reveals 1 hidden slot immediately only when Personal Wand sits at `active[0]`. Savings grants +1 Charge immediately and, if Personal Wand was discarded, prepends it to `active[0]`.',
+      'If you hold 5 or more Gems when closing a Secret Room Upgrade Step 2 modal, the 5-Gem modal opens immediately afterward.',
+      'Five Artifacts with 4 upgrades each allow at most 20 total upgrades before entering Stage 3.',
     ],
   },
   {
@@ -273,34 +284,34 @@ export const MODALS: readonly ModalGuideEntry[] = [
     title: '0-Artifact Secret Room Treasure Choice',
     titlePt: 'Escolha tesouro:',
     trigger:
-      'Stepping through a Secret Door (spending 5 Keys) before you own any Artifacts (0 owned Artifacts).',
+      'Step through a Secret Door with 5 Keys while owning 0 Artifacts.',
     summary:
-      'When you enter a Secret Room with no Artifacts to upgrade, the game instead lets you pick Two Potions, Two Books, or Two Gems.',
+      'When entering a Secret Room with 0 Artifacts to upgrade, choose Two Potions, Two Books, or Two Gems.',
     explanation: [
-      'Normally, spending 5 Keys to enter the Secret Room rewards you with an Artifact Upgrade. If you manage to collect 5 Keys and enter the Secret Room while still owning zero Artifacts, there is nothing to upgrade — so the game opens a three-card Treasure Choice screen instead.',
-      'Each of the three options immediately awards +2 Score along with a double Treasure bundle, and closing the dialog transitions you straight into playing the Secret Room.',
+      'Spending 5 Keys to enter a Secret Room normally opens an Artifact Upgrade modal. If you own 0 Artifacts, the game opens this three-card Treasure Choice modal instead.',
+      'Every option immediately awards 2 Score plus its pair of Treasures. Closing the modal begins play in the Secret Room.',
     ],
     choices: [
       {
         label: 'Two Potions (Duas Poções)',
         detail:
-          'Restores up to +2 Health (capped at 5, curing Wizard Toxic) and awards +2 Score.',
+          'Restores up to 2 Health (capped at 5, curing Wizard Toxic) and awards 2 Score.',
       },
       {
         label: 'Two Books (Dois Livros)',
         detail:
-          'Reveals 2 random hidden Effect slots across your five active Wands and awards +2 Score.',
+          'Reveals 2 random hidden Effect slots across your five active Wands and awards 2 Score.',
       },
       {
         label: 'Two Gems (Duas Gemas)',
         detail:
-          'Stores +2 Gems toward your first Artifact and awards +2 Score.',
+          'Stores 2 Gems toward your first Artifact and awards 2 Score.',
       },
     ],
     quirks: [
-      'Notice the third card here is Two Gems (+2 Gems, +2 Score) — unlike Stage 3 with 5 maxed Artifacts, where the third card changes into a 5-point Chest!',
-      'If choosing Two Gems pushes your Gem counter to 5 or more, the 5-Gem Stage 1 Artifact Choice modal immediately opens right after this dialog closes.',
-      'Resolving this Secret Room modal decrements the Secret Room’s reinforcement counter from 25 down to 24.',
+      'The third option here is Two Gems (+2 Gems, +2 Score), whereas Stage 3 with 5 maxed Artifacts changes the third option to The Chest (+5 Score).',
+      'If picking Two Gems raises your stored Gems to 5 or more, the Stage 1 Artifact Choice modal opens immediately after this modal closes.',
+      'Closing this modal decrements the Secret Room’s reinforcement timer from 25 to 24.',
     ],
   },
   {
@@ -308,33 +319,33 @@ export const MODALS: readonly ModalGuideEntry[] = [
     title: '5-Maxed-Artifacts Treasure Choice (Stage 3)',
     titlePt: 'Escolha tesouro:',
     trigger:
-      'Reaching 5+ Gems (or entering a Secret Room) once all 5 of your owned Artifacts are fully maxed at 4/4 upgrades (20/20 total upgrades).',
+      'End a turn at 5+ Gems, or enter a Secret Room, when all 5 Artifacts have 4 upgrades.',
     summary:
-      'Once all 5 Artifacts are completely upgraded, every 5 Gems (or Secret Room) open a three-card Treasure Choice where the third card upgrades into a 5-point Chest.',
+      'Once all 5 Artifacts hold 4 upgrades each, 5 Gems or a Secret Room open a Treasure Choice whose third card is a 5-point Chest.',
     explanation: [
-      'Many players assume Gems stop doing anything useful — or just hand back Two Gems — once all five Artifacts hold four upgrades apiece. In fact, Cinco Paus v1.10 enters Stage 3: the same Treasure Choice screen opens, but the third card transforms from Two Gems into The Chest (+5 Score)!',
-      'That single design detail gives every Gem a permanent 2.00-point floor in deep Streaks (+1 Score on pickup plus +5 Score for every 5 Gems spent), while still letting you take emergency healing (Two Potions) or early-Game Wand scouting (Two Books) whenever survival matters more than 3 extra points.',
+      'When all 5 owned Artifacts reach 4 upgrades (20 total upgrades), 5-Gem progression enters Stage 3. The Treasure Choice modal replaces its third card (Two Gems) with The Chest (+5 Score).',
+      'Combined with 1 Score per Gem on pickup, this gives every Gem in Stage 3 a 2.00-point floor while preserving Two Potions and Two Books as emergency options.',
     ],
     choices: [
       {
         label: 'Two Potions (Duas Poções)',
         detail:
-          'Restores up to +2 Health (capped at 5, curing Wizard Toxic) and awards +2 Score.',
+          'Restores up to 2 Health (capped at 5, curing Wizard Toxic) and awards 2 Score.',
       },
       {
         label: 'Two Books (Dois Livros)',
         detail:
-          'Reveals 2 random hidden Effect slots across your five active Wands and awards +2 Score.',
+          'Reveals 2 random hidden Effect slots across your five active Wands and awards 2 Score.',
       },
       {
         label: 'The Chest (O Cofre)',
         detail:
-          'Awards +5 Score immediately (0 RNG draws; replaces Two Gems once all 5 Artifacts are maxed).',
+          'Awards 5 Score immediately with 0 RNG draws. Replaces Two Gems once all 5 Artifacts are maxed.',
       },
     ],
     quirks: [
-      'When triggered by 5 Gems (Stage 3), resolving the modal leaves the Zone’s reinforcement counter unchanged; when triggered by entering a Secret Room at 20/20 upgrades, it decrements the Secret Room’s counter from 25 to 24.',
-      'Even at Stage 3, Two Potions can save a 1-Health run (and cure Wizard Toxic) while Two Books in Zone 1 can reveal game-winning Wands — so do not blindly auto-click The Chest when your Streak is in danger.',
+      'When triggered by 5 Gems, closing the modal leaves the Zone timer unchanged. When triggered by a Secret Room at 20/20 upgrades, closing it decrements the Secret Room timer from 25 to 24.',
+      'Even at Stage 3, Two Potions can save a 1-Health run (and cure Wizard Toxic) and Two Books can reveal critical Wands in Zone 1.',
     ],
   },
 ];

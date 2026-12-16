@@ -1,14 +1,15 @@
 import { Fragment, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { RotateCcw, Search } from 'lucide-react';
 import { EFFECTS } from '../data/effects';
-import { ZONE_METAS, useTheme, type ZoneKey } from '../hooks/useTheme';
+import { withBase } from '../lib/base';
 import {
   OFFICIAL_ASSETS,
   Sprite,
+  ZONE_METAS,
   getCreatureSprite,
   getEffectSprite,
   getItemSprite,
+  type ZoneKey,
 } from './Sprite';
 
 /* ==========================================================================
@@ -62,13 +63,9 @@ function shortestPath5x5(
     }
 
     const neighbors: Pos[] = [];
-    // West
     if (cur.x > 0 && !vWalls[cur.y][cur.x - 1]) neighbors.push({ x: cur.x - 1, y: cur.y });
-    // East
     if (cur.x < 4 && !vWalls[cur.y][cur.x]) neighbors.push({ x: cur.x + 1, y: cur.y });
-    // North
     if (cur.y > 0 && !hWalls[cur.y - 1][cur.x]) neighbors.push({ x: cur.x, y: cur.y - 1 });
-    // South
     if (cur.y < 4 && !hWalls[cur.y][cur.x]) neighbors.push({ x: cur.x, y: cur.y + 1 });
 
     for (const next of neighbors) {
@@ -143,7 +140,7 @@ export function ParityExplorer() {
   let verdictTone: 'safe' | 'danger' | 'neutral' = 'neutral';
   let verdictHeading = 'Path blocked by Walls';
   let verdictBody =
-    'No open path connects the Wizard and this Foe. Notice that square parity is fixed by coordinates alone — Walls can lengthen a path by even steps, but can never flip Even to Odd.';
+    'No open path connects the Wizard and this Foe. Square parity is fixed by coordinates alone — Walls can lengthen a path by even steps, never flip Even to Odd.';
 
   if (bfs.distance !== null) {
     if (bfs.distance === 1) {
@@ -155,7 +152,7 @@ export function ParityExplorer() {
       verdictTone = 'danger';
       verdictHeading = 'Danger zone (d = 2, Even parity)';
       verdictBody =
-        'Stepping toward this melee Foe puts you at d = 1 at the end of your turn, handing it the first strike. Cast a Wand, spend a tempo turn, or force the Foe to come to you.';
+        'Stepping toward this melee Foe puts you at d = 1 at the end of your turn, handing it the first strike. Cast a Wand, spend a tempo turn, or force the Foe to step to you.';
     } else if (bfs.distance % 2 === 1) {
       verdictTone = 'safe';
       verdictHeading = `Wizard holds first-hit tempo (d = ${bfs.distance}, Odd)`;
@@ -165,34 +162,30 @@ export function ParityExplorer() {
       verdictTone = 'danger';
       verdictHeading = `Foe holds first-hit tempo (d = ${bfs.distance}, Even)`;
       verdictBody =
-        'Walking straight toward each other reduces the distance by 2 per full turn until you meet at d = 2. To reverse tempo, burn a non-moving action (Cast or Artifact) rather than stepping.';
+        'Walking straight toward each other reduces distance by 2 per full turn until you meet at d = 2. To reverse tempo, spend a non-moving Action (Cast or Artifact) instead of stepping.';
     }
   }
 
   return (
-    <div className="widget-card">
-      <div className="widget-head">
+    <div className="cp-widget not-content">
+      <div className="cp-widget-head">
         <div>
-          <div className="widget-title">Checkerboard Parity Explorer</div>
-          <div className="widget-subtitle">
+          <div className="cp-widget-title">Checkerboard Parity Explorer</div>
+          <div className="cp-widget-subtitle">
             Click tiles to place the Wizard or Foe; click any seam between tiles to toggle a Wall.
           </div>
         </div>
-        <button
-          type="button"
-          className="widget-btn"
-          onClick={() => applyPreset('danger')}
-        >
+        <button type="button" className="cp-widget-btn" onClick={() => applyPreset('danger')}>
           <RotateCcw size={13} aria-hidden="true" />
           <span>Reset</span>
         </button>
       </div>
 
-      <div className="widget-body">
-        <div className="widget-controls">
+      <div className="cp-widget-body">
+        <div className="cp-widget-controls">
           <button
             type="button"
-            className={`widget-btn ${mode === 'wizard' ? 'active' : ''}`}
+            className={`cp-widget-btn ${mode === 'wizard' ? 'active' : ''}`}
             onClick={() => setMode('wizard')}
           >
             <Sprite src={OFFICIAL_ASSETS.wizard} alt="" size={16} />
@@ -200,136 +193,122 @@ export function ParityExplorer() {
           </button>
           <button
             type="button"
-            className={`widget-btn ${mode === 'foe' ? 'active' : ''}`}
+            className={`cp-widget-btn ${mode === 'foe' ? 'active' : ''}`}
             onClick={() => setMode('foe')}
           >
             <Sprite src={getCreatureSprite('2')} alt="" size={16} />
             <span>Place Foe</span>
           </button>
-          <button
-            type="button"
-            className="widget-btn"
-            onClick={() => applyPreset('danger')}
-          >
+          <button type="button" className="cp-widget-btn" onClick={() => applyPreset('danger')}>
             Danger (d = 2)
           </button>
-          <button
-            type="button"
-            className="widget-btn"
-            onClick={() => applyPreset('safe')}
-          >
+          <button type="button" className="cp-widget-btn" onClick={() => applyPreset('safe')}>
             Safe Tempo (d = 3)
           </button>
-          <button
-            type="button"
-            className="widget-btn"
-            onClick={() => applyPreset('detour')}
-          >
+          <button type="button" className="cp-widget-btn" onClick={() => applyPreset('detour')}>
             Wall Detour (d = 3)
           </button>
         </div>
 
-        <div className="parity-layout">
-          <div className="parity-board-wrap">
-            <div className="parity-grid" role="grid" aria-label="Interactive 5 by 5 parity board">
-              {Array.from({ length: 9 }, (_, gy) =>
-                Array.from({ length: 9 }, (_, gx) => {
-                  const isTileRow = gy % 2 === 0;
-                  const isTileCol = gx % 2 === 0;
+        <div className="cp-parity-layout">
+          <div className="cp-parity-grid" role="grid" aria-label="Interactive 5 by 5 parity board">
+            {Array.from({ length: 9 }, (_, gy) =>
+              Array.from({ length: 9 }, (_, gx) => {
+                const isTileRow = gy % 2 === 0;
+                const isTileCol = gx % 2 === 0;
 
-                  if (isTileRow && isTileCol) {
-                    const x = gx / 2;
-                    const y = gy / 2;
-                    const isWiz = wizard.x === x && wizard.y === y;
-                    const isFoe = foe.x === x && foe.y === y;
-                    const stepIdx = bfs.pathSet.get(`${x},${y}`);
-                    const onPath = stepIdx !== undefined && !isWiz && !isFoe;
-                    const shade = (x + y) % 2 === 0 ? 'light' : 'dark';
+                if (isTileRow && isTileCol) {
+                  const x = gx / 2;
+                  const y = gy / 2;
+                  const isWiz = wizard.x === x && wizard.y === y;
+                  const isFoe = foe.x === x && foe.y === y;
+                  const stepIdx = bfs.pathSet.get(`${x},${y}`);
+                  const onPath = stepIdx !== undefined && !isWiz && !isFoe;
+                  const shade = (x + y) % 2 === 0 ? 'light' : 'dark';
 
-                    return (
-                      <button
-                        key={`${gx}-${gy}`}
-                        type="button"
-                        className={`parity-cell ${shade} ${onPath ? 'on-path' : ''}`}
-                        onClick={() => handleTileClick(x, y)}
-                        aria-label={`Tile (${x}, ${y})${isWiz ? ', Wizard' : ''}${isFoe ? ', Foe' : ''}`}
-                      >
-                        {isWiz ? (
-                          <Sprite src={OFFICIAL_ASSETS.wizard} alt="Wizard" size={30} />
-                        ) : isFoe ? (
-                          <Sprite src={getCreatureSprite('2')} alt="Foe" size={30} />
-                        ) : onPath ? (
-                          <span className="parity-step-num">{stepIdx}</span>
-                        ) : null}
-                      </button>
-                    );
-                  }
+                  return (
+                    <button
+                      key={`${gx}-${gy}`}
+                      type="button"
+                      className={`cp-parity-cell ${shade} ${onPath ? 'on-path' : ''}`}
+                      onClick={() => handleTileClick(x, y)}
+                      aria-label={`Tile (${x}, ${y})${isWiz ? ', Wizard' : ''}${isFoe ? ', Foe' : ''}`}
+                    >
+                      {isWiz ? (
+                        <Sprite src={OFFICIAL_ASSETS.wizard} alt="Wizard" size={28} />
+                      ) : isFoe ? (
+                        <Sprite src={getCreatureSprite('2')} alt="Foe" size={28} />
+                      ) : onPath ? (
+                        <span className="cp-parity-step">{stepIdx}</span>
+                      ) : null}
+                    </button>
+                  );
+                }
 
-                  if (isTileRow && !isTileCol) {
-                    const y = gy / 2;
-                    const x = (gx - 1) / 2;
-                    const blocked = vWalls[y][x];
-                    return (
-                      <button
-                        key={`${gx}-${gy}`}
-                        type="button"
-                        className={`parity-wall-v ${blocked ? 'blocked' : ''}`}
-                        onClick={() => toggleVWall(y, x)}
-                        aria-label={`Toggle vertical wall between (${x},${y}) and (${x + 1},${y})`}
-                        aria-pressed={blocked}
-                      />
-                    );
-                  }
+                if (isTileRow && !isTileCol) {
+                  const y = gy / 2;
+                  const x = (gx - 1) / 2;
+                  const blocked = vWalls[y][x];
+                  return (
+                    <button
+                      key={`${gx}-${gy}`}
+                      type="button"
+                      className={`cp-parity-wall-v ${blocked ? 'blocked' : ''}`}
+                      onClick={() => toggleVWall(y, x)}
+                      aria-label={`Toggle vertical wall between (${x},${y}) and (${x + 1},${y})`}
+                      aria-pressed={blocked}
+                    />
+                  );
+                }
 
-                  if (!isTileRow && isTileCol) {
-                    const y = (gy - 1) / 2;
-                    const x = gx / 2;
-                    const blocked = hWalls[y][x];
-                    return (
-                      <button
-                        key={`${gx}-${gy}`}
-                        type="button"
-                        className={`parity-wall-h ${blocked ? 'blocked' : ''}`}
-                        onClick={() => toggleHWall(y, x)}
-                        aria-label={`Toggle horizontal wall between (${x},${y}) and (${x},${y + 1})`}
-                        aria-pressed={blocked}
-                      />
-                    );
-                  }
+                if (!isTileRow && isTileCol) {
+                  const y = (gy - 1) / 2;
+                  const x = gx / 2;
+                  const blocked = hWalls[y][x];
+                  return (
+                    <button
+                      key={`${gx}-${gy}`}
+                      type="button"
+                      className={`cp-parity-wall-h ${blocked ? 'blocked' : ''}`}
+                      onClick={() => toggleHWall(y, x)}
+                      aria-label={`Toggle horizontal wall between (${x},${y}) and (${x},${y + 1})`}
+                      aria-pressed={blocked}
+                    />
+                  );
+                }
 
-                  return <div key={`${gx}-${gy}`} className="parity-corner" aria-hidden="true" />;
-                }),
-              )}
-            </div>
+                return <div key={`${gx}-${gy}`} className="cp-parity-corner" aria-hidden="true" />;
+              }),
+            )}
           </div>
 
-          <div className="parity-readout">
-            <div className="metric-pair">
-              <div className="metric-box">
-                <div className="metric-label">Shortest Path</div>
-                <div className="metric-value">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <div className="cp-metric-grid" style={{ marginBottom: 0 }}>
+              <div className="cp-metric-box">
+                <div className="cp-metric-label">Shortest Path</div>
+                <div className="cp-metric-value">
                   {bfs.distance === null
                     ? 'Blocked'
                     : `${bfs.distance} ${bfs.distance === 1 ? 'step' : 'steps'}`}
                 </div>
               </div>
-              <div className="metric-box">
-                <div className="metric-label">Square Parity</div>
-                <div className="metric-value">
+              <div className="cp-metric-box">
+                <div className="cp-metric-label">Square Parity</div>
+                <div className="cp-metric-value">
                   {sameColor ? 'Even (Same)' : 'Odd (Opposite)'}
                 </div>
               </div>
             </div>
 
-            <div className={`verdict-box ${verdictTone === 'neutral' ? '' : verdictTone}`}>
+            <div className={`cp-verdict ${verdictTone === 'neutral' ? '' : verdictTone}`}>
               <strong>{verdictHeading}</strong>
-              <p style={{ marginTop: '0.35rem' }}>{verdictBody}</p>
+              <p>{verdictBody}</p>
             </div>
 
-            <p style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
-              Invariant: every orthogonal move flips square color, so any path between two tiles
-              always shares the parity of{' '}
-              <code>(|dx| + |dy|) mod 2</code> — Walls can detour a Foe, never flip its parity.
+            <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--cp-ink-muted)', lineHeight: 1.5 }}>
+              Invariant: every orthogonal step flips square color, so any path between two tiles
+              shares the parity of <code>(|dx| + |dy|) mod 2</code>. Walls can detour a Foe, never
+              flip its parity.
             </p>
           </div>
         </div>
@@ -377,7 +356,7 @@ const ZONE_SPECS: readonly ZoneSpec[] = [
     waveA: ['S', 'S', 'G', 'L', 'L'],
     waveB: ['S', 'S', 'S', 'L', 'L'],
     tactic:
-      'Open sightlines make Zone 1 the safest floor to probe unknown Wands without taking melee hits.',
+      'Open sightlines make Zone 1 the safest room to probe unknown Wands without taking melee hits.',
   },
   {
     key: 2,
@@ -399,7 +378,7 @@ const ZONE_SPECS: readonly ZoneSpec[] = [
     waveA: ['S', 'G', 'G', 'F', 'F'],
     waveB: ['S', 'G', 'L', 'L', 'F'],
     tactic:
-      'High Wall density creates dead ends where Ghosts can be cornered and killed directly in melee.',
+      'High Wall density creates dead ends where Ghosts can be cornered and defeated directly in melee.',
   },
   {
     key: 4,
@@ -410,7 +389,7 @@ const ZONE_SPECS: readonly ZoneSpec[] = [
     waveA: ['S', 'S', 'G', 'L', 'R'],
     waveB: ['G', 'L', 'L', 'F', 'F'],
     tactic:
-      'Because the Key unlocks both the Treasure vault and every purple shortcut Lock simultaneously, grabbing the Key early dramatically changes Foe routing.',
+      'Because the Key unlocks both the Treasure vault and every purple shortcut Lock simultaneously, grabbing the Key early changes Foe routing across the entire board.',
   },
   {
     key: 5,
@@ -421,7 +400,7 @@ const ZONE_SPECS: readonly ZoneSpec[] = [
     waveA: ['S', 'L', 'F', 'F', 'R'],
     waveB: ['S', 'S', 'G', 'R', 'R'],
     tactic:
-      'Up to two Roosters appear here — leaving a clean tile under each Rooster maximizes extra Treasure Score before exiting to win.',
+      'Up to two Roosters appear here — leaving an empty tile under each Rooster maximizes extra Treasure Score before exiting.',
   },
   {
     key: 'secret',
@@ -437,7 +416,6 @@ const ZONE_SPECS: readonly ZoneSpec[] = [
 ];
 
 export function ZoneAtlas() {
-  const { setZone } = useTheme();
   const [selectedIdx, setSelectedIdx] = useState(0);
 
   const meta = ZONE_METAS[selectedIdx] ?? ZONE_METAS[0];
@@ -447,32 +425,25 @@ export function ZoneAtlas() {
     wave.reduce((acc, ch) => acc + ANIMAL_LOOKUP[ch].hp, 0);
 
   return (
-    <div className="widget-card">
-      <div className="widget-head">
+    <div className="cp-widget not-content">
+      <div className="cp-widget-head">
         <div>
-          <div className="widget-title">Zone &amp; Secret Room Atlas (v1.10)</div>
-          <div className="widget-subtitle">
+          <div className="cp-widget-title">Zone &amp; Secret Room Atlas (v1.10)</div>
+          <div className="cp-widget-subtitle">
             Official Wall densities, shortcut passes, Locks, and 50/50 Animal waves.
           </div>
         </div>
-        <button
-          type="button"
-          className="widget-btn"
-          onClick={() => setZone(meta.key)}
-        >
-          Apply {meta.nameEn} Palette
-        </button>
       </div>
 
-      <div className="widget-body">
-        <div className="widget-controls" role="tablist" aria-label="Select Zone">
+      <div className="cp-widget-body">
+        <div className="cp-widget-controls" role="tablist" aria-label="Select Zone">
           {ZONE_METAS.map((z, idx) => (
             <button
               key={String(z.key)}
               type="button"
               role="tab"
               aria-selected={idx === selectedIdx}
-              className={`widget-btn ${idx === selectedIdx ? 'active' : ''}`}
+              className={`cp-widget-btn ${idx === selectedIdx ? 'active' : ''}`}
               onClick={() => setSelectedIdx(idx)}
             >
               <span
@@ -480,7 +451,8 @@ export function ZoneAtlas() {
                   width: 8,
                   height: 8,
                   borderRadius: '50%',
-                  background: z.accent,
+                  background: z.floorColor,
+                  border: '1px solid rgba(15, 23, 42, 0.25)',
                   display: 'inline-block',
                 }}
               />
@@ -489,21 +461,18 @@ export function ZoneAtlas() {
           ))}
         </div>
 
-        <div className="atlas-preview-row">
+        <div className="cp-atlas-row">
           <div>
             <div
-              className="atlas-tile-mosaic"
-              style={{
-                ['--zone-preview-border' as string]: meta.border,
-              }}
-              aria-label={`${meta.nameEn} official floor and wall tiles`}
+              className="cp-atlas-mosaic"
+              aria-label={`${meta.nameEn} floor and wall tiles`}
             >
               {Array.from({ length: 9 }, (_, idx) => {
                 const isWallTile = idx === 1 || idx === 4;
                 return (
                   <img
                     key={idx}
-                    src={isWallTile ? meta.wall : meta.floor}
+                    src={withBase(isWallTile ? meta.wall : meta.floor)}
                     alt=""
                     width={36}
                     height={36}
@@ -512,6 +481,7 @@ export function ZoneAtlas() {
                       width: 36,
                       height: 36,
                       background: meta.floorColor,
+                      display: 'block',
                     }}
                   />
                 );
@@ -519,9 +489,10 @@ export function ZoneAtlas() {
             </div>
             <div
               style={{
-                marginTop: '0.45rem',
-                fontSize: '0.75rem',
-                color: 'var(--ink-muted)',
+                marginTop: '0.4rem',
+                fontSize: '0.76rem',
+                fontStyle: 'italic',
+                color: 'var(--cp-ink-muted)',
                 textAlign: 'center',
               }}
             >
@@ -529,63 +500,60 @@ export function ZoneAtlas() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-            <div className="metric-pair">
-              <div className="metric-box">
-                <div className="metric-label">Wall Thresholds</div>
-                <div className="metric-value" style={{ fontSize: '0.92rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <div className="cp-metric-grid" style={{ marginBottom: 0 }}>
+              <div className="cp-metric-box">
+                <div className="cp-metric-label">Wall Thresholds</div>
+                <div className="cp-metric-value" style={{ fontSize: '0.9rem' }}>
                   {spec.wallDensity}
                 </div>
               </div>
-              <div className="metric-box">
-                <div className="metric-label">Turn Clock</div>
-                <div className="metric-value" style={{ fontSize: '0.84rem', fontWeight: 500 }}>
+              <div className="cp-metric-box">
+                <div className="cp-metric-label">Turn Clock</div>
+                <div style={{ marginTop: '0.2rem', fontSize: '0.84rem', color: 'var(--cp-ink)' }}>
                   {spec.tourNote}
                 </div>
               </div>
             </div>
 
-            <div className="metric-box">
-              <div className="metric-label">Locks &amp; Shortcut Pass</div>
-              <div style={{ fontSize: '0.86rem', color: 'var(--ink-body)', marginTop: '0.2rem' }}>
+            <div className="cp-metric-box">
+              <div className="cp-metric-label">Locks &amp; Shortcut Pass</div>
+              <div style={{ fontSize: '0.85rem', color: 'var(--cp-ink-secondary)', marginTop: '0.2rem' }}>
                 {spec.locksNote}. <em>{spec.shortcutPass}.</em>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="atlas-waves">
+        <div className="cp-atlas-waves">
           {[
             { label: 'Wave A (50%)', wave: spec.waveA },
             { label: 'Wave B (50%)', wave: spec.waveB },
           ].map((entry) => (
-            <div key={entry.label} className="atlas-wave-box">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <span className="metric-label">{entry.label}</span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', color: 'var(--accent)' }}>
+            <div key={entry.label} className="cp-atlas-wave-box">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="cp-metric-label">{entry.label}</span>
+                <span
+                  style={{
+                    fontFamily: 'var(--sl-font-mono)',
+                    fontSize: '0.74rem',
+                    fontWeight: 600,
+                    color: 'var(--cp-accent)',
+                  }}
+                >
                   {sumHp(entry.wave)} total HP
                 </span>
               </div>
-              <div className="atlas-wave-sprites">
+              <div className="cp-atlas-sprites">
                 {entry.wave.map((code, idx) => {
                   const info = ANIMAL_LOOKUP[code];
                   return (
                     <span
                       key={`${code}-${idx}`}
                       title={`${info.name} (${info.hp} HP)`}
-                      className="sprite-frame"
+                      className="sprite-well"
                     >
-                      <Sprite
-                        src={getCreatureSprite(String(info.id))}
-                        alt={info.name}
-                        size={24}
-                      />
+                      <Sprite src={getCreatureSprite(String(info.id))} alt={info.name} size={24} />
                     </span>
                   );
                 })}
@@ -596,11 +564,10 @@ export function ZoneAtlas() {
 
         <p
           style={{
-            marginTop: '0.9rem',
-            fontFamily: 'var(--font-prose)',
-            fontSize: '0.96rem',
-            color: 'var(--ink-secondary)',
-            lineHeight: 1.6,
+            margin: '0.85rem 0 0',
+            fontSize: '0.88rem',
+            color: 'var(--cp-ink-secondary)',
+            lineHeight: 1.55,
           }}
         >
           {spec.tactic}
@@ -651,7 +618,6 @@ function computeExtraDeckOdds(seen: readonly TreasureKind[]) {
     };
   }
 
-  // Exact Bayesian posterior over which Treasure is the 5th "wild" duplicate in Shuffle([Wild, 1, 2, 3, 4])
   const weights: Record<TreasureKind, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
   let totalWeight = 0;
   let wildLocked: TreasureKind | null = null;
@@ -715,7 +681,6 @@ export function DeckOdds() {
     if (deck === 'zone') {
       return seenCounts[id] < ZONE_DECK_INITIAL[id];
     }
-    // extra_deck: at most one type can be seen twice, all others at most once
     const hasDouble = ([1, 2, 3, 4] as const).some((t) => seenCounts[t] >= 2);
     const maxForThis = hasDouble && seenCounts[id] < 2 ? 1 : 2;
     return seenCounts[id] < maxForThis;
@@ -734,9 +699,10 @@ export function DeckOdds() {
     };
   }, [deck, extraCalc.probs, remainingTotal, seenCounts]);
 
-  const expectedScore = useMemo(() => {
-    return TREASURES.reduce((acc, t) => acc + probs[t.id] * t.score, 0);
-  }, [probs]);
+  const expectedScore = useMemo(
+    () => TREASURES.reduce((acc, t) => acc + probs[t.id] * t.score, 0),
+    [probs],
+  );
 
   const switchDeck = (next: DeckKind) => {
     setDeck(next);
@@ -753,39 +719,39 @@ export function DeckOdds() {
   };
 
   return (
-    <div className="widget-card">
-      <div className="widget-head">
+    <div className="cp-widget not-content">
+      <div className="cp-widget-head">
         <div>
-          <div className="widget-title">Treasure Bag Odds Counter</div>
-          <div className="widget-subtitle">
-            Click each Treasure you have already seen in this 5-card cycle to update exact odds.
+          <div className="cp-widget-title">Treasure Bag Odds Counter</div>
+          <div className="cp-widget-subtitle">
+            Click each Treasure already seen in this 5-card cycle to update exact probabilities.
           </div>
         </div>
-        <button type="button" className="widget-btn" onClick={() => setSeen([])}>
+        <button type="button" className="cp-widget-btn" onClick={() => setSeen([])}>
           <RotateCcw size={13} aria-hidden="true" />
           <span>New Bag</span>
         </button>
       </div>
 
-      <div className="widget-body">
-        <div className="widget-controls">
+      <div className="cp-widget-body">
+        <div className="cp-widget-controls">
           <button
             type="button"
-            className={`widget-btn ${deck === 'zone' ? 'active' : ''}`}
+            className={`cp-widget-btn ${deck === 'zone' ? 'active' : ''}`}
             onClick={() => switchDeck('zone')}
           >
             zone_deck (5 Locked Treasures / Game)
           </button>
           <button
             type="button"
-            className={`widget-btn ${deck === 'extra' ? 'active' : ''}`}
+            className={`cp-widget-btn ${deck === 'extra' ? 'active' : ''}`}
             onClick={() => switchDeck('extra')}
           >
             extra_deck (Roosters, Golden, Secret Room)
           </button>
         </div>
 
-        <div className="deck-cards">
+        <div className="cp-deck-cards">
           {TREASURES.map((t) => {
             const pct = Math.round(probs[t.id] * 1000) / 10;
             const disabled = !canMark(t.id);
@@ -800,29 +766,27 @@ export function DeckOdds() {
               <button
                 key={t.id}
                 type="button"
-                className="deck-card-btn"
+                className="cp-deck-card"
                 disabled={disabled}
                 onClick={() => markSeen(t.id)}
                 title={disabled ? 'No more copies possible in this cycle' : `Mark ${t.name} as seen`}
               >
-                <Sprite src={getItemSprite(t.id)} alt={t.name} size={28} />
-                <span className="deck-card-name">
+                <Sprite src={getItemSprite(t.id)} alt={t.name} size={28} framed="sm" />
+                <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>
                   {t.name} (+{t.score})
                 </span>
-                <span className="deck-card-prob">{pct.toFixed(1)}%</span>
-                <span className="deck-card-meta">{subLabel}</span>
-                <div className="deck-bar-track">
-                  <div className="deck-bar-fill" style={{ width: `${pct}%` }} />
+                <span className="cp-deck-prob">{pct.toFixed(1)}%</span>
+                <span className="cp-deck-meta">{subLabel}</span>
+                <div className="cp-bar-track">
+                  <div className="cp-bar-fill" style={{ width: `${pct}%` }} />
                 </div>
               </button>
             );
           })}
         </div>
 
-        <div className="deck-seen-strip">
-          <span style={{ fontWeight: 600, color: 'var(--ink-primary)' }}>
-            Seen ({seen.length}/5):
-          </span>
+        <div className="cp-deck-seen">
+          <span style={{ fontWeight: 600, color: 'var(--cp-ink)' }}>Seen ({seen.length}/5):</span>
           {seen.length === 0 ? (
             <span>None yet — click a Treasure card above to record a draw.</span>
           ) : (
@@ -832,10 +796,10 @@ export function DeckOdds() {
                 <button
                   key={`${id}-${idx}`}
                   type="button"
-                  className="pill pill-accent"
+                  className="cp-widget-btn"
+                  style={{ padding: '0.16rem 0.48rem', fontSize: '0.76rem' }}
                   onClick={() => removeAt(idx)}
                   title="Click to undo this draw"
-                  style={{ cursor: 'pointer' }}
                 >
                   {info.name} ×
                 </button>
@@ -845,9 +809,10 @@ export function DeckOdds() {
           <span
             style={{
               marginLeft: 'auto',
-              fontFamily: 'var(--font-mono)',
+              fontFamily: 'var(--sl-font-mono)',
               fontSize: '0.78rem',
-              color: 'var(--accent)',
+              fontWeight: 600,
+              color: 'var(--cp-accent)',
             }}
           >
             {seen.length === 5 && deck === 'zone'
@@ -856,7 +821,7 @@ export function DeckOdds() {
           </span>
         </div>
 
-        <p style={{ marginTop: '0.8rem', fontSize: '0.8rem', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+        <p style={{ margin: '0.75rem 0 0', fontSize: '0.8rem', color: 'var(--cp-ink-muted)', lineHeight: 1.55 }}>
           {deck === 'zone' ? (
             <Fragment>
               Every Game initializes <code>zone_deck</code> as a shuffled bag of{' '}
@@ -872,9 +837,10 @@ export function DeckOdds() {
                 <>
                   {' '}
                   <strong>
-                    Wild card locked as {TREASURES.find((t) => t.id === extraCalc.wildLocked)?.name}
+                    Wild card locked as{' '}
+                    {TREASURES.find((t) => t.id === extraCalc.wildLocked)?.name}
                   </strong>{' '}
-                  (all remaining draws in this cycle are now deterministic).
+                  (remaining draws in this cycle are deterministic).
                 </>
               )}
             </Fragment>
@@ -887,7 +853,6 @@ export function DeckOdds() {
 
 /* ==========================================================================
    4. WandDeduction — Interactive v1.10 HardBan / SoftBan / K6 / Golden Explorer
-   Exact constraint graphs mirrored from crates/cinco-core/src/effect.rs
    ========================================================================== */
 
 const HARDBAN_AFTER: Readonly<Record<number, readonly number[]>> = {
@@ -909,7 +874,6 @@ const HARDBAN_AFTER: Readonly<Record<number, readonly number[]>> = {
   18: [24, 36, 37, 38, 39],
   20: [3, 15],
   21: [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 22, 23, 24, 25, 26, 27, 28, 35, 48, 49],
-  // Verified v1.10 Round-4: Sleep (22) does NOT HardBan Drain (25); Duplicate (24) DOES HardBan Drain (25).
   22: [0, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 48, 49],
   23: [0, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 49],
   24: [18, 25, 26, 36, 37, 38, 39],
@@ -941,11 +905,11 @@ const SOFTBAN_AFTER: Readonly<Record<number, readonly number[]>> = {
   15: [5],
   16: [11],
   20: [36, 37],
-  21: [23], // shadowed by HARDBAN[21]
+  21: [23],
   22: [6],
   23: [11, 21, 24, 27, 28, 35, 48],
   24: [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 22, 23, 48],
-  27: [23], // shadowed by HARDBAN[27]
+  27: [23],
   28: [24],
   33: [3],
   35: [11],
@@ -1013,7 +977,7 @@ function EffectChipList({
 }) {
   if (ids.length === 0) {
     return (
-      <p style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', marginTop: '0.35rem' }}>
+      <p style={{ fontSize: '0.8rem', color: 'var(--cp-ink-muted)', margin: '0.35rem 0 0' }}>
         {emptyLabel}
       </p>
     );
@@ -1022,47 +986,47 @@ function EffectChipList({
   const chipStyle =
     tone === 'danger'
       ? {
-          borderColor: 'rgba(228, 120, 114, 0.34)',
-          background: 'rgba(228, 120, 114, 0.08)',
-          color: 'var(--ink-primary)',
+          borderColor: 'var(--cp-danger-border)',
+          background: 'var(--cp-danger-bg)',
+          color: 'var(--cp-ink)',
         }
       : {
-          borderColor: 'rgba(232, 146, 104, 0.34)',
-          background: 'rgba(232, 146, 104, 0.08)',
-          color: 'var(--ink-primary)',
+          borderColor: 'var(--cp-warn-border)',
+          background: 'var(--cp-warn-bg)',
+          color: 'var(--cp-ink)',
         };
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.45rem' }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.38rem', marginTop: '0.45rem' }}>
       {ids.map((id) => {
         const eff = EFFECTS[id];
         if (!eff) return null;
         const mutual = partnerSet.has(id);
         const shadowed = shadowCheck ? shadowCheck(id) : false;
         return (
-          <Link
+          <a
             key={id}
-            to={`/effects/${id}`}
-            className="pill"
+            href={withBase(`/effects/${id}/`)}
+            className="cp-badge"
             style={{
               ...chipStyle,
-              padding: '0.24rem 0.55rem',
-              gap: '0.38rem',
+              padding: '0.2rem 0.5rem',
+              gap: '0.32rem',
               textDecoration: 'none',
             }}
             title={`Open #${id} ${eff.nameEn} (${eff.namePt})${mutual ? ' — symmetric mutual ban' : ''}${shadowed ? ' — shadowed by HardBan (still draws RNG)' : ''}`}
           >
-            <Sprite src={getEffectSprite(id)} alt="" size={15} />
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: 'var(--ink-muted)' }}>
+            <Sprite src={getEffectSprite(id)} alt="" size={14} />
+            <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.7rem', color: 'var(--cp-ink-muted)' }}>
               #{id}
             </span>
             <span>{eff.nameEn}</span>
             {mutual && (
               <span
                 style={{
-                  fontFamily: 'var(--font-mono)',
+                  fontFamily: 'var(--sl-font-mono)',
                   fontSize: '0.68rem',
-                  color: tone === 'danger' ? 'var(--tone-danger)' : 'var(--tone-warning)',
+                  color: tone === 'danger' ? 'var(--cp-danger)' : 'var(--cp-warn)',
                 }}
               >
                 ↔
@@ -1071,15 +1035,15 @@ function EffectChipList({
             {shadowed && (
               <span
                 style={{
-                  fontFamily: 'var(--font-mono)',
+                  fontFamily: 'var(--sl-font-mono)',
                   fontSize: '0.66rem',
-                  color: 'var(--ink-muted)',
+                  color: 'var(--cp-ink-muted)',
                 }}
               >
                 (shadowed)
               </span>
             )}
-          </Link>
+          </a>
         );
       })}
     </div>
@@ -1133,13 +1097,13 @@ export function WandDeduction() {
 
   const deductionNote = useMemo(() => {
     if (effect.id === 39) {
-      return 'Golden (39) never spawns in slot 4. Under Forget / Haruspex +2 / Trash Rod +73 (sample_slot), it is legal strictly when slots[4] is one of the 19 GOLDEN_UNLOCK Effects (31.11% of fresh Wands) and no other K6 economy Effect occupies the Wand.';
+      return 'Golden (39) never spawns in slot 4. Under Forget, Haruspex +2, or Trash Rod +73 (sample_slot), it is legal strictly when slots[4] is one of the 19 GOLDEN_UNLOCK Effects (31.11% of fresh Wands) and no other K6 economy Effect occupies the Wand.';
     }
     if (effect.id === 24) {
       return 'Duplicate (24) is cap-1 across active Wands, belongs to the K6 economy clique (ruling out Energy, Lost/Hidden Treasure, The Pillar, and Golden), HardBans Drain (25) and Toxic (26) below it, and SoftBans 15 killers below it at 1/3 weight.';
     }
     if (effect.id === 22) {
-      return 'Sleep (22) HardBans 13 direct/conditional killers below it (so a sleeping beam cannot kill right after), yet does NOT HardBan Drain (25) — verified live in v1.10. It also shares a symmetric SoftBan (1/3) with Mask (6).';
+      return 'Sleep (22) HardBans 13 direct/conditional killers below it (so a sleeping beam cannot kill right after), yet does not HardBan Drain (25) — verified live in v1.10. It also shares a symmetric SoftBan (1/3) with Mask (6).';
     }
     if (effect.id === 25) {
       return 'Drain (25) unlocks only from Game 5 of a Streak onward (cap-1 across active Wands). It has 16 incoming HardBans (including Duplicate (24) above it, though Sleep (22) above it is legal) and HardBans Polymorph (23) below it.';
@@ -1156,27 +1120,29 @@ export function WandDeduction() {
     return `Revealing ${effect.nameEn} (#${effect.id}) rules out ${hardAfter.length} Effect${hardAfter.length === 1 ? '' : 's'} in lower slots and ${hardBefore.length} Effect${hardBefore.length === 1 ? '' : 's'} in higher slots (plus ${softAfter.length + softBefore.length} SoftBan edges weighted at 1/3 each).`;
   }, [effect, hardAfter.length, hardBefore.length, inK6, softAfter.length, softBefore.length]);
 
+  const showPt = effect.namePt.trim().toLowerCase() !== effect.nameEn.trim().toLowerCase();
+
   return (
-    <div className="widget-card">
-      <div className="widget-head">
+    <div className="cp-widget not-content">
+      <div className="cp-widget-head">
         <div>
-          <div className="widget-title">Wand Deduction &amp; Ban Graph Explorer (v1.10)</div>
-          <div className="widget-subtitle">
-            Inspect exact cross-Wand caps, Golden slot-4 eligibility, HardBan (0%), and SoftBan (1/3×) edges for all 50 Effects.
+          <div className="cp-widget-title">Wand Deduction &amp; Ban Graph Explorer (v1.10)</div>
+          <div className="cp-widget-subtitle">
+            Inspect cross-Wand caps, Golden slot-4 eligibility, HardBan (0%), and SoftBan (1/3×) edges for all 50 Effects.
           </div>
         </div>
-        <Link to={`/effects/${effect.id}`} className="widget-btn">
+        <a href={withBase(`/effects/${effect.id}/`)} className="cp-widget-btn">
           Full #{effect.id} Reference →
-        </Link>
+        </a>
       </div>
 
-      <div className="widget-body">
-        <div className="widget-controls" role="group" aria-label="Quick Effect presets">
+      <div className="cp-widget-body">
+        <div className="cp-widget-controls" role="group" aria-label="Quick Effect presets">
           {WAND_DEDUCTION_PRESETS.map((p) => (
             <button
               key={p.id}
               type="button"
-              className={`widget-btn ${selectedId === p.id ? 'active' : ''}`}
+              className={`cp-widget-btn ${selectedId === p.id ? 'active' : ''}`}
               onClick={() => {
                 setSelectedId(p.id);
                 setQuery('');
@@ -1191,16 +1157,16 @@ export function WandDeduction() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1fr) minmax(210px, 1.2fr)',
-            gap: '0.65rem',
-            marginBottom: '1rem',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gap: '0.6rem',
+            marginBottom: '0.9rem',
           }}
         >
-          <div className="filter-input-wrap" style={{ minWidth: 0, flex: 'none' }}>
-            <Search size={14} className="filter-input-icon" aria-hidden="true" />
+          <div className="cp-search-wrap" style={{ maxWidth: 'none' }}>
+            <Search size={14} className="cp-search-icon" aria-hidden="true" />
             <input
               type="search"
-              className="filter-input"
+              className="cp-search-input"
               value={query}
               onChange={(e) => {
                 const next = e.target.value;
@@ -1224,14 +1190,14 @@ export function WandDeduction() {
             value={selectedId}
             onChange={(e) => setSelectedId(Number(e.target.value))}
             style={{
-              height: 36,
-              padding: '0 0.75rem',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border-subtle)',
-              background: 'var(--bg-ground)',
-              color: 'var(--ink-primary)',
+              height: 34,
+              padding: '0 0.7rem',
+              borderRadius: 5,
+              border: '1px solid var(--cp-border-strong)',
+              background: 'var(--cp-bg)',
+              color: 'var(--cp-ink)',
               fontSize: '0.84rem',
-              fontFamily: 'var(--font-ui)',
+              fontFamily: 'var(--sl-font)',
             }}
           >
             {filteredEffects.map((e) => (
@@ -1242,87 +1208,80 @@ export function WandDeduction() {
           </select>
         </div>
 
-        {/* Selected Effect Banner */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: '0.85rem',
-            padding: '0.8rem 0.95rem',
-            borderRadius: 'var(--radius-md)',
-            background: 'var(--bg-ground)',
-            border: '1px solid var(--border-accent)',
-            marginBottom: '0.9rem',
+            padding: '0.75rem 0.9rem',
+            borderRadius: 6,
+            background: 'var(--cp-surface)',
+            border: '1px solid var(--cp-accent-border)',
+            marginBottom: '0.85rem',
           }}
         >
-          <Sprite src={getEffectSprite(effect.id)} alt={effect.nameEn} size={34} framed="sm" />
+          <Sprite src={getEffectSprite(effect.id)} alt={effect.nameEn} size={32} framed="sm" />
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0.45rem' }}>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem', color: 'var(--accent)' }}>
+              <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.78rem', color: 'var(--cp-accent)', fontWeight: 600 }}>
                 #{String(effect.id).padStart(2, '0')}
               </span>
-              <strong style={{ fontSize: '1rem', color: 'var(--ink-primary)' }}>{effect.nameEn}</strong>
-              <span style={{ fontFamily: 'var(--font-prose)', fontStyle: 'italic', fontSize: '0.92rem', color: 'var(--ink-muted)' }}>
-                {effect.namePt}
-              </span>
-              <span className="pill" style={{ marginLeft: 'auto' }}>
+              <strong style={{ fontSize: '0.96rem', color: 'var(--cp-ink)' }}>{effect.nameEn}</strong>
+              {showPt && (
+                <span style={{ fontStyle: 'italic', fontSize: '0.86rem', color: 'var(--cp-ink-muted)' }}>
+                  {effect.namePt}
+                </span>
+              )}
+              <span className="cp-badge" style={{ marginLeft: 'auto' }}>
                 {effect.category}
               </span>
             </div>
-            <p style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', marginTop: '0.2rem', lineHeight: 1.45 }}>
+            <p style={{ fontSize: '0.84rem', color: 'var(--cp-ink-secondary)', margin: '0.22rem 0 0', lineHeight: 1.45 }}>
               {effect.summary}
             </p>
           </div>
         </div>
 
-        {/* 4 Core Sampling Metrics */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
-            gap: '0.6rem',
-            marginBottom: '1rem',
-          }}
-        >
-          <div className="metric-box">
-            <div className="metric-label">Cross-Wand Copy Cap</div>
-            <div className="metric-value" style={{ fontSize: '0.92rem' }}>
+        <div className="cp-metric-grid">
+          <div className="cp-metric-box">
+            <div className="cp-metric-label">Cross-Wand Copy Cap</div>
+            <div className="cp-metric-value" style={{ fontSize: '0.9rem' }}>
               {copyCap === 1 ? '1 (Unique)' : copyCap === 3 ? '3 (Attack)' : '2 (Standard)'}
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: '0.72rem', color: 'var(--cp-ink-muted)', marginTop: '0.15rem' }}>
               Active Wands 0–4 only
             </div>
           </div>
 
-          <div className="metric-box">
-            <div className="metric-label">Slot Lock / Gate</div>
-            <div className="metric-value" style={{ fontSize: '0.84rem', fontWeight: 500 }}>
+          <div className="cp-metric-box">
+            <div className="cp-metric-label">Slot Lock / Gate</div>
+            <div style={{ marginTop: '0.2rem', fontSize: '0.84rem', fontWeight: 600, color: 'var(--cp-ink)' }}>
               {slotLockLabel}
             </div>
           </div>
 
-          <div className="metric-box">
-            <div className="metric-label">Golden Eligibility (slots[4])</div>
+          <div className="cp-metric-box">
+            <div className="cp-metric-label">Golden Eligibility (slots[4])</div>
             <div
-              className="metric-value"
               style={{
+                marginTop: '0.2rem',
                 fontSize: '0.82rem',
-                fontWeight: 500,
-                color: unlocksGolden || effect.id === 39 ? 'var(--tone-safe)' : 'var(--ink-secondary)',
+                fontWeight: 600,
+                color: unlocksGolden || effect.id === 39 ? 'var(--cp-safe)' : 'var(--cp-ink-secondary)',
               }}
             >
               {goldenLabel}
             </div>
           </div>
 
-          <div className="metric-box">
-            <div className="metric-label">K6 Economy Clique</div>
+          <div className="cp-metric-box">
+            <div className="cp-metric-label">K6 Economy Clique</div>
             <div
-              className="metric-value"
               style={{
+                marginTop: '0.2rem',
                 fontSize: '0.84rem',
-                fontWeight: 500,
-                color: inK6 ? 'var(--accent)' : 'var(--ink-secondary)',
+                fontWeight: 600,
+                color: inK6 ? 'var(--cp-accent)' : 'var(--cp-ink-secondary)',
               }}
             >
               {inK6 ? 'Member (bans all 5)' : 'Outside K6'}
@@ -1330,21 +1289,20 @@ export function WandDeduction() {
           </div>
         </div>
 
-        {/* Directed HardBan Panels */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-            gap: '0.75rem',
-            marginBottom: '0.85rem',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '0.7rem',
+            marginBottom: '0.75rem',
           }}
         >
-          <div className="metric-box">
+          <div className="cp-metric-box">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="metric-label" style={{ color: 'var(--tone-danger)' }}>
+              <span className="cp-metric-label" style={{ color: 'var(--cp-danger)' }}>
                 HardBan BELOW #{effect.id} (0% legal)
               </span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+              <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>
                 d+ = {hardAfter.length}
               </span>
             </div>
@@ -1356,12 +1314,12 @@ export function WandDeduction() {
             />
           </div>
 
-          <div className="metric-box">
+          <div className="cp-metric-box">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="metric-label" style={{ color: 'var(--tone-danger)' }}>
+              <span className="cp-metric-label" style={{ color: 'var(--cp-danger)' }}>
                 HardBan ABOVE #{effect.id} (0% legal)
               </span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+              <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>
                 d− = {hardBefore.length}
               </span>
             </div>
@@ -1374,26 +1332,25 @@ export function WandDeduction() {
           </div>
         </div>
 
-        {/* Directed SoftBan Panel */}
-        <div className="metric-box" style={{ marginBottom: '0.9rem' }}>
+        <div className="cp-metric-box" style={{ marginBottom: '0.85rem' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '0.4rem' }}>
-            <span className="metric-label" style={{ color: 'var(--tone-warning)' }}>
+            <span className="cp-metric-label" style={{ color: 'var(--cp-warn)' }}>
               SoftBan Edges (1/3× survival weight · non-short-circuiting RNG)
             </span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+            <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>
               {softAfter.length} below · {softBefore.length} above
             </span>
           </div>
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: '0.75rem',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+              gap: '0.7rem',
               marginTop: '0.45rem',
             }}
           >
             <div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>SoftBanned BELOW #{effect.id}:</div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>SoftBanned BELOW #{effect.id}:</div>
               <EffectChipList
                 ids={softAfter}
                 partnerSet={softBeforeSet}
@@ -1403,7 +1360,7 @@ export function WandDeduction() {
               />
             </div>
             <div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>SoftBanned ABOVE #{effect.id}:</div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>SoftBanned ABOVE #{effect.id}:</div>
               <EffectChipList
                 ids={softBefore}
                 partnerSet={softAfterSet}
@@ -1415,7 +1372,7 @@ export function WandDeduction() {
           </div>
         </div>
 
-        <div className="verdict-box">
+        <div className="cp-verdict">
           <strong>Live Deduction Summary:</strong> {deductionNote}
         </div>
       </div>
@@ -1583,38 +1540,38 @@ export function ScoutingChart() {
 
   const regimeCaption =
     regime === 'r1'
-      ? 'Regime 1 (5/5 HP, all 5 Wands charged, 0 Gems): Safe-range Animal blind-fire (13.49 b, -0.175 HP) Pareto-dominates every empty lane. On empty lanes, Center (2,2) (10.82 b) and East L-Corner (10.61 b) crush East 3-Wall Niche (9.31 b) by up to 1.30 bits.'
+      ? 'Regime 1 (5/5 HP, all 5 Wands charged, 0 Gems): Safe-range Animal blind-fire (13.49 b, -0.175 HP) Pareto-dominates every empty lane. On empty lanes, Center (2,2) (10.82 b) and East L-Corner (10.61 b) beat East 3-Wall Niche (9.31 b) by up to 1.30 bits.'
       : regime === 'r2'
-        ? 'Regime 2 (Wounded 4/5 HP, 0-Charge target Wand, 1 Gem): Safe-range Animal blind-fire hits 14.40 b at just -0.092 HP. On empty lanes, Bottom-Wall South jumps +0.985 bits (9.81 -> 10.79 b) and improves HP delta to -0.185 via Earth Heal (16)!'
+        ? 'Regime 2 (Wounded 4/5 HP, 0-Charge target Wand, 1 Gem): Safe-range Animal blind-fire reaches 14.40 b at -0.092 HP. On empty lanes, Bottom-Wall South jumps +0.985 bits (9.81 -> 10.79 b) and improves HP delta to -0.185 via Earth Heal (16).'
         : 'Regime 3 (Empty Target Wand at 5/5 HP, 0 Gems): Isolates Energy (18) cleanly — Top-Wall North rises to 10.09 b (+0.592 bits over Generic Empty and +0.645 bits over South at full HP), while Center (2,2) and East L-Corner still top empty-lane EIG.';
 
   return (
-    <div className="widget-card">
-      <div className="widget-head">
+    <div className="cp-widget not-content">
+      <div className="cp-widget-head">
         <div>
-          <div className="widget-title">Shannon EIG Scouting Benchmark (Rust Exact Belief State)</div>
-          <div className="widget-subtitle">
+          <div className="cp-widget-title">Shannon EIG Scouting Benchmark (Exact Belief State)</div>
+          <div className="cp-widget-subtitle">
             Compare Expected Information Gain (bits) and expected HP delta across operational regimes.
           </div>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
           <button
             type="button"
-            className={`widget-btn ${sortBy === 'eig' ? 'active' : ''}`}
+            className={`cp-widget-btn ${sortBy === 'eig' ? 'active' : ''}`}
             onClick={() => setSortBy('eig')}
           >
             Sort: EIG
           </button>
           <button
             type="button"
-            className={`widget-btn ${sortBy === 'hp' ? 'active' : ''}`}
+            className={`cp-widget-btn ${sortBy === 'hp' ? 'active' : ''}`}
             onClick={() => setSortBy('hp')}
           >
             Sort: HP Safety
           </button>
           <button
             type="button"
-            className={`widget-btn ${emptyOnly ? 'active' : ''}`}
+            className={`cp-widget-btn ${emptyOnly ? 'active' : ''}`}
             onClick={() => setEmptyOnly((v) => !v)}
           >
             Empty Lanes Only
@@ -1622,13 +1579,13 @@ export function ScoutingChart() {
         </div>
       </div>
 
-      <div className="widget-body">
-        <div className="widget-controls" role="tablist" aria-label="Select scouting regime">
+      <div className="cp-widget-body">
+        <div className="cp-widget-controls" role="tablist" aria-label="Select scouting regime">
           <button
             type="button"
             role="tab"
             aria-selected={regime === 'r1'}
-            className={`widget-btn ${regime === 'r1' ? 'active' : ''}`}
+            className={`cp-widget-btn ${regime === 'r1' ? 'active' : ''}`}
             onClick={() => setRegime('r1')}
           >
             R1: 5/5 HP · Full Charges
@@ -1637,7 +1594,7 @@ export function ScoutingChart() {
             type="button"
             role="tab"
             aria-selected={regime === 'r2'}
-            className={`widget-btn ${regime === 'r2' ? 'active' : ''}`}
+            className={`cp-widget-btn ${regime === 'r2' ? 'active' : ''}`}
             onClick={() => setRegime('r2')}
           >
             R2: Wounded (&lt;5 HP)
@@ -1646,107 +1603,76 @@ export function ScoutingChart() {
             type="button"
             role="tab"
             aria-selected={regime === 'r3'}
-            className={`widget-btn ${regime === 'r3' ? 'active' : ''}`}
+            className={`cp-widget-btn ${regime === 'r3' ? 'active' : ''}`}
             onClick={() => setRegime('r3')}
           >
             R3: Empty Wand (5/5 HP)
           </button>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <div className="cp-scout-list">
           {rows.map((row) => {
             const m = row[regime];
             const isHighlightedSouth = row.tag === 'south' && regime === 'r2';
             const isHighlightedNorth = row.tag === 'north' && regime === 'r3';
 
+            const rowClass =
+              row.tag === 'pareto'
+                ? 'pareto'
+                : row.tag === 'refuted'
+                  ? 'refuted'
+                  : isHighlightedSouth || isHighlightedNorth
+                    ? 'highlight'
+                    : '';
+
             const barColor =
               row.tag === 'pareto'
-                ? 'var(--tone-safe)'
+                ? 'var(--cp-safe)'
                 : row.tag === 'refuted'
-                  ? 'var(--tone-danger)'
-                  : isHighlightedSouth || isHighlightedNorth
-                    ? 'var(--tone-insight)'
-                    : row.tag === 'optimal-empty'
-                      ? 'var(--accent)'
-                      : row.tag === 'ceiling'
-                        ? 'var(--tone-insight)'
-                        : 'rgba(236, 231, 221, 0.34)';
-
-            const rowBg =
-              row.tag === 'pareto'
-                ? 'rgba(122, 201, 136, 0.08)'
-                : row.tag === 'refuted'
-                  ? 'rgba(228, 120, 114, 0.08)'
-                  : isHighlightedSouth || isHighlightedNorth
-                    ? 'rgba(156, 228, 244, 0.08)'
-                    : 'var(--bg-ground)';
+                  ? 'var(--cp-danger)'
+                  : isHighlightedSouth || isHighlightedNorth || row.tag === 'optimal-empty' || row.tag === 'ceiling'
+                    ? 'var(--cp-accent)'
+                    : '#94a3b8';
 
             return (
               <div
                 key={row.id}
+                className={`cp-scout-row ${rowClass}`.trim()}
                 title={`${row.note} (${m.pctOpt.toFixed(1)}% of optimal · Dud IG: ${m.dudIg.toFixed(2)} bits)`}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'minmax(165px, 240px) minmax(80px, 1fr) 152px',
-                  alignItems: 'center',
-                  gap: '0.75rem',
-                  padding: '0.5rem 0.7rem',
-                  borderRadius: 'var(--radius-sm)',
-                  background: rowBg,
-                  border: '1px solid var(--border-subtle)',
-                }}
               >
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.38rem', fontSize: '0.82rem' }}>
-                  <span style={{ fontWeight: row.tag !== 'standard' ? 600 : 400, color: 'var(--ink-primary)' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.38rem' }}>
+                  <span style={{ fontWeight: row.tag !== 'standard' ? 600 : 400, color: 'var(--cp-ink)' }}>
                     {row.pattern}
                   </span>
-                  {row.tag === 'pareto' && (
-                    <span className="pill pill-low" style={{ padding: '0.1rem 0.42rem', fontSize: '0.66rem' }}>
-                      Pareto Best
-                    </span>
-                  )}
-                  {row.tag === 'refuted' && (
-                    <span className="pill pill-high" style={{ padding: '0.1rem 0.42rem', fontSize: '0.66rem' }}>
-                      -1.30 b Trap
-                    </span>
-                  )}
-                  {isHighlightedSouth && (
-                    <span className="pill pill-accent" style={{ padding: '0.1rem 0.42rem', fontSize: '0.66rem' }}>
-                      +0.985 b
-                    </span>
-                  )}
-                  {isHighlightedNorth && (
-                    <span className="pill pill-accent" style={{ padding: '0.1rem 0.42rem', fontSize: '0.66rem' }}>
-                      +0.59 b Energy
-                    </span>
-                  )}
+                  {row.tag === 'pareto' && <span className="cp-badge cp-badge-low">Best</span>}
+                  {row.tag === 'refuted' && <span className="cp-badge cp-badge-high">Trap</span>}
+                  {isHighlightedSouth && <span className="cp-badge cp-badge-accent">+0.99 b</span>}
+                  {isHighlightedNorth && <span className="cp-badge cp-badge-accent">+0.59 b</span>}
                 </div>
 
-                <div>
-                  <div className="deck-bar-track" style={{ height: 8, marginTop: 0 }}>
-                    <div
-                      className="deck-bar-fill"
-                      style={{
-                        width: `${Math.min(100, (m.eig / maxEig) * 100)}%`,
-                        background: barColor,
-                      }}
-                    />
-                  </div>
+                <div className="cp-bar-track" style={{ height: 8 }}>
+                  <div
+                    className="cp-bar-fill"
+                    style={{
+                      width: `${Math.min(100, (m.eig / maxEig) * 100)}%`,
+                      background: barColor,
+                    }}
+                  />
                 </div>
 
                 <div
                   style={{
-                    fontFamily: 'var(--font-mono)',
+                    fontFamily: 'var(--sl-font-mono)',
                     fontSize: '0.76rem',
                     display: 'flex',
                     justifyContent: 'space-between',
                     gap: '0.45rem',
                   }}
                 >
-                  <strong style={{ color: row.tag === 'standard' ? 'var(--ink-primary)' : barColor }}>
+                  <strong style={{ color: row.tag === 'standard' ? 'var(--cp-ink)' : barColor }}>
                     {m.eig.toFixed(2)} b
                   </strong>
-                  <span style={{ color: m.hpDelta >= -0.2 ? 'var(--tone-safe)' : 'var(--ink-secondary)' }}>
+                  <span style={{ color: m.hpDelta >= -0.2 ? 'var(--cp-safe)' : 'var(--cp-ink-secondary)' }}>
                     {m.hpDelta.toFixed(3)} HP
                   </span>
                 </div>
@@ -1755,7 +1681,7 @@ export function ScoutingChart() {
           })}
         </div>
 
-        <div className="verdict-box" style={{ marginTop: '0.95rem' }}>
+        <div className="cp-verdict" style={{ marginTop: '0.9rem' }}>
           <strong>Regime Insight:</strong> {regimeCaption}
         </div>
       </div>
@@ -1765,7 +1691,6 @@ export function ScoutingChart() {
 
 /* ==========================================================================
    6. BlindFireMatrix — Interactive 3-HP Blind-Fire vs. Melee Decision Explorer
-   Exact Monte Carlo data (N = 50,000 fresh-prior casts per species)
    ========================================================================== */
 
 type LaneGeometry = 'open' | 'wallBacked';
@@ -1809,7 +1734,7 @@ const BLIND_FIRE_DATA: Readonly<Record<LaneGeometry, readonly BlindFireSpeciesRo
       totalEncHp: 0.712,
       netHpSaved: -0.712,
       baseNote:
-        'Melee kills a Shrimp for 0 HP and 0 Charges. Even wounded at 4 HP (activating Shrimp Cocktail: 25.21% kill), blind-firing still loses -0.604 HP vs. melee.',
+        'Melee defeats a Shrimp for 0 HP and 0 Charges. Even wounded at 4 HP (activating Shrimp Cocktail: 25.21% kill), blind-firing still loses -0.604 HP vs. melee.',
     },
     {
       speciesId: 1,
@@ -1828,7 +1753,7 @@ const BLIND_FIRE_DATA: Readonly<Record<LaneGeometry, readonly BlindFireSpeciesRo
       totalEncHp: 0.639,
       netHpSaved: -0.639,
       baseNote:
-        'Never blind-fire point-blank against a Ghost: chase it into a corner for 0 HP, or instant-kill it in melee with Strong Right Arm (bypasses flee) or Sleep.',
+        'Avoid blind-firing point-blank against a Ghost: chase it into a corner for 0 HP, or defeat it in melee with Strong Right Arm (bypasses flee) or Sleep.',
     },
     {
       speciesId: 2,
@@ -1866,7 +1791,7 @@ const BLIND_FIRE_DATA: Readonly<Record<LaneGeometry, readonly BlindFireSpeciesRo
       totalEncHp: 1.928,
       netHpSaved: 0.072,
       baseNote:
-        'Phase transition crossed! Blind-firing saves +0.072 HP open (+0.165 wall-backed) over 2-HP melee while also earning ~14 bits of Wand scouting.',
+        'Phase transition crossed: blind-firing saves +0.072 HP open (+0.165 wall-backed) over 2-HP melee while also earning ~14 bits of Wand scouting.',
     },
     {
       speciesId: 4,
@@ -1906,7 +1831,7 @@ const BLIND_FIRE_DATA: Readonly<Record<LaneGeometry, readonly BlindFireSpeciesRo
       totalEncHp: 0.641,
       netHpSaved: -0.641,
       baseNote:
-        'Even with wall-backed Exact Target boosting kills to 30.27%, Explosion (10.63%) and backfires lose -0.641 HP compared to a free 0-HP melee kill.',
+        'Even with wall-backed Exact Target boosting kills to 30.27%, Explosion (10.63%) and backfires lose -0.641 HP compared to a 0-HP melee defeat.',
     },
     {
       speciesId: 1,
@@ -1925,7 +1850,7 @@ const BLIND_FIRE_DATA: Readonly<Record<LaneGeometry, readonly BlindFireSpeciesRo
       totalEncHp: 0.579,
       netHpSaved: -0.579,
       baseNote:
-        'A wall-backed Ghost is already half-cornered — melee bump it for 0 HP instead of eating 10.64% Explosion self-damage and -0.579 expected HP.',
+        'A wall-backed Ghost is already half-cornered — melee bump it for 0 HP instead of risking 10.64% Explosion self-damage and -0.579 expected HP.',
     },
     {
       speciesId: 2,
@@ -1944,7 +1869,7 @@ const BLIND_FIRE_DATA: Readonly<Record<LaneGeometry, readonly BlindFireSpeciesRo
       totalEncHp: 1.167,
       netHpSaved: -0.167,
       baseNote:
-        'Melee at 2+ HP (-0.167 HP). At 1 HP, avoid wall-backed casts if an open axis exists: 10.63% Explosion drops immediate survival from 62.49% down to 56.86%!',
+        'Melee at 2+ HP (-0.167 HP). At 1 HP, avoid wall-backed casts if an open axis exists: 10.63% Explosion drops immediate survival from 62.49% down to 56.86%.',
     },
     {
       speciesId: 3,
@@ -1991,27 +1916,30 @@ function evaluateBlindFireVerdict(
   row: BlindFireSpeciesRow,
   hpTier: WizardHpTier,
   geometry: LaneGeometry,
-): { readonly label: string; readonly tone: 'safe' | 'danger'; readonly detail: string } {
+): { readonly shortLabel: string; readonly label: string; readonly tone: 'safe' | 'danger'; readonly detail: string } {
   const meleeLethal = hpTier === 'critical' && row.meleeCost >= 1;
   if (meleeLethal) {
     return {
-      label: geometry === 'wallBacked' ? 'BLIND-FIRE (PREFER OPEN LANE!)' : 'BLIND-FIRE (ONLY SURVIVAL)',
+      shortLabel: 'Blind-fire',
+      label: geometry === 'wallBacked' ? 'Blind-fire (prefer open lane)' : 'Blind-fire (only survival)',
       tone: 'safe',
       detail:
         geometry === 'wallBacked'
-          ? `At 1 HP, melee against ${row.species} is 0.00% survival. Wall-backed blind-fire survives ${row.safeTurn.toFixed(2)}% (vs. ${BLIND_FIRE_DATA.open[row.speciesId].safeTurn.toFixed(2)}% open) because Explosion adds 10.63% immediate self-kill.`
-          : `At 1 HP, melee against ${row.species} is 0.00% survival (instant death on counter-attack). Open-lane blind-fire survives ${row.safeTurn.toFixed(2)}% of casts with 0.00% Explosion self-damage!`,
+          ? `At 1 HP, melee against ${row.species} is 0.00% survival. Wall-backed blind-fire survives ${row.safeTurn.toFixed(2)}% (vs. ${BLIND_FIRE_DATA.open[row.speciesId].safeTurn.toFixed(2)}% open) because Explosion adds 10.63% immediate self-damage.`
+          : `At 1 HP, melee against ${row.species} is 0.00% survival on counter-attack. Open-lane blind-fire survives ${row.safeTurn.toFixed(2)}% of casts with 0.00% Explosion self-damage.`,
     };
   }
   if (row.netHpSaved > 0) {
     return {
-      label: 'BLIND-FIRE',
+      shortLabel: 'Blind-fire',
+      label: 'Blind-fire',
       tone: 'safe',
       detail: row.baseNote,
     };
   }
   return {
-    label: 'MELEE',
+    shortLabel: 'Melee',
+    label: 'Melee',
     tone: 'danger',
     detail: row.baseNote,
   };
@@ -2028,26 +1956,25 @@ export function BlindFireMatrix() {
   const meleeLethal = hpTier === 'critical' && selected.meleeCost >= 1;
 
   return (
-    <div className="widget-card">
-      <div className="widget-head">
+    <div className="cp-widget not-content">
+      <div className="cp-widget-head">
         <div>
-          <div className="widget-title">Blind-Fire vs. Melee Crossover Matrix (N = 50,000 / Species)</div>
-          <div className="widget-subtitle">
-            Select species, Wizard HP, and lane geometry to inspect exact kill, incapacitate, backfire, and polymorph odds.
+          <div className="cp-widget-title">Blind-Fire vs. Melee Crossover Matrix (N = 50,000 / Species)</div>
+          <div className="cp-widget-subtitle">
+            Select species, Wizard HP, and lane geometry to inspect kill, incapacitate, backfire, and polymorph odds.
           </div>
         </div>
       </div>
 
-      <div className="widget-body">
-        {/* Controls Row 1: Species Selector */}
-        <div className="widget-controls" role="tablist" aria-label="Select Animal species">
+      <div className="cp-widget-body">
+        <div className="cp-widget-controls" role="tablist" aria-label="Select Animal species">
           {rows.map((r) => (
             <button
               key={r.speciesId}
               type="button"
               role="tab"
               aria-selected={r.speciesId === speciesId}
-              className={`widget-btn ${r.speciesId === speciesId ? 'active' : ''}`}
+              className={`cp-widget-btn ${r.speciesId === speciesId ? 'active' : ''}`}
               onClick={() => setSpeciesId(r.speciesId)}
             >
               <Sprite src={getCreatureSprite(String(r.speciesId))} alt="" size={18} />
@@ -2058,36 +1985,35 @@ export function BlindFireMatrix() {
           ))}
         </div>
 
-        {/* Controls Row 2: Wizard HP & Geometry Toggles */}
-        <div className="widget-controls" style={{ justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }} role="group" aria-label="Wizard HP">
+        <div className="cp-widget-controls" style={{ justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }} role="group" aria-label="Wizard HP">
             <button
               type="button"
-              className={`widget-btn ${hpTier === 'safe' ? 'active' : ''}`}
+              className={`cp-widget-btn ${hpTier === 'safe' ? 'active' : ''}`}
               onClick={() => setHpTier('safe')}
             >
               Wizard HP: ≥ 2 HP
             </button>
             <button
               type="button"
-              className={`widget-btn ${hpTier === 'critical' ? 'active' : ''}`}
+              className={`cp-widget-btn ${hpTier === 'critical' ? 'active' : ''}`}
               onClick={() => setHpTier('critical')}
             >
               Wizard HP: 1 HP (Critical)
             </button>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }} role="group" aria-label="Lane geometry">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }} role="group" aria-label="Lane geometry">
             <button
               type="button"
-              className={`widget-btn ${geometry === 'open' ? 'active' : ''}`}
+              className={`cp-widget-btn ${geometry === 'open' ? 'active' : ''}`}
               onClick={() => setGeometry('open')}
             >
               Open Lane
             </button>
             <button
               type="button"
-              className={`widget-btn ${geometry === 'wallBacked' ? 'active' : ''}`}
+              className={`cp-widget-btn ${geometry === 'wallBacked' ? 'active' : ''}`}
               onClick={() => setGeometry('wallBacked')}
             >
               Wall-Backed
@@ -2095,82 +2021,67 @@ export function BlindFireMatrix() {
           </div>
         </div>
 
-        {/* Focused Species Metric Cards */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))',
-            gap: '0.6rem',
-            marginBottom: '0.9rem',
-          }}
-        >
-          <div className="metric-box">
-            <div className="metric-label">Melee Cost</div>
+        <div className="cp-metric-grid">
+          <div className="cp-metric-box">
+            <div className="cp-metric-label">Melee Cost</div>
             <div
-              className="metric-value"
-              style={{ color: meleeLethal ? 'var(--tone-danger)' : 'var(--ink-primary)' }}
+              className="cp-metric-value"
+              style={{ color: meleeLethal ? 'var(--cp-danger)' : 'var(--cp-ink)' }}
             >
               {meleeLethal ? `${selected.meleeCost} HP (Lethal)` : `${selected.meleeCost} HP`}
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: '0.72rem', color: 'var(--cp-ink-muted)', marginTop: '0.15rem' }}>
               {meleeLethal ? '0.00% survival' : 'Deterministic (first strike)'}
             </div>
           </div>
 
-          <div className="metric-box">
-            <div className="metric-label">Blind-Fire Expected Cost</div>
-            <div className="metric-value">{selected.totalEncHp.toFixed(3)} HP</div>
+          <div className="cp-metric-box">
+            <div className="cp-metric-label">Blind-Fire Expected Cost</div>
+            <div className="cp-metric-value">{selected.totalEncHp.toFixed(3)} HP</div>
             <div
               style={{
-                fontFamily: 'var(--font-mono)',
+                fontFamily: 'var(--sl-font-mono)',
                 fontSize: '0.73rem',
                 marginTop: '0.15rem',
-                color: selected.netHpSaved > 0 ? 'var(--tone-safe)' : 'var(--tone-danger)',
+                fontWeight: 600,
+                color: selected.netHpSaved > 0 ? 'var(--cp-safe)' : 'var(--cp-danger)',
               }}
             >
               Net ΔHP: {selected.netHpSaved > 0 ? `+${selected.netHpSaved.toFixed(3)}` : selected.netHpSaved.toFixed(3)}
             </div>
           </div>
 
-          <div className="metric-box">
-            <div className="metric-label">Kill / Safe Turn</div>
-            <div className="metric-value" style={{ color: 'var(--tone-safe)' }}>
+          <div className="cp-metric-box">
+            <div className="cp-metric-label">Kill / Safe Turn</div>
+            <div className="cp-metric-value" style={{ color: 'var(--cp-safe)' }}>
               {selected.killRate.toFixed(2)}% / {selected.safeTurn.toFixed(2)}%
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: '0.72rem', color: 'var(--cp-ink-muted)', marginTop: '0.15rem' }}>
               Pure dud: {selected.pureDud.toFixed(2)}%
             </div>
           </div>
 
-          <div className="metric-box">
-            <div className="metric-label">Backfire &amp; Poly+ Risk</div>
-            <div className="metric-value" style={{ color: 'var(--tone-danger)' }}>
+          <div className="cp-metric-box">
+            <div className="cp-metric-label">Backfire &amp; Poly+ Risk</div>
+            <div className="cp-metric-value" style={{ color: 'var(--cp-danger)' }}>
               {selected.backfire.toFixed(2)}% / {selected.polyUpRate.toFixed(2)}%
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: '0.72rem', color: 'var(--cp-ink-muted)', marginTop: '0.15rem' }}>
               Expl {selected.explRate.toFixed(1)}% · Dup {selected.dupRate.toFixed(1)}% · Shr {selected.newShrRate.toFixed(1)}%
             </div>
           </div>
         </div>
 
-        <div className={`verdict-box ${verdict.tone}`} style={{ marginBottom: '1rem' }}>
+        <div className={`cp-verdict ${verdict.tone}`} style={{ marginBottom: '0.95rem' }}>
           <strong>
             Verdict vs. {selected.species} ({geometry === 'open' ? 'Open' : 'Wall-Backed'},{' '}
             {hpTier === 'critical' ? '1 HP' : '≥2 HP'}): {verdict.label}
           </strong>
-          <p style={{ marginTop: '0.35rem' }}>{verdict.detail}</p>
+          <p>{verdict.detail}</p>
         </div>
 
-        {/* Full 5-Species Comparison Table */}
-        <div
-          className="table-scroll"
-          style={{
-            borderRadius: 'var(--radius-sm)',
-            border: '1px solid var(--border-subtle)',
-            background: 'var(--bg-ground)',
-          }}
-        >
-          <table className="editorial-table">
+        <div className="cp-table-scroll">
+          <table className="cp-catalog-table">
             <thead>
               <tr>
                 <th>Animal</th>
@@ -2178,7 +2089,7 @@ export function BlindFireMatrix() {
                 <th>Blind HP</th>
                 <th>Melee</th>
                 <th>Net ΔHP</th>
-                <th>Verdict</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -2191,37 +2102,34 @@ export function BlindFireMatrix() {
                     onClick={() => setSpeciesId(r.speciesId)}
                     style={{
                       cursor: 'pointer',
-                      background: isSelected ? 'rgba(var(--accent-rgb), 0.09)' : undefined,
+                      background: isSelected ? 'var(--cp-accent-bg)' : undefined,
                     }}
                   >
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                        <Sprite src={getCreatureSprite(String(r.speciesId))} alt={r.species} size={22} />
-                        <strong style={{ color: 'var(--ink-primary)' }}>{r.species}</strong>
-                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
-                          {r.hp}
-                        </span>
+                        <Sprite src={getCreatureSprite(String(r.speciesId))} alt={r.species} size={22} framed="sm" />
+                        <strong style={{ color: 'var(--cp-ink)' }}>{r.species}</strong>
+                        <span className="cp-cell-id">{r.hp} HP</span>
                       </div>
                     </td>
-                    <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>{r.safeTurn.toFixed(1)}%</td>
-                    <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>{r.totalEncHp.toFixed(2)}</td>
-                    <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>
+                    <td className="cp-cell-mono">{r.safeTurn.toFixed(1)}%</td>
+                    <td className="cp-cell-mono">{r.totalEncHp.toFixed(2)}</td>
+                    <td className="cp-cell-mono">
                       {r.meleeCost}
                       {hpTier === 'critical' && r.meleeCost >= 1 ? ' (0%)' : ''}
                     </td>
                     <td
+                      className="cp-cell-mono"
                       style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '0.8rem',
                         fontWeight: 600,
-                        color: r.netHpSaved > 0 ? 'var(--tone-safe)' : 'var(--tone-danger)',
+                        color: r.netHpSaved > 0 ? 'var(--cp-safe)' : 'var(--cp-danger)',
                       }}
                     >
                       {r.netHpSaved > 0 ? `+${r.netHpSaved.toFixed(2)}` : r.netHpSaved.toFixed(2)}
                     </td>
                     <td>
-                      <span className={`pill ${rv.tone === 'safe' ? 'pill-low' : 'pill-high'}`}>
-                        {rv.label}
+                      <span className={`cp-badge ${rv.tone === 'safe' ? 'cp-badge-low' : 'cp-badge-high'}`}>
+                        {rv.shortLabel}
                       </span>
                     </td>
                   </tr>

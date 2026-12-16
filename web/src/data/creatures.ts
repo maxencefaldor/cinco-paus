@@ -14,46 +14,59 @@ export const CREATURES: readonly CreatureEntry[] = [
     textEn:
       'You have five magic wands, but you do not know what they do. Try to discover their effects and cross all five zones. Take the treasures too if you can!',
     summary:
-      'Your character on the 5×5 board, carrying five mysterious Wands, up to five Health, and any Artifacts earned along your Streak.',
+      'The player actor on the 5×5 Zone board. Starts each Game with 5 Health, five unidentified Wands, and any Artifacts earned during the Streak.',
     explanation: [
-      'You play as the Wizard, starting every new Game at full 5 Health beside the Zone 1 Entrance Door. Each turn you either take one orthogonal step, bump an adjacent Animal for 1 melee damage, fire one charged Wand down an open lane, or activate the Artifact at the front of your tray.',
-      'Your Health carries from Zone to Zone across a five-Zone Game and only resets to 5 when a brand-new Game begins. So do several subtle statuses: an armed Strong Right Arm strike and Toxic poison from a Streak Wand both travel with you through Zone Exits until triggered or cured.',
-      'Survival in Cinco Paus revolves around action economy and information. Because every step or non-Instant cast lets every living Animal act and ticks the room closer to a reinforcement Frog, knowing when to walk, when to trade melee hits, and when to gamble on an unidentified Wand is the core craft of the game.',
+      'The Wizard starts each new Game at 5 Health beside the Zone 1 Entrance Door. Each turn, the player performs one Action: move one orthogonal tile, melee an adjacent Animal, cast a charged Wand, or use the front Artifact.',
+      'Wizard Health carries between Zones within a five-Zone Game and resets to 5 when a new Game begins. Armed Strong Right Arm and Toxic from a Streak Wand also persist across Zone Exits until consumed or cured.',
+      'Every Move, melee strike, or non-Instant Wand cast runs the Animal phase and advances the Zone reinforcement timer. Managing Action count, melee parity, and Wand identification determines survival.',
     ],
     behaviorPseudocode: `on player Action:
   Move(dir):
-    if rooted_wand >= 0: illegal (must cast any Wand to break Root)
-    if stepping through Exit: leave Zone (Victory on Zone 5)
-    if stepping through SecretDoor and keys >= 5: spend 5 Keys, enter Secret Room
+    if rooted_wand >= 0:
+      illegal (cast any Wand to clear Root)
+    if stepping through Exit:
+      leave Zone (Victory on Zone 5)
+    if stepping through SecretDoor and keys >= 5:
+      spend 5 Keys and enter Secret Room
     if adjacent tile holds an Animal:
-      if awake Ghost and StrongRightArm inactive: Ghost flees 1 tile; Wizard steps in
-      else: melee strike (lethal with StrongRightArm, else 1 dmg; wakes sleeping target)
-    else: step onto tile, collect floor Item (Book reveal waits until after Animals), take Thorns
+      if awake Ghost and StrongRightArm inactive:
+        Ghost flees 1 tile; Wizard steps into its tile
+      else:
+        melee strike (lethal with StrongRightArm, else 1 dmg)
+        wake sleeping target
+    else:
+      step onto tile and collect floor Item
+      (Book reveal waits until after Animal phase)
+      apply floor Thorns if present
   Cast(wand, dir):
-    clear Root; spend 1 Charge; trace Beam; run 5 Effect slots top-to-bottom
-    if Instant and at least one living Animal remains: skip Animal phase & timer
+    clear Root; spend 1 Charge; trace Beam
+    run all 5 Effect slots top to bottom
+    if Instant and at least one living Animal remains:
+      skip Animal phase and reinforcement timer
   After player Action:
     auto-unlock Locks if locked Treasure is gone or reachable
-    tick Wizard Toxic (every 10 actions -> 1 dmg)
-    run Animal turn phase -> tick reinforcement counter -> check 5-Gem modal
-    if Wizard is asleep: auto-run up to 5 Animal turns (wake early on HP loss)`,
+    tick Wizard Toxic (every 10 Actions -> 1 dmg)
+    run Animal phase -> tick reinforcement timer
+    check 5-Gem Artifact modal
+    if Wizard is asleep:
+      run up to 5 Animal turns (wake early on Health loss)`,
     spawnProfile: {
       prose: [
-        'In a fresh Game, the Wizard enters Zone 1 from the outer Entrance tile (the top-left doorway on a brand-new Streak, or directly opposite your previous Zone 5 Exit Door when continuing a Streak).',
-        'Whenever you walk through an Exit Door or a Secret Door, you arrive in the next room on the tile directly opposite the doorway you left through. Every newly generated Animal in a Zone is guaranteed to spawn strictly more than two walking steps away from your starting tile.',
+        'In a new Game, the Wizard enters Zone 1 from the Entrance Door. On a new Streak, this is the top-left doorway. On continuing Streak Games, it is opposite the previous Zone 5 Exit Door.',
+        'When the Wizard steps through an Exit Door or Secret Door, the Wizard arrives on the tile opposite that doorway. Every newly spawned Animal starts strictly more than two walking steps away from the Wizard.',
       ],
     },
     quirks: [
-      'Strong Right Arm (from Effect 17 or any of the six Artifact Strong Arm upgrades) persists across Zone Exits within the same Game and lets you kill an awake, non-cornered Ghost outright on a melee bump instead of chasing it.',
-      'Wizard Toxic from a Streak Wand ticks once every 10 player actions rather than every 5, carries through Zone Exits, and is cured completely by any Wizard heal — even if you are already at full 5 Health.',
-      'Wizard Sleep from a Streak Wand runs up to 5 automatic Animal turns and only wakes you early if you actually lose Health. A Foe walking right next to you will not wake you up until it strikes.',
-      'Walking onto a Book defers its random Effect reveal until after the Animal turn phase finishes, whereas picking up a Book via Collection, Teleport, or Long Hand reveals it immediately.',
-      'Protect (Effect 45) stays armed across an Instant (Effect 44) skipped turn and reflects attacks during the very next Animal turn phase.',
+      'Strong Right Arm (from Effect 17 or any of the six Artifact Strong Arm upgrades) persists across Zone Exits within the same Game. It kills an awake, non-cornered Ghost in one melee strike instead of pushing it.',
+      'Wizard Toxic from a Streak Wand deals 1 damage every 10 non-Instant player Actions instead of every 5 turns. It persists across Zone Exits and is cured by any Wizard heal, even at 5 Health.',
+      'Wizard Sleep from a Streak Wand runs up to 5 automatic Animal turns. The Wizard wakes early only upon losing Health; an adjacent Foe does not wake the Wizard until it deals damage.',
+      'Walking onto a Book defers its random Effect reveal until after the Animal phase finishes. Collecting a Book via Collection, Teleport, or Long Hand reveals an Effect immediately.',
+      'Protect (Effect 45) remains active across an Instant (Effect 44) skipped turn and reflects melee attacks during the next Animal phase.',
     ],
     strategy: [
-      'Track checkerboard parity whenever a Lizard or Frog is chasing you: on even graph distance, stalling one turn (such as firing a dud Wand Charge from two tiles away) hands you the first strike and reliably saves 1 Health.',
-      'Avoid firing unknown Wands point-blank at Shrimps or Lizards when you have spare Health — meleeing them is strictly safer on average, while blind-firing Frogs and Roosters saves Health and reveals information.',
-      'When your Health drops below 5, firing an unknown Wand toward the bottom wall becomes your safest empty-lane scout because it tests Earth Heal while avoiding West-wall Left Root.',
+      'Track checkerboard parity against chasing Lizards and Frogs. At even graph distance, stalling one turn (for example, casting a harmless Wand Charge from two tiles away) grants first strike and saves 1 Health.',
+      'With spare Health, melee adjacent Shrimps and Lizards instead of blind-firing unknown Wands at them. Blind-firing unknown Wands is safer on average against Frogs and Roosters.',
+      'When Health is below 5, fire unknown Wands south toward the bottom wall to scout empty lanes. This tests Earth Heal while avoiding West-wall Left Root.',
     ],
     traceIds: [
       'tb_o43_03_open_step',
@@ -74,42 +87,46 @@ export const CREATURES: readonly CreatureEntry[] = [
     textPt: 'Cria um Bruxo falso.',
     textEn: 'Creates a fake Wizard.',
     summary:
-      'A 5-Health friendly decoy placed on any empty tile by the Scarecrow Artifact, drawing melee attacks and Streak Wands away from the Wizard.',
+      'A stationary 5-Health friendly decoy placed on an empty tile by the Scarecrow Artifact. Hostile Animals prioritize attacking it, and Streak Wands treat it as a valid target.',
     explanation: [
-      'Summoned by the Scarecrow Artifact (Artifact 5), the Scarecrow acts as a stationary "fake Wizard" with 5 Health. It never walks across the board, but hostile Animals treat it as a high-priority target — pathing toward it, waking from Sleep if it sits next to them, and choosing to strike it over you whenever they stand adjacent to both.',
-      'Upgraded Scarecrows become far more than sponges. Four species upgrades let it automatically hit every adjacent Shrimp, Lizard, Frog, or Rooster for 1 damage each turn, Time Warp lets it follow you into later Zones and even into the next Game, and Retaliation punishes hostile Streak Wands that hit it.',
-      'Be careful around your own beams and upgrades, though. Most offensive Wand Effects still hurt a Scarecrow, and its Explosion upgrade blasts all eight surrounding tiles when it falls — including diagonals, Friends, and the Wizard.',
+      'Summoned by the Scarecrow Artifact (Artifact 5), the Scarecrow acts as a stationary fake Wizard with 5 Health. It never moves from its tile.',
+      'Hostile Animals path toward the Scarecrow, wake from Sleep when adjacent to it, and attack it instead of the Wizard when adjacent to both.',
+      'Upgrades add direct utility. Four species upgrades make it deal 1 damage each turn to adjacent Shrimps, Lizards, Frogs, or Roosters. Time Warp carries it into later Zones and the next Game, and Retaliation damages Streak Wand casters that hit it.',
+      'Most offensive Wand Effects still damage a Scarecrow. When it dies with the Explosion upgrade, it deals 1 damage to all eight surrounding tiles, including diagonals, Friends, and the Wizard.',
     ],
     behaviorPseudocode: `on Friendly phase (after all Foes have acted):
-  if poisoned: tick Toxic (every 5 turns -> 1 dmg & skip turn, even while asleep)
-  if asleep: remain asleep (Friends never wake from proximity)
-  if owning any of Upgrades 40..=43 (Attacks Shrimp / Lizard / Frog / Rooster):
+  if poisoned:
+    tick Toxic (every 5 turns -> 1 dmg & skip turn, even asleep)
+  if asleep:
+    remain asleep (Friends never wake from proximity)
+  if owning any of Upgrades 40..=43 (Attacks species):
     shuffle ai_dirs once
-    for each open adjacent Foe whose species matches an owned attack upgrade:
+    for each open adjacent Foe matching an owned attack upgrade:
       deal 1 melee damage (wakes target if asleep)
   never moves from its tile
 
 on Scarecrow death:
   if owning Upgrade 45 (Explosion):
-    deal 1 damage to EVERY actor in the 3x3 neighborhood (including Wizard & diagonals)`,
+    deal 1 damage to every actor in the 3x3 area
+    (includes Wizard, Friends, and diagonals)`,
     spawnProfile: {
       prose: [
-        'The Scarecrow never spawns naturally in a Zone. It only enters play when you activate the Scarecrow Artifact on an unoccupied tile.',
-        'If your Scarecrow Artifact carries Upgrade 44 (Time Warp), any living Scarecrow on the board when you step through a Zone Exit automatically travels with you into the next Zone — and even crosses Zone 5 Victory into Game k+1 Zone 1, landing on the nearest free tile to its previous coordinates.',
+        'The Scarecrow never spawns naturally in a Zone. It enters play only when the Wizard activates the Scarecrow Artifact on an unoccupied tile.',
+        'With Upgrade 44 (Time Warp), any living Scarecrow travels with the Wizard through Zone Exits and across Zone 5 Victory into Game k+1 Zone 1, landing on the nearest free tile to its previous coordinates.',
       ],
     },
     quirks: [
-      'Hostile Animals strictly prioritize meleeing an adjacent Scarecrow over meleeing an adjacent Wizard, and hostile Streak Wands treat a live Scarecrow as a valid decoy target alongside you.',
-      'The Scarecrow is completely excluded from the Mushrooms Artifact (Artifact 6): you cannot target it, Mushrooms cannot chain through it, and Mushrooms Upgrade 54 (Heal) will not heal it.',
-      'Upgrade 45 (Explosion) damages the entire 3×3 neighborhood around the dying Scarecrow — including diagonal tiles, Friendly Animals, and the Wizard.',
-      'Upgrade 46 (Treasure) creates one extra Treasure on the Scarecrow tile strictly when you place it, never when it kills Animals or dies.',
-      'Upgrade 47 (Retaliation) deals 1 damage back to the caster strictly when a hostile Streak Wand beam hits a live Scarecrow; it does nothing against melee attacks or while the Artifact sits unused.',
-      'Because the Scarecrow counts as a fake Wizard, sleeping Foes wake up if placed next to it, and Effects that target all Animals (such as Attack, Explosion, Sleep, Toxic, and The Earthquake) affect it too.',
+      'Hostile Animals prioritize meleeing an adjacent Scarecrow over meleeing an adjacent Wizard. Hostile Streak Wands also treat a live Scarecrow as a valid target alongside the Wizard.',
+      'Without Upgrade 54 (Heal), the Scarecrow is excluded from the Mushrooms Artifact (Artifact 6). With Heal (+54), Mushrooms can bridge through and heal the Scarecrow by 1 Health without counting it in the Animal hit count.',
+      'Upgrade 45 (Explosion) damages the entire 3×3 neighborhood around the dying Scarecrow, including diagonal tiles, Friendly Animals, and the Wizard.',
+      'Upgrade 46 (Treasure) spawns one extra Treasure on the Scarecrow tile strictly upon placement, never on kills or death.',
+      'Upgrade 47 (Retaliation) deals 1 damage back to the caster strictly when a hostile Streak Wand Beam hits a live Scarecrow. It does nothing against melee attacks or while the Artifact sits unused.',
+      'Because the Scarecrow counts as a fake Wizard, sleeping Foes wake when placed adjacent to it. Effects that hit all Animals (such as Attack, Explosion, Sleep, Toxic, and The Earthquake) also affect it.',
     ],
     strategy: [
-      'Drop the Scarecrow right next to a dangerous melee Foe or into a hostile Streak Wand lane so it absorbs hits like Wand with Attack, Wand with Sleep, or Wand Discards Artifact harmlessly.',
-      'If you have Upgrade 45 (Explosion), step at least two tiles away (remembering diagonals!) before the Scarecrow takes lethal damage.',
-      'Pair Upgrade 44 (Time Warp) with species auto-attacks (40–43) to carry a reusable bodyguard from Zone to Zone and straight into the opening Zone of your next Streak Game.',
+      'Place the Scarecrow next to a high-damage melee Foe or inside a hostile Streak Wand lane so it absorbs Wand with Attack, Wand with Sleep, or Wand Discards Artifact.',
+      'If you own Upgrade 45 (Explosion), move at least two tiles away (including diagonals) before the Scarecrow takes lethal damage.',
+      'Combine Upgrade 44 (Time Warp) with species auto-attacks (40–43) to carry an active ally across Zones and into Zone 1 of the next Streak Game.',
     ],
     traceIds: [
       'art5_scarecrow_base',
@@ -133,22 +150,23 @@ on Scarecrow death:
     textPt: 'Um crustáceo, delicioso para comer.',
     textEn: 'A crustacean, delicious to eat.',
     summary:
-      'A fragile 1-Health pursuer that dies to a single melee bump, yet spawns more often than almost any other species and can be dangerous when upgraded during a Streak.',
+      'A 1-Health pursuer that dies to a single melee strike. It is tied with the Lizard as the most frequent natural spawn and becomes high-impact when upgraded in a Streak.',
     explanation: [
-      'The Shrimp is the simplest and most abundant inhabitant of the dungeon. With only 1 Health and standard shortest-path pursuit, a single melee bump removes it cleanly without taking any damage in return — provided you get the first strike.',
-      'Despite its fragility, the Shrimp plays two major strategic roles. First, wounded Wizards can turn Shrimps into free healing with Shrimp Cocktail (Effect 5), and Golden Wands love harvesting Shrimps for cheap extra Treasures. Second, because Shrimps appear right from Zone 1 and make up nearly a third of all natural spawns, any lethal Streak Upgrade assigned to Shrimps becomes an immediate run-defining threat.',
-      'Shrimps are also the only species that can be conjured mid-Zone by Wand Effects: New Shrimp (Effect 15) and the hostile Streak upgrade Wand with Shrimp both create fresh 1-Health Shrimps at the end of a Beam.',
+      'The Shrimp has 1 Health and uses standard shortest-path pursuit. A single melee bump kills it with 0 Health lost whenever the Wizard strikes first.',
+      'Wounded Wizards can kill Shrimps to heal with Shrimp Cocktail (Effect 5), and Golden Wands harvest Shrimps for extra Treasures. Because Shrimps spawn from Zone 1 onward and make up nearly a third of natural spawns, any strong Shrimp Streak Upgrade affects the entire run.',
+      'Shrimps are also the only species created mid-Zone by Wand Effects. New Shrimp (Effect 15) and the hostile Streak upgrade Wand with Shrimp both spawn 1-Health Shrimps at the end of a Beam.',
     ],
     behaviorPseudocode: `each Foe turn (when awake):
   if adjacent to Scarecrow or Wizard across an open edge:
     attack for 1 damage (2 on first hit with First Strike Double)
   else:
-    run shortest-path BFS around walls, Locks, and allies toward nearest target
-    step 1 tile along the shortest path (deferring if boxed in by unacted allies)`,
+    run shortest-path BFS around Walls, Locks, and allies
+    step 1 tile toward nearest target
+    (defer if blocked by unacted allies)`,
     spawnProfile: {
       prose: [
-        'Shrimps are the most common early-game species, tied with Lizards as the most frequent regular spawns across a full five-Zone Game. Each Zone picks one of two fixed five-Animal waves with equal 50% probability, giving an average of 7.50 Shrimps per Game — more than three times as many as Roosters.',
-        'Shrimps never appear naturally in the Secret Room, though you can still create them there with New Shrimp (Effect 15) or encounter them via a hostile Wand with Shrimp upgrade.',
+        'Shrimps are tied with Lizards as the most frequent regular spawns across a five-Zone Game. Each Zone picks one of two fixed five-Animal waves with 50% probability, averaging 7.50 Shrimps per Game (more than triple the Rooster average).',
+        'Shrimps never spawn naturally in the Secret Room. However, New Shrimp (Effect 15) and hostile Wand with Shrimp can still create them there.',
       ],
       byZone: [
         { zone: 'Zone 1', count: '2 or 3 (avg 2.5)' },
@@ -160,15 +178,15 @@ on Scarecrow death:
       ],
     },
     quirks: [
-      'Shrimp Cocktail (Effect 5) only kills Shrimps and heals you when your Health is below 5; at full 5 Health it does nothing and stays unrevealed.',
-      'Because Shrimps have only 1 maximum Health, the Streak trait Eats Corpses to Heal (#12) is completely harmless on them — a Shrimp can never be injured while alive.',
-      'Any newly created Shrimp from New Shrimp (Effect 15) or Wand with Shrimp (#3) skips its action on the turn it appears.',
-      'A 1-Health Shrimp cannot benefit from Finish Off (Effect 10) because it is always at full Health, and Goliath (Effect 11) can never kill it since the Wizard always has at least 1 Health while alive.',
+      'Shrimp Cocktail (Effect 5) kills Shrimps and heals the Wizard only when Wizard Health is below 5. At 5 Health it does nothing and stays unrevealed.',
+      'Because Shrimps have 1 maximum Health, the Streak trait Eats Corpses to Heal (#12) never triggers on them. A living Shrimp cannot be injured.',
+      'A newly created Shrimp from New Shrimp (Effect 15) or Wand with Shrimp (#3) skips its turn on the turn it spawns.',
+      'Finish Off (Effect 10) cannot kill a Shrimp because it is always at full Health. Goliath (Effect 11) cannot kill it because a living Wizard always has at least 1 Health.',
     ],
     strategy: [
-      'Always melee an adjacent Shrimp instead of blind-firing an unidentified Wand at it: melee costs 0 Health and 0 Charges, whereas a blind cast risks a dud, Polymorphing the Shrimp into a tougher Animal, or Duplicate creating a second threat.',
-      'If you have Shrimp Cocktail (Effect 5) or a Golden Wand, consider letting a harmless Shrimp walk closer before spending it — especially when wounded.',
-      'During a Streak, always check the Shrimp slot first after every five wins. First Strike Double, Wand with Attack, or Wand with Sleep on Shrimps shows up in Zone 1 before any of your Wands are identified.',
+      'Melee an adjacent Shrimp instead of blind-firing an unknown Wand at it. Melee costs 0 Health and 0 Charges, whereas a blind cast risks a dud, Polymorph into a stronger species, or Duplicate.',
+      'If you hold Shrimp Cocktail (Effect 5) or a Golden Wand, let a Shrimp walk into range before spending the Charge, especially when wounded.',
+      'During a Streak, check the Shrimp upgrade slot after every five wins. First Strike Double, Wand with Attack, or Wand with Sleep on Shrimps appears in Zone 1 before Wands are identified.',
     ],
     traceIds: [
       'tb_o43_melee_shrimp_full_h1',
@@ -190,28 +208,32 @@ on Scarecrow death:
     textPt: 'Uma alma maligna, foge quando ataca.',
     textEn: 'An evil soul; flees when attacked.',
     summary:
-      'A slippery 1-Health spirit that flees one tile away whenever you bump it in melee unless it is cornered, asleep, or struck with Strong Right Arm.',
+      'A 1-Health pursuer that flees one tile when bumped in melee. It dies to melee only when cornered, asleep, or struck with Strong Right Arm.',
     explanation: [
-      'At first glance a Ghost looks as fragile as a Shrimp, with just 1 Health and normal shortest-path pursuit. The twist happens when you try to melee it: instead of dying, an awake Ghost slips one tile away onto any open adjacent tile (other than where you came from), you step into the tile it vacated, and the Ghost skips its turn.',
-      'To kill an awake Ghost with ordinary melee bumps, you must herd it into a dead end or pin it against walls and other Animals so it has nowhere left to flee. Once cornered, your next melee bump destroys it cleanly for 0 Health lost.',
-      'Several effects override Ghost fleeing completely. Putting a Ghost to Sleep stops it from fleeing so a single melee bump kills it anywhere; an armed Strong Right Arm bypasses fleeing and kills a non-cornered Ghost in one strike; and Mask (Effect 6) turns hostile Ghosts into loyal Friends that hunt down other Foes — and kill other Ghosts directly without pushing them.',
+      'A Ghost has 1 Health and uses standard shortest-path pursuit. When the Wizard bumps an awake Ghost in melee, it flees onto an open adjacent tile (not the Wizard tile), the Wizard steps into its tile, and it skips its turn.',
+      'To kill an awake Ghost with ordinary melee bumps, herd it into a dead end or pin it against Walls and other Animals so no flee tile exists. Once cornered, the next melee bump kills it for 0 Health lost.',
+      'Several mechanics override Ghost fleeing. Sleep stops fleeing so one melee strike kills it anywhere, armed Strong Right Arm kills an awake Ghost in open space, and Mask (Effect 6) turns hostile Ghosts into Friends that kill other Ghosts without pushing them.',
     ],
     behaviorPseudocode: `when Wizard bumps an adjacent awake Ghost:
   if StrongRightArm is armed:
-    consume StrongRightArm and kill Ghost immediately (bypasses flee!)
+    consume StrongRightArm and kill Ghost (bypasses flee)
   else:
-    shuffle ai_dirs and look for an open, unoccupied neighbor != Wizard tile
-    if found: Ghost moves there and skips its turn; Wizard steps into Ghost's old tile
-    else (cornered): kill Ghost in place
+    shuffle ai_dirs and find open unoccupied tile != Wizard tile
+    if found:
+      Ghost moves there and skips its turn
+      Wizard steps into Ghost's old tile
+    else (cornered):
+      kill Ghost in place
 
 when Ghost attacks on its own turn:
-  if target is Wizard or non-Ghost: deal 1 damage normally
+  if target is Wizard or non-Ghost:
+    deal 1 damage normally
   if Friendly Ghost attacks awake hostile Ghost (or vice versa):
-    kill target Ghost directly without pushing!`,
+    kill target Ghost directly without pushing`,
     spawnProfile: {
       prose: [
-        'Ghosts are uncommon in the opening two Zones, then spike sharply in Zone 3 and dominate the Secret Room. Across a standard five-Zone Game you encounter an average of 4.00 Ghosts, plus 2 or 3 more whenever you unlock a Secret Room.',
-        'During a Streak, Ghosts can also appear anywhere on the board if another species rolls the Ghost when it dies (#10) trait.',
+        'Ghosts are rare in Zones 1 and 2, increase in Zone 3, and are common in the Secret Room. A five-Zone Game averages 4.00 Ghosts, plus 2 or 3 more in the Secret Room.',
+        'During a Streak, Ghosts can also appear in any Zone when another species has the Ghost when it dies (#10) trait.',
       ],
       byZone: [
         { zone: 'Zone 1', count: '0 or 1 (avg 0.5)' },
@@ -223,19 +245,19 @@ when Ghost attacks on its own turn:
       ],
     },
     quirks: [
-      'A Ghost can flee at most ONCE per turn: if a Ghost already fled earlier in the same turn (e.g. pushed by the Wizard or another Animal), a second melee bump on that same turn kills it directly without fleeing!',
-      'A Ghost that fled earlier in the turn skips moving/attacking on its faction pass, but STILL ticks its Toxic poison counter (unlike newly spawned or duplicated Animals, which skip Toxic on their spawn turn).',
-      'A sleeping Ghost cannot flee: bumping a sleeping Ghost in open space kills it immediately in one hit.',
+      'A Ghost can flee at most once per turn. If a Ghost already fled earlier in the same turn (pushed by the Wizard or another Animal), a second melee bump on that turn kills it without fleeing.',
+      'A Ghost that fled skips moving and attacking during its faction pass, but still ticks its Toxic counter (unlike newly spawned or duplicated Animals, which skip Toxic on their spawn turn).',
+      'A sleeping Ghost cannot flee. Bumping a sleeping Ghost in open space kills it in one strike.',
       'Armed Strong Right Arm (Effect 17 or any Artifact Strong Arm upgrade) bypasses fleeing and kills an awake, non-cornered Ghost on contact.',
-      'When a Friendly Ghost (charmed by Mask or Frog Statue Upgrade 33) attacks an awake hostile Ghost — or when a hostile Ghost attacks a Friendly Ghost — it kills the other Ghost directly without pushing it away.',
-      'Charming a sleeping Ghost with Mask (Effect 6) makes it your Friend without waking it up, and sleeping Friends never wake from proximity.',
-      'Bumping an awake Ghost away moves you onto its former tile, which immediately collects any floor Item sitting there and triggers any floor Thorns on that tile.',
-      'Because a bumped Ghost skips its turn, chasing a Ghost in a straight line never lets it strike back — though you must watch out for other Foes moving while you chase it and for the reinforcement Frog timer ticking down.',
+      'When a Friendly Ghost (charmed by Mask or Frog Statue Upgrade 33) attacks an awake hostile Ghost, or vice versa, it kills the target Ghost directly without pushing it.',
+      'Charming a sleeping Ghost with Mask (Effect 6) makes it a Friend without waking it. Sleeping Friends never wake from proximity.',
+      'Bumping an awake Ghost moves the Wizard onto its vacated tile, which collects any floor Item and triggers any floor Thorns there.',
+      'Because a bumped Ghost skips its turn, chasing a Ghost in a straight line prevents it from striking back. However, other Foes still act and the reinforcement Frog timer still ticks.',
     ],
     strategy: [
-      'Avoid wasting blind Wand Charges on a lone Ghost in open space; either herd it into a corner for a free melee kill or simply chase it out of your way while walking toward the Key or Exit.',
-      'Whenever you reveal Mask (Effect 6), treasure it for Zone 3 and the Secret Room: a Friendly Ghost hunts down high-Health Frogs and Roosters and kills rival Ghosts cleanly in one hit.',
-      'Remember that you can deliberately bump a Ghost to "push-step" forward into its tile for free momentum without taking a hit from it.',
+      'Avoid spending blind Wand Charges on a lone Ghost in open space. Herd it into a corner for a free melee kill or push it aside while moving toward the Key or Exit.',
+      'Save Mask (Effect 6) for Zone 3 and the Secret Room. A Friendly Ghost damages high-Health Frogs and Roosters and kills hostile Ghosts in one hit.',
+      'Bump an awake Ghost intentionally when you want to advance into its tile without taking melee damage from it.',
     ],
     traceIds: [
       'tb_o43_melee_ghost_h1',
@@ -258,22 +280,23 @@ when Ghost attacks on its own turn:
     textPt: 'Um réptil perigoso e feroz.',
     textEn: 'A dangerous and fierce reptile.',
     summary:
-      'A tough 2-Health melee pursuer that appears in nearly every Zone and punishes careless movement whenever you give up the first strike.',
+      'A 2-Health melee pursuer that appears in nearly every Zone. A melee duel costs 1 Health with first strike or 2 Health if the Lizard strikes first.',
     explanation: [
-      'The Lizard is the backbone combat test of Cinco Paus. With 2 Health, it survives one melee hit and strikes back unless you have an answer — meaning a straight melee duel costs you 1 Health if you land the first blow, or 2 Health if you step into range on the wrong turn and let the Lizard hit first.',
-      'Lizards are tied with Shrimps as the most frequent natural spawns in the game, showing up in pairs right from Zone 1 and peaking in Zone 2. That makes the Lizard the defining textbook case for checkerboard parity: watching whether a Lizard starts an odd or even number of steps away saves dozens of Health points across a Streak.',
-      'Because Lizards carry 2 Health, they are also the earliest natural targets for Finish Off (Effect 10), Expensive Kill (Effect 48), and species-specific Lizard Death (Effect 7).',
+      'The Lizard has 2 Health and survives one normal melee strike. A straight melee fight costs 1 Health when the Wizard lands the first hit, or 2 Health if the Lizard strikes first.',
+      'Lizards are tied with Shrimps as the most frequent natural spawns, appearing in pairs in Zone 1 and peaking in Zone 2. Tracking odd versus even graph distance against Lizards prevents avoidable Health loss across a Streak.',
+      'Because Lizards have 2 Health, they are the earliest natural targets for Finish Off (Effect 10), Expensive Kill (Effect 48), and Lizard Death (Effect 7).',
     ],
     behaviorPseudocode: `each Foe turn (when awake):
   if adjacent to Scarecrow or Wizard across an open edge:
     attack for 1 damage (2 on first hit with First Strike Double)
   else:
     run shortest-path BFS toward nearest target
-    step 1 tile along the shortest path (retrying if boxed in by unacted allies)`,
+    step 1 tile along shortest path
+    (retry if blocked by unacted allies)`,
     spawnProfile: {
       prose: [
-        'Lizards spawn early and often, averaging 7.50 appearances per five-Zone Game — identical to Shrimps and nearly four times as frequent as Roosters. You are guaranteed two Lizards in Zone 1 and either two or three in Zone 2.',
-        'Their presence tapers off slightly in Zone 5 and the Secret Room to make room for Frogs, Ghosts, and Roosters.',
+        'Lizards spawn frequently in early Zones, averaging 7.50 per five-Zone Game (equal to Shrimps and nearly four times the Rooster average). Zone 1 always spawns two Lizards, and Zone 2 spawns two or three.',
+        'Lizard counts decrease in Zone 5 and the Secret Room as Frogs, Ghosts, and Roosters become more frequent.',
       ],
       byZone: [
         { zone: 'Zone 1', count: 'Always 2' },
@@ -285,14 +308,14 @@ when Ghost attacks on its own turn:
       ],
     },
     quirks: [
-      'On an exact 50/50 board, Lizards spawn on unfavorable even parity about 46.5% of the time (slightly under half because the spawn rule excludes tiles within two steps of the Wizard).',
-      'At 2 Health, a Lizard can be killed immediately by Expensive Kill (Effect 48), Lizard Death (Effect 7), or any 2-damage Effect such as revealed Password (Effect 4).',
-      'If a Lizard survives one point of damage and drops to 1 Health, Finish Off (Effect 10) executes it, and a Streak Lizard with Eats Corpses to Heal (#12) will pause to heal on any bloodstain it stands on — even skipping an adjacent melee attack.',
+      'Lizards spawn on unfavorable even parity about 46.5% of the time (slightly below half because spawns exclude tiles within two steps of the Wizard).',
+      'At 2 Health, a Lizard dies immediately to Expensive Kill (Effect 48), Lizard Death (Effect 7), or any 2-damage Effect such as revealed Password (Effect 4).',
+      'After taking 1 damage, a 1-Health Lizard can be killed by Finish Off (Effect 10). With Eats Corpses to Heal (#12), an injured Lizard standing on blood heals instead of attacking.',
     ],
     strategy: [
-      'Whenever you have 2 or more Health and face a Lizard with unknown Wands, prefer meleeing it on favorable odd parity (losing exactly 1 Health) rather than blind-firing an unknown Wand, which loses more Health on average because of duds and backfires.',
-      'The exception is when you are down to 1 Health: a melee trade is 100% fatal, while blind-firing an open-lane Wand gives roughly a 62% chance to survive the turn (avoid wall-backed blind shots at 1 Health because Explosion self-kills).',
-      'If a Lizard is on unfavorable even parity two steps away, burn a harmless Wand Charge or non-Instant Artifact to stall one turn; forcing the Lizard to step next to you cuts the duel cost in half, from 2 Health down to 1.',
+      'At 2 or more Health, melee a Lizard on favorable odd parity (losing 1 Health) instead of blind-firing an unknown Wand, which averages higher Health loss from duds and backfires.',
+      'At 1 Health, melee is always fatal, whereas blind-firing an open-lane Wand gives roughly a 62% survival rate. Avoid wall-backed blind shots at 1 Health because Explosion deals self-damage.',
+      'If a Lizard stands on even parity two steps away, spend a harmless Wand Charge or non-Instant Artifact to stall one turn. Forcing the Lizard to step adjacent reduces the melee cost from 2 Health to 1.',
     ],
     traceIds: [
       'tb_o43_melee_lizard_h1',
@@ -313,28 +336,33 @@ when Ghost attacks on its own turn:
     textPt: 'Um anfíbio grande, segue você.',
     textEn: 'A large amphibian; follows you.',
     summary:
-      'A heavy 3-Health pursuer that also arrives through doorways as the game’s escalating anti-stall reinforcement whenever you linger too long in a Zone.',
+      'A 3-Health pursuer that also spawns through doorways as an accelerating anti-stall reinforcement when the Wizard stays too long in a Zone.',
     explanation: [
-      'The Frog is where Cinco Paus shifts from casual melee brawls to true Wand tactics. Fighting a 3-Health Frog head-on costs 2 Health even when you get the first strike — and 3 Health if it strikes first — making blind-firing an unidentified Wand statistically better than trading blows.',
-      'Beyond natural Zone waves, Frogs serve as the dungeon’s clock. Every Zone starts with an invisible 24-action countdown. When that counter hits zero, an extra Frog appears in the Entrance doorway and steps onto the board on the following turn; subsequent Frogs arrive faster and faster — after 20, 15, 10, and then every 5 actions — until you leave the room.',
-      'Because Frogs are both sturdy and common from Zone 3 onward, turning one into an ally with the Frog Statue Artifact (Artifact 4) gives you a durable 3-Health bruiser that can clear entire rooms for you.',
+      'A Frog has 3 Health. Fighting a Frog purely in melee costs 2 Health with first strike or 3 Health if the Frog strikes first, so blind-firing an unidentified Wand is statistically safer than trading melee hits.',
+      'Frogs also enforce the Zone reinforcement timer. Each Zone starts with a hidden 24-Action countdown. When it reaches 0, a reinforcement Frog spawns in the Entrance doorway and enters on the next turn.',
+      'Subsequent reinforcement Frogs spawn after 20, 15, 10, and then every 5 Actions until the Wizard exits the Zone. Converting a Frog with Frog Statue (Artifact 4) creates a durable 3-Health Friend.',
     ],
     behaviorPseudocode: `each Foe turn (when awake):
-  if standing off-board in doorway (newly spawned reinforcement):
-    if doorway tile is unoccupied: step onto board (triggering Thorns if present)
+  if off-board in doorway (newly spawned reinforcement):
+    if doorway tile is unoccupied:
+      step onto board (triggers Thorns if present)
     return Done
-  if adjacent to Scarecrow or Wizard: attack for 1 damage
-  else: run shortest-path BFS toward nearest target and step 1 tile
+  if adjacent to Scarecrow or Wizard:
+    attack for 1 damage
+  else:
+    run shortest-path BFS toward nearest target and step 1 tile
 
 anti-stall reinforcement schedule (per Zone):
-  starts at action_counter = 24 (25 upon entering Secret Room, then 24 once modal closes)
+  starts at action_counter = 24
+  (25 on entering Secret Room, then 24 after modal closes)
   on each tick 1 -> 0:
-    spawn entering Frog at Entrance tile (or at Exit tile if Entrance already has one queued)
-    next countdown = max(5, 25 - 5 * reinforcements_spawned)  // 20, 15, 10, 5, 5...`,
+    spawn entering Frog at Entrance tile
+    (or at Exit tile if Entrance already has one queued)
+    next = max(5, 25 - 5 * reinforcements_spawned) // 20,15,10,5`,
     spawnProfile: {
       prose: [
-        'Frogs never appear in Zone 1’s initial wave and are rare in Zone 2, then become a staple threat in Zones 3 through 5 and the Secret Room. Across a five-Zone Game you see an average of 4.00 wave Frogs plus 1 guaranteed Frog in the Secret Room.',
-        'In addition, any Zone where you spend 24 or more non-Instant actions begins spawning reinforcement Frogs at the doorway on an accelerating 24 → 20 → 15 → 10 → 5 schedule — making winding Zone 2 and Secret Room layouts especially prone to extra Frogs.',
+        'Frogs do not appear in Zone 1 initial waves and are uncommon in Zone 2, then appear regularly in Zones 3 through 5 and the Secret Room. A five-Zone Game averages 4.00 wave Frogs, plus 1 guaranteed Frog in the Secret Room.',
+        'Any Zone where the Wizard takes 24 or more non-Instant Actions spawns reinforcement Frogs on a 24 → 20 → 15 → 10 → 5 schedule. Winding Zone 2 and Secret Room layouts reach this threshold most often.',
       ],
       byZone: [
         { zone: 'Zone 1', count: '0 (reinforcements only)' },
@@ -346,16 +374,16 @@ anti-stall reinforcement schedule (per Zone):
       ],
     },
     quirks: [
-      'Despite its official description ("follows you"), a Frog uses the exact same shortest-path AI as every other Animal; the line playfully alludes to reinforcement Frogs walking in behind you through the doorway.',
-      'If a reinforcement Frog is already waiting in a blocked Entrance doorway when the next reinforcement timer expires, the second reinforcement Frog spawns in the Exit doorway instead.',
-      'An entering reinforcement Frog is off-board until it steps onto its doorway tile, so Wand Effects, Earthquake, and Artifacts cannot hit it until the turn it enters.',
-      'Stepping onto Thorns right on the Entrance tile immediately damages an entering reinforcement Frog on the turn it steps in — and can even trigger Golden if that Wand had Effect 39.',
-      'Charming a sleeping Frog with Frog Statue (Artifact 4) converts it into a Friend without waking it up.',
+      'Despite its official text ("follows you"), a Frog uses the exact same shortest-path AI as every other Animal. The line refers to reinforcement Frogs entering behind the Wizard through the doorway.',
+      'If a reinforcement Frog is already waiting in a blocked Entrance doorway when the next timer expires, the second reinforcement Frog spawns in the Exit doorway instead.',
+      'An entering reinforcement Frog is off-board until it steps onto its doorway tile. Wand Effects, The Earthquake, and Artifacts cannot affect it until it enters.',
+      'Thorns on the Entrance tile damage an entering reinforcement Frog on the turn it steps onto the board. If lethal, this can also trigger Golden from the Wand that created those Thorns.',
+      'Charming a sleeping Frog with Frog Statue (Artifact 4) converts it into a Friend without waking it.',
     ],
     strategy: [
-      'Blind-firing an unidentified Wand at a Frog beats meleeing it in expected Health saved, especially when the Frog has a wall directly behind it (turning on Exact Target) or sits along an East-facing lane (testing Strong Right Arm).',
-      'Watch the 24-action clock closely in Zone 2 and the Secret Room, where dense walls often push a full Key-to-Treasure-to-Exit tour close to 20 walking steps.',
-      'When you have Frog Statue (Artifact 4), converting a full-Health Frog early in a Zone turns a 2-Health liability into a bodyguard that can kill Shrimps and Lizards for you.',
+      'Blind-fire unidentified Wands at Frogs instead of meleeing them. Shooting a Frog backed by a wall also tests Exact Target, and firing East tests Strong Right Arm.',
+      'Track the 24-Action timer in Zone 2 and the Secret Room, where dense walls often extend a full Key-to-Treasure-to-Exit path near 20 steps.',
+      'With Frog Statue (Artifact 4), convert a full-Health Frog early in the Zone so it clears Shrimps and Lizards for you.',
     ],
     traceIds: [
       'ai_o44_arch_frog_0',
@@ -377,25 +405,27 @@ anti-stall reinforcement schedule (per Zone):
     textPt: 'Um pássaro real, tem tesouro.',
     textEn: 'A royal bird; carries treasure.',
     summary:
-      'A 4-Health late-game heavyweight that drops a free Treasure when killed, as long as its tile is clear and the Zone’s 10-Treasure cap has not been reached.',
+      'A 4-Health late-Zone Animal that drops one extra Treasure on death when its tile has no Item and the Zone 10-extra-Treasure cap is not reached.',
     explanation: [
-      'The Rooster is the toughest and most rewarding Animal in the dungeon. Standing at 4 Health, fighting a Rooster purely in melee costs 3 Health even with first strike — a steep price that makes Wands, Artifacts, and status effects dramatically more efficient.',
-      'Every Rooster carries a Treasure drawn from the shuffled extra-Treasure bag (Gem, Potion, Book, or Chest), which drops onto the floor wherever it dies. Because Roosters appear late in each Game (Zones 4 and 5) and in the Secret Room, deciding whether to kill a Rooster for loot, Duplicate it for extra drops, or Time Warp it into a safer Zone is one of the defining decisions of high-score play.',
-      'Roosters are also the safest targets in the entire game for blind-firing unknown Wands: because 4 Health is the highest Animal Health pool, Polymorph can only ever turn a Rooster into a weaker species!',
+      'The Rooster has 4 Health, the highest Health pool of any Animal. Fighting a Rooster purely in melee costs 3 Health even with first strike, so Wands, Artifacts, and status effects are much more efficient.',
+      'When a Rooster dies, it drops one Treasure drawn from the shuffled extra-Treasure deck (Gem, Potion, Book, or Chest) onto its tile. Because Roosters appear in Zones 4, 5, and the Secret Room, duplicating or Time Warping them strongly affects Score.',
+      'Roosters are also the safest targets for blind-firing unknown Wands. Because 4 Health is the maximum Animal Health, Polymorph can only transform a Rooster into a lower-Health species.',
     ],
     behaviorPseudocode: `each Foe turn (when awake):
-  if adjacent to Scarecrow or Wizard: attack for 1 damage
-  else: run shortest-path BFS toward nearest target and step 1 tile
+  if adjacent to Scarecrow or Wizard:
+    attack for 1 damage
+  else:
+    run shortest-path BFS toward nearest target and step 1 tile
 
 on Rooster death at pos:
-  if extra_treasures_spawned < 10 and no floor Item is already at pos:
-    pop next Treasure from extra_deck (Gem / Potion / Book / Chest)
+  if extra_treasures_spawned < 10 and no floor Item at pos:
+    pop next Treasure from extra_deck (Gem/Potion/Book/Chest)
     place it at pos and increment extra_treasures_spawned += 1
   splatter blood at pos`,
     spawnProfile: {
       prose: [
-        'Roosters never appear in Zones 1, 2, or 3. In a regular five-Zone Game you encounter either 1 Rooster (25% chance), 2 Roosters (50% chance), or 3 Roosters (25% chance) across Zones 4 and 5, for an exact average of 2.00 Roosters per Game.',
-        'Every Secret Room also guarantees exactly 1 Rooster in both of its possible waves.',
+        'Roosters never spawn in Zones 1, 2, or 3. Across Zones 4 and 5, a five-Zone Game spawns 1 Rooster (25%), 2 Roosters (50%), or 3 Roosters (25%), averaging 2.00 Roosters per Game.',
+        'Every Secret Room also spawns exactly 1 Rooster in both of its possible waves.',
       ],
       byZone: [
         { zone: 'Zone 1', count: '0' },
@@ -407,16 +437,16 @@ on Rooster death at pos:
       ],
     },
     quirks: [
-      'A Rooster’s Treasure drop shares the Zone’s global 10-extra-Treasure cap: if you have already spawned 10 extra Treasures in the current Zone, killing a Rooster drops nothing.',
-      'If a Rooster dies while standing on top of an existing floor Item, its drop is lost — with one famous exception: Long Hand Upgrade 8 (Rooster Death) lifts the existing Item off the tile first, kills the Rooster so its Treasure drops cleanly, and collects both Items at once!',
-      'Rooster Death (Effect 9) is specifically excluded from the Golden unlock list during Forget re-rolls, because Roosters already drop a Treasure on death.',
-      'Polymorphing a damaged Rooster preserves the damage it has already taken — so a Rooster that has taken 2 damage dies instantly if Polymorphed into a 1-Health Shrimp, 1-Health Ghost, or 2-Health Lizard (and will NOT drop a Rooster Treasure since it is no longer a Rooster!).',
-      'Killing a Rooster with a Golden (Effect 39) Wand still drops only ONE Treasure, not two.',
+      'A Rooster Treasure drop counts toward the Zone global 10-extra-Treasure cap. If 10 extra Treasures have already spawned in the Zone, killing a Rooster drops nothing.',
+      'If a Rooster dies while standing on an existing floor Item, its Treasure drop is lost. The exception is Long Hand Upgrade 8 (Rooster Death), which removes the existing Item first, kills the Rooster so its Treasure drops, and collects both Items.',
+      'Rooster Death (Effect 9) is excluded from the Golden unlock list during Forget re-rolls because Roosters already drop a Treasure on death.',
+      'Polymorphing a damaged Rooster preserves damage already taken. A Rooster with 2 damage dies immediately if Polymorphed into a 1-Health Shrimp, 1-Health Ghost, or 2-Health Lizard, and drops no Rooster Treasure because it is no longer a Rooster.',
+      'Killing a Rooster with a Golden (Effect 39) Wand drops only one Treasure, not two.',
     ],
     strategy: [
-      'Always blind-fire unidentified Wands at Roosters instead of meleeing them: you save over a third of a Health point on average, collect huge Wand information, and face 0% risk of Polymorphing the Rooster into something stronger.',
-      'Before killing a Rooster, check both the tile under its feet (make sure it is not standing on an Item) and your Zone’s 10-Treasure cap. If the Zone is already capped at 10, Time Warp the Rooster into the next Zone to claim its drop under a fresh cap!',
-      'During a Streak, Roosters spawn far less often than Shrimps or Lizards (2.0 vs 7.5 per Game), so a nasty Streak Upgrade landing on Roosters is much kinder than the same upgrade landing on Shrimps.',
+      'Blind-fire unknown Wands at Roosters instead of meleeing them. This saves more than one-third of a Health point on average, reveals Wand slots, and carries 0% risk of Polymorphing into a tougher Animal.',
+      'Before killing a Rooster, verify that its tile is empty of Items and that the Zone is below its 10-extra-Treasure cap. If the Zone is capped at 10, Time Warp the Rooster into the next Zone to claim its drop under a fresh cap.',
+      'During a Streak, Roosters spawn far less often than Shrimps or Lizards (2.0 vs 7.5 per Game), so dangerous Streak Upgrades on Roosters trigger less frequently.',
     ],
     traceIds: [
       'tb_o43_melee_rooster_h1',
@@ -438,28 +468,29 @@ export const STREAK_UPGRADES: readonly StreakUpgradeEntry[] = [
     textPt: 'Varinha com Ataque.',
     textEn: 'Wand with Attack.',
     summary:
-      'Fires a straight beam that deals 1 damage to every Actor on the beam whenever an opposing target stands in line of sight.',
+      'Deals 1 damage to every actor on a straight cardinal Beam whenever an opposing target stands in line of sight.',
     explanation: [
-      'An Animal with Wand with Attack gains a single-use ranged laser (or two uses if the same species also carries Extra Wand Charge). During the pre-movement Pass 0 Wand phase, it checks all four cardinal lines of sight; if an opposing target (the Wizard, a Friend, or a live Scarecrow) stands along an unobstructed row or column, it fires immediately and deals 1 damage.',
-      'Crucially, adjacent open melee still takes priority over firing the Wand — AND the beam hits EVERY non-entering Actor along its path, including the caster’s own allies! You can bait a ranged Foe into shooting straight through its own teammates standing between you.',
+      'An Animal with Wand with Attack has one ranged Charge (or two with Extra Wand Charge). Before movement in Pass 0, it checks all four cardinal lines of sight and fires if the Wizard, a Friend, or a live Scarecrow stands unobstructed.',
+      'Adjacent open melee takes priority over firing the Wand. The Beam damages every non-entering actor along its path, including the caster’s own allies, so a Foe can shoot through other Foes standing between it and the Wizard.',
     ],
-    pseudocode: `if awake and !wand_drained and not open-adjacent to a melee target:
+    pseudocode: `if awake and !wand_drained and not open-adjacent to melee target:
   for dir in shuffled(ai_dirs):
-    beam = trace_straight_beam(pos, dir, pierce_walls = has_trait(14))
+    beam = trace_straight_beam(pos, dir, pierce = has_trait(14))
     if beam contains any opposing target:
       spend 1 Animal Wand charge
-      for every non-entering Actor on beam (including allies!):
-        deal 1 damage (triggers Scarecrow Retaliation if Scarecrow hit)
+      for every non-entering actor on beam (including allies):
+        deal 1 damage
+        (triggers Scarecrow Retaliation if Scarecrow hit)
       end turn`,
     quirks: [
-      'Protect (Effect 45) and Escape Cloak (Artifact 7) only reflect adjacent melee attacks — they do NOT block or reflect Wand with Attack.',
-      'Friendly fire is real: Wand with Attack damages EVERY Actor standing on the beam, including other Foes (verified live in P0_3_wandattack_ally).',
-      'If the caster is already standing open-adjacent to you (or a Scarecrow or Friend), it chooses melee instead of firing its Wand, saving its Wand charge for later.',
-      'A live Scarecrow hit by the beam triggers Scarecrow Upgrade 47 (Retaliation) for 1 damage back to the caster.',
+      'Protect (Effect 45) and Escape Cloak (Artifact 7) reflect only adjacent melee attacks. They do not block or reflect Wand with Attack.',
+      'Wand with Attack damages every actor on the Beam, including other Foes (verified in live trace P0_3_wandattack_ally).',
+      'If the caster stands open-adjacent to the Wizard, a Scarecrow, or a Friend, it performs melee instead of firing and keeps its Wand Charge.',
+      'Hitting a live Scarecrow triggers Scarecrow Upgrade 47 (Retaliation), dealing 1 damage back to the caster.',
     ],
     counterplay: [
-      'Stay off shared rows and columns with undrained holders, especially in open Zone 1 rooms where there are few inner walls for cover.',
-      'Stepping directly adjacent to a 1-Health holder like a Shrimp lets you kill it before it ever gets a turn to shoot, and Drain (Effect 25) strips the Wand permanently.',
+      'Stay off shared rows and columns with undrained holders, especially in open Zone 1 layouts with few inner Walls.',
+      'Step adjacent to a 1-Health holder such as a Shrimp to kill it before it acts, or strip its Wand permanently with Drain (Effect 25).',
     ],
     traceIds: [
       'animal_wand0_attack_1st',
@@ -477,28 +508,28 @@ export const STREAK_UPGRADES: readonly StreakUpgradeEntry[] = [
     textPt: 'Varinha com Curar.',
     textEn: 'Wand with Heal.',
     summary:
-      'Fires down any lane containing an injured ally to heal every actor on the beam by 1 Health — including the Wizard if you stand in the path.',
+      'Heals every actor on a straight Beam by 1 Health and cures Toxic whenever an injured or poisoned ally stands on that lane.',
     explanation: [
-      'Unlike most Animal Wands, Wand with Heal does not care where the Wizard is standing. Whenever an undrained holder sees an injured teammate along any straight cardinal lane, it fires immediately to restore 1 Health to every actor on that beam.',
-      'It never fires just to heal itself, and it will not waste its shot on teammates that are already at full Health. Because the healing applies indiscriminately to everyone on the line, positioning yourself between the caster and an injured Foe gives you a free heal — and even cures Wizard Toxic!',
+      'Wand with Heal does not check line of sight to the Wizard. Whenever an undrained holder aligns cardinally with an injured or poisoned teammate, it fires immediately and heals every actor on that Beam by 1 Health.',
+      'The caster never fires solely to heal itself or healthy, non-poisoned teammates. Because healing applies to every actor on the Beam, standing between the caster and an injured Foe heals the Wizard and cures Wizard Toxic.',
     ],
     pseudocode: `if awake and undrained and not adjacent to a melee target:
   for dir in shuffled(ai_dirs):
-    beam = trace_straight_beam(pos, dir, pierce_walls = has_trait(14))
-    if beam contains an injured OR poisoned same-faction Animal:
+    beam = trace_straight_beam(pos, dir, pierce = has_trait(14))
+    if beam contains an injured or poisoned same-faction Animal:
       spend 1 Animal Wand charge
-      for EVERY non-entering actor on beam:
-        heal_actor(actor, 1)   // +1 HP (capped at max) AND cures Toxic on ANY actor!
+      for every non-entering actor on beam:
+        heal_actor(actor, 1) // +1 HP (capped) and cures Toxic
       end turn`,
     quirks: [
-      'Fires completely off-LOS whenever an injured or poisoned teammate lines up with the caster.',
-      'Never triggers solely for self-healing or for healthy, non-poisoned teammates.',
-      'Healing universally cures Toxic on EVERY actor — Wizard, Animals, and Scarecrows alike (even if the Wizard was already at 5 Health).',
-      'Healing a sleeping ally does NOT wake it up.',
+      'Fires off line of sight whenever an injured or poisoned teammate aligns cardinally with the caster.',
+      'Never triggers solely for self-healing or for full-Health, non-poisoned teammates.',
+      'Healing cures Toxic on every actor (Wizard, Animals, and Scarecrow), even if the Wizard is already at 5 Health.',
+      'Healing a sleeping ally does not wake it.',
     ],
     counterplay: [
-      'Finish off wounded Lizards, Frogs, and Roosters in one burst instead of leaving them injured in a healer’s row or column.',
-      'If you are poisoned or missing Health, you can deliberately step onto the line between a wounded Foe and a Wand with Heal caster to steal a free heal.',
+      'Kill wounded Lizards, Frogs, and Roosters in one burst instead of leaving them injured in a healer’s row or column.',
+      'If poisoned or below 5 Health, step onto the lane between a wounded Foe and a Wand with Heal caster to receive the heal.',
     ],
     traceIds: [
       'a5a_wand1_heal_ally',
@@ -516,30 +547,32 @@ export const STREAK_UPGRADES: readonly StreakUpgradeEntry[] = [
     textPt: 'Varinha com Tóxico.',
     textEn: 'Wand with Toxic.',
     summary:
-      'Fires a beam that poisons the Wizard (or a Scarecrow), dealing 1 damage to the Wizard every 10 actions until cured by any heal.',
+      'Poisons every actor on the Beam. A poisoned Wizard takes 1 damage every 10 non-Instant player Actions until cured by any heal.',
     explanation: [
-      'Wand with Toxic fires whenever you or a live Scarecrow step into straight-line view of an undrained caster. While it deals no immediate damage on impact, it inflicts a stubborn Toxic status on the Wizard that ticks down across your turns and deals 1 damage on every tenth action.',
-      'Wizard poison behaves quite differently from Animal poison: instead of ticking every 5 actions, it ticks every 10 actions, and it stays on you even when you walk through a Zone Exit into the next Zone. Fortunately, any Wizard heal wipes it away completely.',
+      'Wand with Toxic fires whenever the Wizard or a live Scarecrow enters straight-line sight of an undrained caster. It deals no immediate damage on hit, and instead applies Toxic to every non-entering actor on the Beam.',
+      'Wizard Toxic differs from Animal Toxic. Instead of ticking every 5 turns, Wizard Toxic deals 1 damage every 10 non-Instant Actions and persists across Zone Exits until cured by any heal.',
     ],
     pseudocode: `on hit:
-  for every non-entering Actor on beam (including allies!):
-    actor.poisoned = true; actor.toxic_counter = 0   // 10 actions on Wizard, 5 turns on Animals/Scarecrow
+  for every non-entering actor on beam (including allies):
+    actor.poisoned = true
+    actor.toxic_counter = 0 // 10 Actions Wizard, 5 turns others
 
 each player Action (after Move or Cast):
   if Wizard.poisoned:
     if Wizard.toxic_counter == 9:
-      Wizard.toxic_counter = 0; Wizard.hp -= 1
+      Wizard.toxic_counter = 0
+      Wizard.hp -= 1
     else:
       Wizard.toxic_counter += 1`,
     quirks: [
-      'Wizard Toxic ticks every 10 non-Instant player actions (including Moves, regular Wand casts, and non-Instant Artifacts — skipped on Instant casts/Artifacts), whereas Animal and Scarecrow Toxic tick every 5 turns.',
-      'Poison persists across Zone Exits and Secret Door entries until you heal or finish the five-Zone Game.',
-      'ANY heal cures Toxic immediately on ANY actor (Wizard, Animal, or Scarecrow) — Potions, Earth Heal, Shrimp Cocktail, Artifact Heal upgrades, Mushrooms Upgrade 54, Eat Corpses, or Wand with Heal!',
-      'A Friendly caster with Wand with Toxic (or Wand Attack / Sleep / Teleport) refuses to fire down any beam that also contains the Wizard.',
+      'Wizard Toxic ticks every 10 non-Instant player Actions (Moves, regular Wand casts, and non-Instant Artifacts; skipped on Instant casts and Instant Artifacts). Animal and Scarecrow Toxic tick every 5 turns.',
+      'Poison persists across Zone Exits and Secret Door entries until healed or until the five-Zone Game ends.',
+      'Any heal cures Toxic immediately on any actor (Wizard, Animal, or Scarecrow), including Potions, Earth Heal, Shrimp Cocktail, Artifact Heal upgrades, Mushrooms Upgrade 54, Eats Corpses, and Wand with Heal.',
+      'A Friendly caster with Wand with Toxic, Attack, Sleep, or Teleport refuses to fire down any Beam containing the Wizard.',
     ],
     counterplay: [
-      'Remember that you do not need to be missing Health to cure Toxic: walking over a Potion or firing an Earth Heal Wand at 5 Health cleanses the poison cleanly.',
-      'If you have no heal available, rush the remaining Zone Exits before the 10-action counter ticks multiple times, because winning Zone 5 resets your Wizard state for the next Game.',
+      'You can cure Toxic at full 5 Health by stepping on a Potion or casting Earth Heal.',
+      'If no heal is available, exit Zones quickly to minimize ticks, because Zone 5 Victory resets Wizard status for the next Game.',
     ],
     traceIds: [
       'a2_wand2_toxic_hit',
@@ -558,26 +591,26 @@ each player Action (after Move or Cast):
     textPt: 'Varinha com Camarão.',
     textEn: 'Wand with Shrimp.',
     summary:
-      'Fires down an open lane even without seeing the Wizard, summoning a fresh hostile 1-Health Shrimp on the beam’s final tile.',
+      'Spawns a hostile 1-Health Shrimp on the final tile of an open cardinal Beam, firing even without line of sight to the Wizard.',
     explanation: [
-      'Wand with Shrimp is one of the three Animal Wands that acts completely off line of sight. As long as an undrained caster is not already adjacent to a melee target, it picks the first cardinal beam whose final tile is empty and spawns a brand-new 1-Health Shrimp there.',
-      'Because this requires no sightline to you, upgraded Animals frequently summon Shrimps on Turn 1 from across the room — adding bodies to body-block corridors and making any Shrimp Streak Upgrades even more prominent.',
+      'Wand with Shrimp fires without line of sight to the Wizard. When an undrained holder is not adjacent to a melee target, it picks the first cardinal Beam ending on an empty tile and spawns a 1-Health Shrimp there.',
+      'Because no sightline is required, holders often summon Shrimps on Turn 1 behind Walls. Extra Shrimps block corridors and amplify any Streak Upgrades assigned to the Shrimp species.',
     ],
     pseudocode: `if awake and undrained and not adjacent to a melee target:
   for dir in shuffled(ai_dirs):
-    beam = trace_straight_beam(pos, dir, pierce_walls = has_trait(14))
-    if beam is non-empty and beam.last_tile has no Actor:
+    beam = trace_straight_beam(pos, dir, pierce = has_trait(14))
+    if beam is non-empty and beam.last_tile has no actor:
       spend 1 Animal Wand charge
-      spawn hostile Shrimp at beam.last_tile (skips its spawn turn)
+      spawn hostile Shrimp at beam.last_tile (skips spawn turn)
       end turn`,
     quirks: [
-      'Fires completely off-LOS — even on Turn 1 behind walls — whenever any cardinal beam ends on an unoccupied tile.',
-      'The newly spawned Shrimp cannot act on the turn it appears.',
-      'Can turn into a generous farming tool if you hold Golden (Effect 39), Shrimp Cocktail (Effect 5), or Mushrooms Upgrade 53 (Treasure of Five).',
+      'Fires off line of sight, including on Turn 1 behind Walls, whenever any cardinal Beam ends on an unoccupied tile.',
+      'The newly spawned Shrimp skips its action on the turn it appears.',
+      'Extra Shrimps provide targets for Golden (Effect 39), Shrimp Cocktail (Effect 5), and Mushrooms Upgrade 53 (Treasure of Five).',
     ],
     counterplay: [
-      'If the Shrimp species itself carries a scary Streak Upgrade like First Strike Double or Wand with Sleep, prioritize eliminating or Draining Wand with Shrimp casters before they multiply that threat.',
-      'Otherwise, treat extra 1-Health Shrimps calmly as free melee kills, heal fuel for Shrimp Cocktail, or extra bodies for Golden drops.',
+      'If Shrimps carry high-threat Streak Upgrades such as First Strike Double or Wand with Sleep, kill or Drain Wand with Shrimp casters first.',
+      'Otherwise, clear spawned 1-Health Shrimps in melee or convert them with Shrimp Cocktail and Golden Wands.',
     ],
     traceIds: ['a6a_wand3_shrimp_open', 'a6b_wand3_shrimp_behind_wiz', 'a6c_wand3_shrimp_full_beam'],
   },
@@ -590,13 +623,13 @@ each player Action (after Move or Cast):
     textPt: 'Varinha com Dormir.',
     textEn: 'Wand with Sleep.',
     summary:
-      'Fires a beam that puts the Wizard to sleep for up to 5 automatic Animal turns, waking you early only if you actually lose Health.',
+      'Puts the Wizard to sleep for up to 5 automatic Animal turns when hit by its Beam. The Wizard wakes early only upon losing Health.',
     explanation: [
-      'Wand with Sleep is one of the most dangerous Streak Upgrades in the game. When an undrained caster spots you along an open row or column, its beam knocks the Wizard out cold. At the end of that turn, the game automatically plays up to 5 full Animal turns in a row while you cannot move or cast.',
-      'Each skipped turn also advances the Zone’s reinforcement counter by 1, bringing reinforcement Frogs up to five turns closer. Unlike sleeping Foe Animals, the Wizard does NOT wake up merely because an Animal walks adjacent — you only wake up early once an attack or hazard actually reduces your Health.',
+      'When an undrained holder sees the Wizard along an open row or column, its Beam puts every non-entering actor on that lane to sleep. At the end of the turn, the engine automatically runs up to 5 Animal phases while the Wizard cannot act.',
+      'Each skipped turn also ticks the Zone reinforcement counter by 1. Unlike sleeping Foe Animals, the Wizard does not wake when a Foe walks adjacent; the Wizard wakes early only when an attack or hazard reduces Wizard Health.',
     ],
     pseudocode: `on hit:
-  for every non-entering Actor on beam (including allies!):
+  for every non-entering actor on beam (including allies):
     actor.asleep = true
 
 at end of turn (resolve_wizard_sleep):
@@ -605,17 +638,17 @@ at end of turn (resolve_wizard_sleep):
     hp_before = Wizard.hp
     run_animal_phase()
     tick_action_counter()
-    if Wizard.hp < hp_before: break   // wakes ONLY on actual HP loss!
+    if Wizard.hp < hp_before: break // wakes only on HP loss
   Wizard.asleep = false`,
     quirks: [
-      'Unlike sleeping Animals, the Wizard does NOT wake up when an Animal walks next to them: in live trace a3b_wand4_sleep_wake_on_hit, a Rooster walked right up adjacent to the sleeping Wizard and the Wizard stayed asleep until the Rooster dealt melee damage on the next turn. When the Wizard finally wakes up, any open-adjacent sleeping Foes also wake up!',
-      'Friendly fire applies here too: Wand with Sleep puts EVERY non-entering Actor on its beam to sleep — including other Foes standing in front of you (verified live in P0_6_wandsleep_ally)!',
-      'If no Foe can reach you while you sleep — for example, when shot through walls by a Wand Passes Through Walls caster — you sleep through all 5 turns and lose 5 full ticks on the reinforcement Frog clock.',
-      'Adjacent melee still beats Pass 0 Wand with Sleep, so a caster standing right next to you will punch you instead of putting you to sleep.',
+      'Unlike sleeping Animals, the Wizard does not wake from proximity. In live trace a3b_wand4_sleep_wake_on_hit, a Rooster stepped adjacent to the sleeping Wizard and the Wizard stayed asleep until the Rooster dealt damage on the next turn. When the Wizard wakes, open-adjacent sleeping Foes also wake.',
+      'Friendly fire applies: Wand with Sleep puts every non-entering actor on its Beam to sleep, including other Foes standing in front of the Wizard (verified in live trace P0_6_wandsleep_ally).',
+      'If no Foe can reach the Wizard during Sleep (for example, when hit through Walls via Trait 14), all 5 automatic turns elapse and advance the reinforcement Frog timer by 5.',
+      'Adjacent melee takes priority over Pass 0 Wand with Sleep, so an adjacent caster attacks in melee instead of casting Sleep.',
     ],
     counterplay: [
-      'Treat Wand with Sleep lines as lethal danger whenever multiple Foes are nearby: waking up only after taking a hit can still expose you to several adjacent hits during the same Animal phase.',
-      'Use walls, Scarecrow decoys, Drain (Effect 25), or Sleep/Teleport Wands to neutralize casters before crossing their row or column.',
+      'Avoid Wand with Sleep lines when multiple Foes are nearby. Waking only after Health loss can still expose the Wizard to multiple hits in the same Animal phase.',
+      'Use Walls, Scarecrow decoys, Drain (Effect 25), or Sleep and Teleport Wands to stop casters before crossing their row or column.',
     ],
     traceIds: [
       'a3a_wand4_sleep_walled_full',
@@ -633,25 +666,30 @@ at end of turn (resolve_wizard_sleep):
     textPt: 'Varinha com Esquecer.',
     textEn: 'Wand with Forget.',
     summary:
-      'Fires a beam that makes the Wizard forget one Wand Effect — hiding it again and replacing it with a freshly rolled Effect (chosen by the column and row of the tile you are standing on).',
+      'Makes the Wizard forget one revealed Wand Effect slot, hiding it and replacing it with a newly rolled Effect selected by the Wizard’s board column and row.',
     explanation: [
-      'Just like your own Identify (Effect 46) and Forget (Effect 47) Wand Effects, Wand with Forget maps the 5×5 board directly onto your five Wands and their five Effect slots: the column you stand in selects Wands 1 through 5 from left to right, and the row you stand in selects Slots 1 through 5 from top to bottom.',
-      'When an undrained caster hits you with this beam, that exact Wand slot is replaced with a newly rolled legal Effect (respecting the Wand’s HardBan and SoftBan rules) and turned face-down again so you no longer know what sits there.',
+      'Like Identify (Effect 46) and Forget (Effect 47), Wand with Forget maps the 5×5 board onto the five active Wands. Column 1 through 5 selects Wands 1 through 5 left to right, and row 1 through 5 selects slots 1 through 5 top to bottom.',
+      'When an undrained caster hits the Wizard with this Beam, that mapped slot is replaced by a newly rolled legal Effect (obeying HardBan and SoftBan rules) and turned face-down.',
     ],
     pseudocode: `on hit:
   if Wizard on beam:
-    (wx, wy) = (Wizard.x, Wizard.y)   // column = Wand 0..4, row = Slot 0..4
-    next_effect = sample_slot(rng, wands[wx].slots, wy, has_upgraded_animals)
-    wands[wx].slots[wy] = { effect: next_effect, revealed: false }`,
+    (wx, wy) = (Wizard.x, Wizard.y) // col=Wand 0..4, row=Slot
+    next_effect = sample_slot(
+      rng, wands[wx].slots, wy, has_upgraded_animals
+    )
+    wands[wx].slots[wy] = {
+      effect: next_effect,
+      revealed: false,
+    }`,
     quirks: [
-      'Because the board column and row determine which slot gets overwritten, you can deliberately bait this beam while standing on a tile that maps to a useless or harmful slot (like Left Root or New Shrimp) to re-roll it for free!',
-      'Only fires when the Wizard is standing on an ALREADY REVEALED slot (if the slot at your feet is still hidden, the caster refuses to fire Wand with Forget).',
-      'The replacement roll uses the same sample_slot rule as player Forget, so Golden (Effect 39) can only appear in slots 0–3 if slot 4 holds one of the 19 unlock effects.',
-      'Never affects your sixth Personal Wand (wands[5]), since the board only has five columns.',
+      'Because the Wizard’s column and row choose the overwritten slot, standing on a tile mapped to a bad revealed Effect (such as Left Root or New Shrimp) re-rolls that slot for free.',
+      'Fires only when the Wizard stands on a tile whose corresponding Wand slot is already revealed. If that slot is still hidden, the caster does not fire.',
+      'The replacement roll uses the same `sample_slot` rule as player Forget, so Golden (Effect 39) can appear in slots 0–3 only when slot 4 holds one of the 19 unlock Effects.',
+      'Never affects Personal Wand (`wands[5]`), because the board has only five columns.',
     ],
     counterplay: [
-      'Never cross a Wand with Forget sightline while standing on coordinates that map to your best revealed slots (such as Duplicate, Golden, Instant, or Attack).',
-      'Conversely, if one of your Wands has a terrible revealed Effect in column x, row y, standing on tile (x, y) turns this hostile Wand into a free re-roll.',
+      'Do not enter a Wand with Forget sightline while standing on coordinates mapped to high-value revealed slots such as Duplicate, Golden, Instant, or Attack.',
+      'If a Wand holds a harmful revealed Effect at column x, row y, stand on tile (x, y) to use the caster as a free re-roll.',
     ],
     traceIds: ['animal_wand5_forget'],
   },
@@ -664,26 +702,26 @@ at end of turn (resolve_wizard_sleep):
     textPt: 'Varinha com Raiz.',
     textEn: 'Wand with Root.',
     summary:
-      'Fires a beam that roots the Wizard in place, preventing all movement until you cast any Wand.',
+      'Roots the Wizard in place on hit, disabling all movement and melee Actions until the Wizard casts any Wand.',
     explanation: [
-      'When an undrained Wand with Root caster hits you along a straight line, your feet lock to the floor just as if you had triggered Left Root (Effect 19). While rooted, you cannot walk in any direction, melee-bump adjacent Animals, or step through an Exit or Secret Door.',
-      'Casting any charged Wand (including your Personal Wand) immediately breaks the Root and restores normal movement.',
+      'When an undrained Wand with Root caster hits the Wizard along a cardinal line, the Wizard becomes rooted exactly as with Left Root (Effect 19). While rooted, the Wizard cannot move, melee adjacent Animals, or step through Exit or Secret Doors.',
+      'Casting any charged Wand (including Personal Wand) clears the Root and restores movement immediately.',
     ],
     pseudocode: `on hit:
   if Wizard on beam:
     Wizard.rooted_wand = 50 + caster_species
 
 while Wizard.rooted_wand >= 0:
-  Move actions are illegal (cannot walk, melee, or exit)
+  Move actions are illegal (no walk, melee, or Exit)
   casting any Wand (0..=5) resets Wizard.rooted_wand = -1`,
     quirks: [
-      'Only fires when at least one of your five active Wands (wands[0..5]) still has Charges > 0 — if all five active Wands are empty, Wand with Root will not fire!',
-      'Using most non-Personal-Wand Artifacts does NOT clear Root — casting any Wand OR swapping positions with Permutation Sphere (Artifact 3) immediately clears Root!',
-      'Does not root a Scarecrow if it only hits the Scarecrow.',
+      'Fires only when at least one of the five active Wands (`wands[0..5]`) has Charges > 0. If all five active Wands are empty, Wand with Root does not fire.',
+      'Most non-Personal-Wand Artifacts do not clear Root. Casting any Wand or swapping positions with Permutation Sphere (Artifact 3) clears Root immediately.',
+      'Does not root a Scarecrow when only the Scarecrow stands on the Beam.',
     ],
     counterplay: [
-      'Keep at least one spare Wand Charge in reserve when entering a Zone with Wand with Root so you can never be pinned down with empty Wands.',
-      'Treat Root as a mild tax when you still have useful Wands to cast, and break it with an Instant Wand or productive combat shot rather than a wasted cast.',
+      'Keep at least one spare Wand Charge when entering Zones with Wand with Root so you are never trapped with empty Wands.',
+      'Clear Root with an Instant Wand or a productive combat cast instead of wasting a Charge on an empty lane.',
     ],
     traceIds: ['animal_wand6_root'],
   },
@@ -696,27 +734,28 @@ while Wizard.rooted_wand >= 0:
     textPt: 'Varinha com Teleporte.',
     textEn: 'Wand with Teleport.',
     summary:
-      'Fires a beam that teleports every Actor and floor Item along its path to random tiles away from the beam and the caster.',
+      'Teleports every actor and floor Item along the Beam to random tiles away from the Beam and the caster.',
     explanation: [
-      'Whenever you or a live Scarecrow enter straight-line sight of a Wand with Teleport holder, it sweeps the entire beam tile by tile from the caster outward. Every Actor on that beam — you, other Animals, and Scarecrows — gets whisked to a random empty tile that is neither on the beam nor orthogonally adjacent to the caster.',
-      'Every floor Item caught in the same beam is also teleported to a random unoccupied tile not adjacent to the caster, which can even pull a locked Treasure straight out of its purple Locks!',
+      'When the Wizard or a Scarecrow enters line of sight of a Wand with Teleport holder, it sweeps the Beam nearest to farthest. Every actor on the Beam moves to a random free tile outside the scanned Beams and not adjacent to the caster.',
+      'Every floor Item on the Beam also teleports to a random empty-Item tile outside the scanned Beams. This can move a locked Treasure outside its purple Locks.',
     ],
     pseudocode: `on hit:
-  // scanned_tiles = union of all beams traced across ai_dirs up to and including the fired direction
-  forbidden_actors = scanned_tiles | caster_tile | orthogonal_neighbors(caster)
+  // scanned_tiles = union of beams traced up to fired dir
+  forbidden = scanned_tiles | caster_tile | adj(caster)
   for tile in beam_tiles (nearest to farthest):
-    if Actor at tile:
-      teleport Actor to uniform random unoccupied tile outside forbidden_actors
+    if actor at tile:
+      teleport actor to random free tile outside forbidden
     if Item at tile:
-      teleport Item to uniform random empty-item tile outside scanned_tiles`,
+      teleport Item to random empty-Item tile
+      outside scanned_tiles`,
     quirks: [
-      'Can never drop you directly next to the caster, though it CAN drop you right next to a different hostile Animal waiting elsewhere in the room.',
-      'If the beam crosses the Zone’s locked Treasure and teleports it out of its cage, the purple Locks will automatically open on the very next auto-unlock check — saving you the Key!',
-      'Landing on a floor Item or floor Thorns via Wand with Teleport DOES immediately resolve it — teleporting the Wizard onto a Potion/Key/Thorns collects the Item and triggers the Thorns immediately, and teleporting an Animal onto Thorns damages it right away!',
+      'Cannot place the Wizard orthogonally adjacent to the caster, but can place the Wizard adjacent to another hostile Animal elsewhere in the Zone.',
+      'If the Beam teleports the Zone’s locked Treasure out of its enclosure, the purple Locks auto-unlock on the next unlock check without spending the Key.',
+      'Landing on a floor Item or floor Thorns via Wand with Teleport resolves immediately. The Wizard collects the Item and takes Thorns damage right away, and a teleported Animal takes Thorns damage immediately.',
     ],
     counterplay: [
-      'Be wary of crossing its sightline when your Health is low and multiple other Foes are scattered across the board, since a random landing tile can drop you into a trap.',
-      'If the locked Treasure sits in the same lane as you, baiting Wand with Teleport can actually free the Treasure for you without spending the Zone’s Key.',
+      'Avoid crossing its sightline at low Health when multiple Foes are spread across the Zone, because a random destination can place you next to a Foe.',
+      'If the locked Treasure lies on the same lane as the Wizard, baiting Wand with Teleport can free the Treasure without using the Key.',
     ],
     traceIds: [
       'a4a_wand7_teleport_clean',
@@ -734,30 +773,31 @@ while Wizard.rooted_wand >= 0:
     textPt: 'Varinha com Coleção.',
     textEn: 'Wand with Collection.',
     summary:
-      'Fires down any lane containing a floor Item — even without seeing the Wizard — permanently destroying every Item on the beam.',
+      'Destroys every floor Item along any cardinal lane containing an Item, firing even without line of sight to the Wizard.',
     explanation: [
-      'Wand with Collection is a score-runner’s nightmare and fires completely off line of sight. Whenever an undrained holder aligns horizontally or vertically with any floor Item — whether a Key, Gem, Potion, Book, or 5-point Chest — it immediately fires and erases every Item along that beam.',
-      'If one of the destroyed Items happens to be a Potion, the caster heals 1 Health (up to its maximum). And if it destroys the Zone’s locked Treasure, all purple Locks in the Zone immediately spring open.',
+      'Wand with Collection fires without requiring line of sight to the Wizard. Whenever an undrained holder aligns horizontally or vertically with any floor Item (Key, Gem, Potion, Book, or Chest), it fires and destroys every Item along that Beam.',
+      'If a destroyed Item is a Potion, the caster heals 1 Health (up to maximum Health) and cures its Toxic. If it destroys the Zone’s locked Treasure, all purple Locks in the Zone auto-unlock.',
     ],
     pseudocode: `if awake and undrained and not adjacent to a melee target:
   for dir in shuffled(ai_dirs):
-    beam = trace_straight_beam(pos, dir, pierce_walls = has_trait(14))
+    beam = trace_straight_beam(pos, dir, pierce = has_trait(14))
     if beam contains any floor Item:
       spend 1 Animal Wand charge
       for each Item on beam:
         destroy Item permanently
-        if Item is Potion: caster.hp = min(caster.hp + 1, caster.max_hp)
+        if Item is Potion:
+          heal_actor(caster, 1) // +1 HP and cures Toxic
       auto_unlock_if_treasure_gone()
       end turn`,
     quirks: [
-      'Fires completely off-LOS, so a hostile caster can erase a Chest, Gem, or Key on Turn 1 — and eating a Potion heals the caster +1 Health AND cures its Toxic!',
-      'If a FRIENDLY Animal (charmed via Mask or Frog Statue) casts Wand with Collection, it collects every Item on the beam FOR THE WIZARD — awarding Score, Gems, Potions, Books, and Keys directly to you!',
-      'If it destroys the Zone’s locked Treasure (possible when paired with Trait #14 Wand Passes Through Walls, or once Locks open), it unlocks all purple Locks at the end of the turn — turning the remaining Key into a free Secret Door Key!',
-      'It can also destroy the Zone’s Key, forcing you to either skip the locked Treasure or bypass the Locks with Demolition, Collection, Teleport, or Long Hand.',
+      'Fires off line of sight, so a hostile caster can destroy a Chest, Gem, or Key on Turn 1. Consuming a Potion heals the caster by 1 Health and cures its Toxic.',
+      'If a Friendly Animal (charmed via Mask or Frog Statue) fires Wand with Collection, it collects every Item on the Beam for the Wizard, granting Score, Gems, Potions, Books, and Keys.',
+      'If it destroys the Zone’s locked Treasure (for example via Trait 14 Wand Passes Through Walls or after Locks open), all purple Locks open at end of turn, freeing the Zone Key for the Secret Door.',
+      'It can destroy the Zone’s Key, forcing you to bypass the Locks with Demolition, Collection, Teleport, or Long Hand, or skip the locked Treasure.',
     ],
     counterplay: [
-      'During a Streak with Wand with Collection, grab high-value Chests, Gems, and Keys immediately — or stash a duplicated Chest into the next Zone with Time Warp before an undrained holder lines up with it.',
-      'Keep in mind that a Wand with Collection holder lined up with a Key will prioritize grabbing the Key over chasing you, effectively wasting its own turn if you did not need that Item.',
+      'Collect Chests, Gems, and Keys promptly when Wand with Collection is active, or move a duplicated Chest into the next Zone with Time Warp before a caster aligns with it.',
+      'A holder lined up with a low-priority Item spends its turn and Charge destroying that Item instead of pursuing the Wizard.',
     ],
     traceIds: [
       'a7a_wand8_collect_chest',
@@ -774,25 +814,25 @@ while Wizard.rooted_wand >= 0:
     textPt: 'Varinha Descarta Artefato.',
     textEn: 'Wand Discards Artifact.',
     summary:
-      'Fires a beam that immediately discards your active front Artifact for the rest of the current Game.',
+      'Discards the front Artifact in your active tray for the remainder of the current Game when its Beam hits the Wizard.',
     explanation: [
-      'Wand Discards Artifact threatens your meta-progression toolkit directly. Whenever an undrained holder spots you along a straight cardinal lane, its beam pops the Artifact currently sitting at the front of your active tray so you cannot use it for the rest of this five-Zone Game.',
-      'The loss is temporary rather than permanent: discarded Artifacts return at the start of the next Game in your Streak, and Trash Rod (Artifact 9) can still pull a discarded Artifact right back into your active tray during the current Game.',
+      'When an undrained holder sees the Wizard along a straight cardinal lane, its Beam removes the Artifact at the front of your active tray so it cannot be used for the rest of the current five-Zone Game.',
+      'Discarded Artifacts are not permanently lost. They return at the start of the next Game in the Streak, and Trash Rod (Artifact 9) can recover a discarded Artifact during the current Game.',
     ],
     pseudocode: `on hit:
   if Wizard on beam:
-    pop_front(active_artifacts)   // discards active[0] for this Game
+    pop_front(active_artifacts) // discards active[0] this Game
     if PersonalWand is now at active[0]:
       trigger PersonalWand front-of-tray Effect reveal`,
     quirks: [
-      'Only fires when your active Artifact tray is non-empty! If Personal Wand sits at active[0] with more than 1 Charge, it strips 1 Charge instead of discarding the entire Wand immediately (discarding it only when charges hit 0).',
-      'Does NOT delete the Artifact from your Streak; it shuffles back in on your next Game and remains eligible for Trash Rod.',
-      'If a Scarecrow baits the shot without the Wizard on the beam, no Artifact is discarded — and Scarecrow Upgrade 47 (Retaliation) still hits the caster back!',
-      'If discarding your front Artifact slides Personal Wand into the front slot, Personal Wand immediately performs its slot-reveal draw.',
+      'Fires only when the active Artifact tray is non-empty. If Personal Wand sits at `active[0]` with more than 1 Charge, it removes 1 Charge instead of discarding it, discarding only when Charges hit 0.',
+      'Does not delete the Artifact from the Streak. It returns in the next Game and remains recoverable by Trash Rod.',
+      'If a Scarecrow baits the Beam without the Wizard on the lane, no Artifact is discarded and Scarecrow Upgrade 47 (Retaliation) still deals 1 damage to the caster.',
+      'If discarding the front Artifact shifts Personal Wand into the front slot, Personal Wand immediately triggers its front-of-tray Effect reveal.',
     ],
     counterplay: [
-      'Never step into line of sight while a high-value Artifact (such as Mushrooms, Long Hand, Escape Cloak, or Personal Wand) sits at the front of your tray.',
-      'Use Swap upgrades (Trocar), a Scarecrow decoy, or simply spend a low-priority front Artifact before crossing an undrained caster’s row or column.',
+      'Do not cross line of sight while a key Artifact (such as Mushrooms, Long Hand, Escape Cloak, or Personal Wand) sits at the front of your tray.',
+      'Use Swap upgrades, a Scarecrow decoy, or spend a lower-priority front Artifact before entering an undrained caster’s row or column.',
     ],
     traceIds: ['animal_wand9_discard_art'],
   },
@@ -805,23 +845,25 @@ while Wizard.rooted_wand >= 0:
     textPt: 'Fantasma quando morre.',
     textEn: 'Ghost when it dies.',
     summary:
-      'Whenever an Animal of this species dies (unless its Trait is Drained), a 1-Health Ghost of the same alignment spawns in its place.',
+      'Spawns a 1-Health Ghost of the same alignment on the tile where an undrained Animal of this species dies.',
     explanation: [
-      'Every Animal of this species whose Trait has not been Drained leaves behind a brand-new 1-Health Ghost on the exact tile where it died, preserving its alignment (a dying Foe spawns a hostile Ghost; a dying Friend spawns a Friendly Ghost). The replacement Ghost does not act on the turn it spawns, giving you a brief window before it starts moving.',
-      'On high-frequency species like Shrimp or Lizard, this trait effectively doubles the number of bodies you must clear across every Zone — and if the Ghost species itself happens to roll this trait, killing a Ghost spawns another Ghost until you stop the cycle with Drain, Mask, Polymorph, or Time Warp.',
+      'When an Animal of this species dies without its Trait drained, a 1-Health Ghost spawns on its death tile with the same alignment (hostile for Foes, friendly for Friends). The new Ghost skips its action on the turn it spawns.',
+      'On frequent species like Shrimp or Lizard, this trait doubles the number of bodies per Zone. If the Ghost species itself rolls this trait, each killed Ghost spawns another Ghost until stopped by Drain, Mask, Polymorph, or Time Warp.',
     ],
     pseudocode: `on Animal death at pos:
-  if not actor.trait_drained and species has Trait 10 and pos has no Actor:
+  if !actor.trait_drained and species has Trait 10
+     and pos has no actor:
     spawn Ghost at pos with friendly = dying_actor.friendly
-    add spawned Ghost to skip_mask (skips this turn AND later slots of same Wand cast)`,
+    add spawned Ghost to skip_mask
+    (skips this turn and later slots of the same Wand cast)`,
     quirks: [
-      'The freshly spawned Ghost is protected from later Effect slots on the same Wand cast — for example, a Wand with Attack above Mask will kill the host and spawn the Ghost, but Mask will NOT charm that newly spawned Ghost on the same cast.',
-      'If the Ghost species itself receives Trait 10, each un-drained Ghost spawns a replacement Ghost on death — creating an endless Ghost loop (and a Golden Treasure printer up to the 10-cap!) until you use Drain, Mask, Polymorph, or Time Warp.',
-      'Drain (Effect 25) strips Trait 10 cleanly so the Animal dies without spawning a Ghost.',
+      'The newly spawned Ghost is skipped by later Effect slots on the same Wand cast. For example, Attack above Mask kills the host and spawns the Ghost, and Mask does not charm that new Ghost on the same cast.',
+      'If the Ghost species has Trait 10, each undrained Ghost spawns a replacement Ghost on death. This continues until Drain, Mask, Polymorph, or Time Warp ends the cycle (and can trigger Golden drops up to the 10-Treasure cap).',
+      'Drain (Effect 25) disables Trait 10 so the Animal dies without spawning a Ghost.',
     ],
     counterplay: [
-      'Keep Mask (Effect 6) and Drain (Effect 25) in high regard: Mask turns the spawned Ghosts into a friendly army that wipes out other Ghosts directly without pushing them.',
-      'When fighting melee, remember that the newly spawned Ghost cannot act on its spawn turn, so you can immediately bump it out of your way or into a corner on the next turn.',
+      'Prioritize Mask (Effect 6) and Drain (Effect 25). Mask converts spawned Ghosts into Friends that kill other Ghosts directly without pushing them.',
+      'In melee, remember that the newly spawned Ghost skips its spawn turn, giving you a free turn to push it into a corner or step past it.',
     ],
     traceIds: ['animal_traits_10_13_15'],
   },
@@ -834,27 +876,28 @@ while Wizard.rooted_wand >= 0:
     textPt: 'Pode passar pelas paredes.',
     textEn: 'Can pass through walls.',
     summary:
-      'Lets Animals of this species walk straight through inner Walls and purple Locks, while melee attacks still strictly require an open edge.',
+      'Allows Animals of this species to walk through inner Walls and purple Locks, while melee attacks still require an open edge.',
     explanation: [
-      'Can Pass Through Walls transforms how a Zone’s layout works. Normally, inner walls and purple Locks funnel Animals around predictable corridors. With this trait active, the affected species walks straight through every interior Wall and Lock when pathfinding and moving (with a subtle tie-break preference for wall-phasing routes at equal distance).',
-      'Crucially, however, melee attacks STILL strictly require an open edge: a wall-phasing Animal standing directly across a solid inner Wall or purple Lock from you CANNOT strike through the barrier and must step through or around it first. They also cannot walk off the 5×5 outer border, and the trait does not let their Streak Wand beams pass through walls — that requires Trait #14 (Wand Passes Through Walls).',
+      'Normally, inner Walls and purple Locks block Animal movement. With this trait active, the species pathfinds and walks directly through all interior Walls and Locks (with a tie-break preference for wall-phasing routes at equal distance).',
+      'However, melee attacks still require an open edge. A wall-phasing Animal across a solid Wall or Lock cannot attack through it and must step onto an open-adjacent tile first. It cannot cross outer borders, and its Streak Wand still requires Trait 14 to pierce Walls.',
     ],
     pseudocode: `movement_edge_passable(pos, dir):
   if pos.step(dir) is out of bounds: return false
-  if actor has Trait 11 (and !trait_drained): return true   // moves through inner Walls & Locks!
+  if actor has Trait 11 and !trait_drained:
+    return true // walks through inner Walls and Locks
   return edge_wall(pos, dir) == Open
 
 melee_edge_passable(pos, dir):
-  return edge_wall(pos, dir) == Open   // melee ALWAYS requires an Open edge!`,
+  return edge_wall(pos, dir) == Open // always requires Open edge`,
     quirks: [
-      'Wall-phasing Foes CANNOT melee attack across a solid inner Wall or purple Lock — standing across a wall buys you one safe turn while they phase onto an open-adjacent tile (verified live in z4_ai_16 and fac_14)!',
-      'Wall-phasing Ghosts CAN flee straight through interior Walls and purple Locks when bumped by the Wizard or an opposing Animal!',
-      'Because melee requires an open edge, Escape Cloak (Artifact 7) also only counts open-adjacent attacking Foes.',
-      'Does NOT allow the Wizard to walk or melee back through the wall — you must step around the wall or break it with Demolition, Penetration, or Explosion.',
+      'Wall-phasing Foes cannot melee across a solid inner Wall or purple Lock. Standing across a Wall buys one turn while they step around or through it (verified in live traces z4_ai_16 and fac_14).',
+      'Wall-phasing Ghosts can flee through interior Walls and purple Locks when bumped by the Wizard or an opposing Animal.',
+      'Because melee requires an open edge, Escape Cloak (Artifact 7) counts only open-adjacent attacking Foes.',
+      'The Wizard cannot walk or melee back through the Wall and must walk around or remove it with Demolition, Penetration, or Explosion.',
     ],
     counterplay: [
-      'Use inner walls to manipulate parity and steal a tempo turn: a wall-phasing Foe adjacent across a wall must step through or around instead of hitting you immediately.',
-      'Remember that you can still use checkerboard parity against them: because they move one orthogonal tile at a time just like normal Animals, their parity obeys the exact same rule.',
+      'Stand across an inner Wall to gain a tempo turn and adjust parity, because the Foe must move before it can attack.',
+      'Checkerboard parity still holds against wall-phasing Animals because they still move one orthogonal tile per turn.',
     ],
     traceIds: ['animal_traits_11_12_18', 'z4_ai_15_phasewalls_bfs_through_lock', 'z4_ai_16_phasewalls_no_melee_through_wall'],
   },
@@ -867,25 +910,26 @@ melee_edge_passable(pos, dir):
     textPt: 'Come cadáveres para curar.',
     textEn: 'Eats corpses to heal.',
     summary:
-      'If an injured Animal of this species starts its turn standing on a bloodstain, it eats the blood to heal 1 Health and skips its movement and attack.',
+      'When an injured Animal of this species starts its turn on a bloodstain, it removes the blood, heals 1 Health, cures Toxic, and skips its turn.',
     explanation: [
-      'Eats Corpses to Heal sounds intimidating, but in practice it is one of the gentlest — and most exploitable — Streak traits. Whenever an injured holder starts its turn already standing on a bloodstained tile, it wipes the blood clean, recovers 1 Health, and ends its turn immediately.',
-      'It never goes out of its way to walk toward bloodstains, and it never eats blood while at full Health. Best of all, eating blood is checked BEFORE adjacent melee attacks, so an injured Animal on blood will pause to eat instead of hitting you!',
+      'Whenever an injured holder starts its turn already standing on a bloodstained tile, it clears the bloodstain, recovers 1 Health, cures Toxic, and ends its turn immediately.',
+      'It never detours toward bloodstains and never eats blood at full Health. Because blood-eating is checked before adjacent melee attacks, an injured Animal on blood skips its melee strike to heal.',
     ],
-    pseudocode: `at start of Animal turn (step 2b — BEFORE adjacent melee check!):
-  if actor has Trait 12 (not drained) and tile.blood > 0 and actor.hp < actor.max_hp:
+    pseudocode: `at start of Animal turn (step 2b, before adjacent melee check):
+  if actor has Trait 12 and !trait_drained
+     and tile.blood > 0 and actor.hp < actor.max_hp:
     tile.blood = 0
-    actor.hp += 1
-    return Done   // skips both attack and movement (0 RNG draws)`,
+    heal_actor(actor, 1) // +1 HP and cures Toxic
+    return Done          // skips attack and movement (0 RNG)`,
     quirks: [
-      'Checked before adjacent melee attacks: an injured Frog or Rooster standing right next to you on a bloodstain eats the blood (+1 Health AND cures Toxic!) and skips its strike, even if that strike would have killed you!',
-      'Completely harmless on 1-Health species (Shrimp and Ghost), since they can never be alive while below maximum Health.',
-      'Never detours off its normal shortest-path chase to seek blood, and never consumes blood at full Health.',
-      'Eating a bloodstain erases the stain cleanly, which can remove setup tiles for Blood (Effect 14).',
+      'Checked before adjacent melee attacks. An injured Frog or Rooster adjacent to the Wizard on a bloodstain eats the blood (+1 Health and cures Toxic) and skips attacking, even when an attack would be lethal.',
+      'Has no effect on 1-Health species (Shrimp and Ghost), because they cannot be alive while below maximum Health.',
+      'Never leaves its normal shortest-path chase to seek blood, and never consumes blood at full Health.',
+      'Eating a bloodstain clears the tile, removing setup tiles for Blood (Effect 14).',
     ],
     counterplay: [
-      'Kill a fragile Foe next to a wounded Frog or Rooster to splatter blood beneath its feet, forcing it to waste its attack eating the blood instead of hitting you.',
-      'When fighting a multi-Health holder on clean tiles, finish it cleanly before it walks across earlier corpses.',
+      'Kill a 1-Health Foe next to an injured Frog or Rooster to place blood under it, forcing it to skip an attack when it steps onto that tile.',
+      'Finish injured multi-Health holders on clean tiles before they cross existing bloodstains.',
     ],
     traceIds: [
       'a1a_eat_corpses_live_kill_same_turn',
@@ -903,23 +947,24 @@ melee_edge_passable(pos, dir):
     textPt: 'Os raios terminam aqui.',
     textEn: 'Beams stop here.',
     summary:
-      'Forces every Wand Beam (both player Wands AND Animal Streak Wands!) that touches this Animal to terminate on its tile without continuing further.',
+      'Stops every player Wand Beam and Animal Streak Wand Beam on this Animal’s tile without continuing further.',
     explanation: [
-      'Normally, your Wand Beams pass straight through every Animal in a row or column until hitting a Wall, Lock, or outer border. Beams Stop Here turns every undrained Animal of that species into a living beam-stopper: your beam hits its tile and immediately ends there.',
-      'This can block multi-target lineups and stop beams from reaching the outer wall for Earth Heal, Strong Right Arm, Energy, or The Exit — but clever players can flip it into an advantage by turning that Animal into an instant beam-end bullseye.',
+      'Normally, Wand Beams pass through Animals until hitting a Wall, Lock, or outer border. With Beams Stop Here, every undrained Animal of this species terminates any Beam on its tile.',
+      'This prevents hitting targets behind that Animal and can stop Beams from reaching outer walls for Earth Heal, Strong Right Arm, Energy, or The Exit. However, it also makes that Animal an automatic Beam end tile for Exact Target and Explosion.',
     ],
     pseudocode: `during player beam_trace:
   enter tile cur
   if cur has a non-drained Animal with Trait 13:
-    stop beam on cur immediately (does NOT set used_short for Short Beam 43)`,
+    stop beam on cur immediately
+    (does not set used_short for Short Beam 43)`,
     quirks: [
-      'Stopping a beam via Trait 13 does NOT trigger or reveal Short Beam (Effect 43), even if the Wand carries Short Beam.',
-      'Because the beam terminates directly on the Animal’s tile, Exact Target (Effect 13) kills it cleanly in the middle of an open corridor, and Explosion (Effect 3) detonates right on its tile!',
-      'Prevents Penetration (Effect 40), Reflection (Effect 42), and Wrap (Effect 41) from firing past that tile, since the beam ends before checking the far edge.',
+      'Stopping a Beam via Trait 13 does not trigger or reveal Short Beam (Effect 43), even if the Wand carries Short Beam.',
+      'Because the Beam ends on the Animal’s tile, Exact Target (Effect 13) kills it in open lanes and Explosion (Effect 3) centers directly on its tile.',
+      'Prevents Penetration (Effect 40), Reflection (Effect 42), and Wrap (Effect 41) from firing past that tile, because the Beam terminates before reaching the far edge.',
     ],
     counterplay: [
-      'Use Exact Target (Effect 13) or Explosion (Effect 3) Wands against Trait 13 species — their own trait guarantees the beam ends directly on top of them.',
-      'Watch out for point-blank shots when a Wand might carry Explosion, because stopping the beam right next to you catches you in the blast.',
+      'Use Exact Target (Effect 13) or Explosion (Effect 3) against Trait 13 species, because the trait forces the Beam to end on their tile.',
+      'Avoid point-blank casts with Wands that may hold Explosion, because stopping the Beam on an adjacent tile places the Wizard inside the 3×3 blast.',
     ],
     traceIds: ['animal_traits_10_13_15'],
   },
@@ -932,10 +977,10 @@ melee_edge_passable(pos, dir):
     textPt: 'Varinha continua pela parede.',
     textEn: 'Wand passes through walls.',
     summary:
-      'Allows this species’s Streak Wand beams to pierce straight through inner Walls and purple Locks.',
+      'Allows this species’s Streak Wand Beams to pass through all inner Walls and purple Locks to the outer border.',
     explanation: [
-      'Wand Passes Through Walls gives an Animal species the hostile equivalent of Penetration (Effect 40): whenever it fires its Streak Wand, the beam slices straight through every interior Wall and Lock all the way to the opposite outer border.',
-      'On its own, this trait does nothing until the same species also unlocks its Wand upgrade (0–9). Because the 10-upgrade Streak schedule is shuffled randomly, Trait 14 is completely dormant half the time when it first unlocks — and then suddenly turns terrifying once that species receives a Wand like Attack, Sleep, Toxic, Collection, or Discard Artifact.',
+      'Wand Passes Through Walls acts like Penetration (Effect 40) for Animal Streak Wands. Whenever a holder fires its Streak Wand, the Beam passes straight through interior Walls and Locks until the opposite outer border.',
+      'On its own, this trait does nothing until the same species also receives a Streak Wand upgrade (0–9). Because the 10-upgrade Streak order is shuffled, Trait 14 is dormant half the time when first unlocked.',
     ],
     pseudocode: `trace_animal_beam(origin, dir, pierce_walls):
   while next = cur.step(dir):
@@ -943,13 +988,13 @@ melee_edge_passable(pos, dir):
       break
     append next to beam`,
     quirks: [
-      '100% dormant (has zero effect) until that same species unlocks its Streak Wand upgrade — which happens after Trait 14 in exactly 50% of Streaks.',
-      'Paired with Wand with Collection (#8), lets a caster destroy your locked Treasure right through its purple Locks from across the room (which also unlocks the Locks for you!).',
-      'Paired with Wand with Sleep (#4), lets a caster across a walled maze put you to sleep for all 5 automatic turns even when no Foe can reach you, burning 5 ticks on the reinforcement Frog clock.',
+      'Completely inactive until the same species unlocks its Streak Wand upgrade, which happens after Trait 14 in 50% of Streaks.',
+      'With Wand with Collection (#8), a caster can destroy the locked Treasure through its purple Locks from across the Zone (which then unlocks the Locks).',
+      'With Wand with Sleep (#4), a caster behind Walls can put the Wizard to sleep for all 5 automatic turns even when no Foe can reach the Wizard, advancing the reinforcement Frog timer by 5.',
     ],
     counterplay: [
-      'Once this species has both Trait 14 and a dangerous Wand, treat entire shared rows and columns as live fire lanes regardless of how many walls stand between you.',
-      'Step off the caster’s row and column early, or strip both upgrades at once with Drain (Effect 25).',
+      'Once the species has both Trait 14 and a hostile Wand, treat its entire row and column as live fire lanes regardless of Walls.',
+      'Move off the caster’s row and column early, or strip both upgrades at once with Drain (Effect 25).',
     ],
     traceIds: ['animal_trait14_wand_pierces_wall', 'a3a_wand4_sleep_walled_full'],
   },
@@ -962,25 +1007,26 @@ melee_edge_passable(pos, dir):
     textPt: 'Primeiro golpe bate por dois.',
     textEn: 'First strike hits for two.',
     summary:
-      'Each individual Animal of this species deals 2 damage instead of 1 on its first unreflected melee hit against the Wizard.',
+      'Each Animal of this species deals 2 damage instead of 1 on its first melee attack against the Wizard.',
     explanation: [
-      'First Strike Hits for Two is arguably the deadliest passive trait in Cinco Paus. The very first time a given Animal lands a melee blow on the Wizard, it hits for 2 Health instead of 1 — instantly turning a routine Lizard trade into a 2-Health bruise or ending a 2-Health Wizard on the spot.',
-      'Each individual Animal tracks its own first strike separately: after landing that double hit, its later melee hits return to normal 1 damage.',
+      'The first time an individual Animal with this trait strikes the Wizard in melee, it deals 2 Health damage instead of 1. This doubles the cost of losing first strike to a Shrimp or Lizard.',
+      'Each individual Animal tracks its own first strike separately. After that first melee strike against the Wizard, its subsequent melee hits deal 1 damage.',
     ],
-    pseudocode: `on unreflected melee attack against Wizard:
-  if actor has Trait 15 (not drained) and actor.ability_uses == 0:
+    pseudocode: `on melee attack against Wizard:
+  if actor has Trait 15 and !trait_drained
+     and actor.ability_uses == 0:
     actor.ability_uses = 1
     damage = 2
   else:
     damage = 1`,
     quirks: [
-      'If Protect (Effect 45) reflects the Animal’s first strike, Protect reflects ALL 2 DAMAGE right back onto the attacker (spending its double-strike)!',
-      'Only applies to melee strikes against the Wizard; melee hits against a Scarecrow or Friendly Animal still deal 1 damage and do not spend the double-strike.',
-      'Especially lethal on Shrimp or Lizard (which spawn 7.5 times per Game each, starting in Zone 1 before your Wands are identified).',
+      'If Protect (Effect 45) reflects the first strike, Protect reflects all 2 damage back to the attacker and consumes its double-strike.',
+      'Applies only to melee strikes against the Wizard. Melee hits against a Scarecrow or Friend deal 1 damage and do not spend the double-strike.',
+      'Highest impact on Shrimp or Lizard, which spawn 7.5 times per Game each starting in Zone 1 before Wands are identified.',
     ],
     counterplay: [
-      'Never give up first strike to a 1-Health Shrimp or 2-Health Lizard carrying First Strike Double — count checkerboard parity carefully and stall from distance 2 whenever needed.',
-      'Use Scarecrow decoys, ranged Wands, Sleep, or Drain (Effect 25) before engaging multi-Health holders like Frogs and Roosters.',
+      'Maintain odd parity against 1-Health Shrimps and 2-Health Lizards with First Strike Double by stalling from distance 2 when necessary.',
+      'Use Scarecrow decoys, ranged Wands, Sleep, or Drain (Effect 25) before engaging multi-Health Frogs and Roosters.',
     ],
     traceIds: ['animal_traits_10_13_15'],
   },
@@ -993,22 +1039,23 @@ melee_edge_passable(pos, dir):
     textPt: 'Teleporte depois ataca.',
     textEn: 'Teleports after attacking.',
     summary:
-      'Immediately after attacking the Wizard in melee, the Animal teleports to a random empty tile on the board.',
+      'Teleports the Animal to a random unoccupied tile immediately after it attacks the Wizard in melee.',
     explanation: [
-      'After an Animal with Teleports After Attacking strikes you in melee, it vanishes and reappears on a uniformly chosen empty tile anywhere on the 5×5 board. Because it blinks away right after hitting you, you cannot immediately retaliate on the next turn.',
-      'This also fires if the Animal attacks into an active Protect (Effect 45) shield and survives the 1-damage reflection — though if the reflection kills it, it dies on the spot without teleporting.',
+      'After an Animal with Teleports After Attacking strikes the Wizard in melee, it moves to a uniformly chosen unoccupied tile on the 5×5 board. Because it relocates right after hitting, the Wizard cannot counterattack in melee on the next turn.',
+      'This also triggers when the Animal attacks into an active Protect (Effect 45) shield and survives the reflected damage. If the reflected damage kills it, it dies on its tile without teleporting.',
     ],
     pseudocode: `after melee attack against Wizard:
-  if actor survived (even after Protect reflection) and has Trait 16 (not drained):
-    teleport actor to uniform random unoccupied tile on the 5x5 board`,
+  if actor survived (including Protect reflection)
+     and has Trait 16 and !trait_drained:
+    teleport actor to uniform random empty tile on 5x5 board`,
     quirks: [
-      'Triggers even when Protect (Effect 45) reflects the attack, as long as the Animal survives the 1 reflected damage.',
-      'Does NOT trigger when the Animal attacks a Scarecrow or a Friendly Animal — only when attacking the Wizard.',
-      'Can occasionally save your life by blinking a high-Health Frog or Rooster across the room instead of letting it keep pounding you turn after turn.',
+      'Triggers even when Protect (Effect 45) reflects the attack, provided the Animal survives the reflected damage.',
+      'Does not trigger when attacking a Scarecrow or Friendly Animal; applies only to melee attacks against the Wizard.',
+      'Can separate a high-Health Frog or Rooster from the Wizard after one hit instead of letting it deal consecutive melee hits.',
     ],
     counterplay: [
-      'Kill 1-Health holders on your own first strike so they never get to attack and blink away.',
-      'Against injured Frogs or Roosters that teleport away, keep Finish Off (Effect 10) or ranged Wands ready so you do not have to chase them down twice.',
+      'Kill 1-Health holders on first strike so they never attack and teleport.',
+      'Keep Finish Off (Effect 10) or ranged Wands available to eliminate injured Frogs or Roosters after they relocate.',
     ],
     traceIds: [
       'a8a_trait16_tp_after_attack',
@@ -1025,24 +1072,25 @@ melee_edge_passable(pos, dir):
     textPt: 'Mais carga de varinha.',
     textEn: 'Extra wand charge.',
     summary:
-      'Gives each individual Animal of this species a second use of its Streak Wand before running dry.',
+      'Gives each individual Animal of this species a second Charge on its Streak Wand before becoming drained.',
     explanation: [
-      'Normally, an Animal with a Streak Wand fires once and then becomes drained for the rest of its life. Extra Wand Charge doubles that capacity to two shots per individual Animal: the first cast increments its use counter, and only the second cast drains its Wand.',
-      'Like Wand Passes Through Walls, this trait does nothing until the same species actually unlocks its Streak Wand upgrade — meaning it is completely inert half the time when it first arrives.',
+      'Normally, an Animal with a Streak Wand fires once and becomes drained for the rest of its life. Extra Wand Charge grants two uses per individual Animal: the first cast increments its use counter, and the second cast drains the Wand.',
+      'Like Wand Passes Through Walls, this trait does nothing until the same species also receives a Streak Wand upgrade, so it is inactive half the time when first unlocked.',
     ],
     pseudocode: `on firing Animal Wand:
-  if actor has Trait 17 (not drained) and actor.ability_uses == 0:
-    actor.ability_uses = 1     // 1 charge still left!
+  if actor has Trait 17 and !trait_drained
+     and actor.ability_uses == 0:
+    actor.ability_uses = 1 // 1 charge remaining
   else:
-    actor.drained = true       // out of charges`,
+    actor.drained = true   // out of charges`,
     quirks: [
-      '100% dormant until the same species also receives a Streak Wand upgrade (0–9).',
-      'Drain (Effect 25) still strips all remaining Wand charges in a single cast by setting drained = true immediately.',
-      'Especially scary paired with off-LOS Wands like Wand with Shrimp (#3) or Wand with Collection (#8), letting a single Animal spawn two Shrimps or wipe two lanes of Items.',
+      'Completely inactive until the same species also receives a Streak Wand upgrade (0–9).',
+      'Drain (Effect 25) still removes all remaining Wand Charges in one cast by setting `drained` to true immediately.',
+      'High impact with off-LOS Wands such as Wand with Shrimp (#3) or Wand with Collection (#8), allowing one Animal to spawn two Shrimps or clear two Item lanes.',
     ],
     counterplay: [
-      'Never assume a species with Extra Wand Charge is safe to line up with just because it already fired once — track both charges.',
-      'Eliminate or Drain double-charge Wand holders early, especially when paired with Wand with Collection or Wand Discards Artifact.',
+      'Track both Charges before crossing a holder’s row or column; firing once does not make a Trait 17 caster safe.',
+      'Kill or Drain double-charge holders early, especially when paired with Wand with Collection or Wand Discards Artifact.',
     ],
     traceIds: ['animal_wand0_attack_2nd'],
   },
@@ -1055,24 +1103,24 @@ melee_edge_passable(pos, dir):
     textPt: 'Tímido.',
     textEn: 'Shy.',
     summary:
-      'Makes hostile Animals refuse to step onto any tile directly adjacent to the Wizard, though they will still hit back if you walk next to them.',
+      'Prevents Animals of this species from stepping onto any tile open-adjacent to an opposing target, though they still attack if already adjacent.',
     explanation: [
-      'A Shy Animal still runs its normal shortest-path chase toward you, but right before taking a step it checks whether that destination tile is open-adjacent to the Wizard. If it is, the Animal hesitates and stays put instead of stepping into melee range.',
-      'This makes Shy one of the friendliest traits a species can roll — with one sharp catch: Shy only stops the Animal from walking next to you. If YOU walk next to a Shy Animal (or if it spawns/teleports adjacent), it still attacks you in melee on its next turn!',
+      'A Shy Animal runs normal shortest-path pursuit, then checks whether its next tile is open-adjacent to an opposing target. If so, it cancels the step and stays on its current tile.',
+      'Shy blocks only stepping into melee range. If the Wizard walks adjacent to a Shy Foe, or if it spawns or teleports adjacent, the adjacent melee check runs before movement and the Shy Foe still attacks.',
     ],
     pseudocode: `after shortest-path BFS finds next_step:
-  if actor is Foe and has Trait 18 (not drained):
-    if next_step is open-adjacent to Wizard:
-      cancel move and return Done   // stays 2 steps away!
-  // Note: adjacent melee check runs BEFORE BFS, so an already-adjacent Shy Foe still attacks!`,
+  if actor has Trait 18 and !trait_drained:
+    if next_step is open-adjacent to any opposing target:
+      cancel move and return Done // stays 2 steps away
+  // Adjacent melee runs before BFS, so adjacent Shy Foes attack`,
     quirks: [
-      'A Shy Foe WILL still strike you in melee if you walk adjacent to it and fail to kill it on the spot.',
-      'Does not stop a Shy Foe from firing its Streak Wand — in fact, hovering two tiles away keeps it lined up to cast its Wand rather than stepping into melee!',
-      'Applies symmetrically to ALL opposing targets: Shy Foes refuse stepping adjacent to the Wizard, Scarecrow, AND Friends — and Friendly Shy Animals refuse stepping adjacent to Foes!',
+      'A Shy Foe still strikes in melee if you walk adjacent to it and do not kill it on that turn.',
+      'Does not stop a Shy Foe from firing its Streak Wand. Pausing two tiles away often keeps it aligned to fire its Wand instead of closing to melee.',
+      'Applies symmetrically to all opposing targets: Shy Foes refuse to step adjacent to the Wizard, Scarecrow, or Friends, and Friendly Shy Animals refuse to step adjacent to Foes.',
     ],
     counterplay: [
-      'Because Shy Foes willingly pause two tiles away, you can walk past them safely to grab Keys, Treasures, and Exits without fighting at all.',
-      'When you do want to kill a Shy Lizard, Frog, or Rooster, soften it with a ranged Wand first rather than walking adjacent and taking an unnecessary counterattack.',
+      'Walk past Shy Foes to collect Keys, Treasures, and Exits without fighting them.',
+      'Soften Shy Lizards, Frogs, and Roosters with ranged Wands before stepping adjacent so you avoid taking a counterattack.',
     ],
     traceIds: ['animal_traits_11_12_18'],
   },
@@ -1085,25 +1133,26 @@ melee_edge_passable(pos, dir):
     textPt: 'Persegue para próxima zona.',
     textEn: 'Follows to the next zone.',
     summary:
-      'Any living Animal of this species left behind when you exit a Zone automatically follows you into the next Zone — and even across Victory into the next Game.',
+      'Carries every living undrained Animal of this species through Zone Exits, Secret Doors, and Zone 5 Victory into the next Zone or Game.',
     explanation: [
-      'Normally, stepping through a Zone Exit leaves every surviving Foe behind forever. Follows to the Next Zone breaks that rule: every living, undrained Animal of this species is packed into the inter-Zone warp queue and reappears in the next room as close as possible to its previous coordinates.',
-      'This carryover even crosses Zone 5 Victory! Any surviving follower when you finish Zone 5 greets you inside Zone 1 of Game k+1 — which can turn a single neglected Rooster or upgraded Lizard into a snowballing swarm across your Streak.',
+      'Normally, exiting a Zone leaves surviving Animals behind. With Follows to the Next Zone, every living, undrained on-board Animal of this species is added to the inter-Zone warp queue and placed in the next Zone nearest its previous coordinates.',
+      'This carryover crosses Zone 5 Victory as well. Surviving followers from Zone 5 appear in Zone 1 of Game k+1, which can accumulate extra Foes across Games if left alive.',
     ],
-    pseudocode: `on stepping through Exit Door:
-  for each living non-drained Animal with Trait 19:
-    append actor to warped_actors   // carries into next Zone OR Game k+1 Zone 1!
-  on entering next Zone (or Game k+1 Zone 1):
+    pseudocode: `on stepping through Exit Door or Secret Door:
+  for each living on-board undrained Animal with Trait 19:
+    append actor to warped_actors
+    // carries into next Zone, Secret Room, or Game k+1 Zone 1
+  on entering destination Zone:
     for each actor in warped_actors:
-      place at nearest unoccupied tile (by Manhattan distance) to its saved pos`,
+      place at nearest free tile (Manhattan dist) to saved pos`,
     quirks: [
-      'Carries right across Zone 5 Victory into Game k+1 Zone 1 — AND also carries living non-entering followers into the Secret Room when you step through a Secret Door (entering reinforcement Frogs still queued in the doorway are never carried)!',
-      'Works on charmed Friends too! If you charm a Trait 19 Ghost (with Mask) or Frog (with Frog Statue), that Friend will follow you into every future Zone and even into your next Game.',
-      'Because Trait 19 Roosters carry over intact, leaving an injured Rooster alive until a fresh 0/10 Zone lets you harvest its Treasure drop under a reset cap.',
+      'Carries living on-board followers across Zone 5 Victory into Game k+1 Zone 1, and into the Secret Room through a Secret Door. Doorway-queued entering reinforcement Frogs are not carried.',
+      'Applies to Friends as well. A charmed Trait 19 Ghost (Mask) or Frog (Frog Statue) follows the Wizard into future Zones and the next Game.',
+      'Leaving an injured Trait 19 Rooster alive until a new 0/10 Zone lets you claim its Treasure drop under a reset 10-Treasure cap.',
     ],
     counterplay: [
-      'Kill hostile Trait 19 Foes before exiting — especially before leaving Zone 5 — so you do not snowball extra packs into the next room or next Game.',
-      'If Trait 19 lands on Ghosts or Frogs, turning one into a Friend turns a curse into a permanent multi-Zone companion.',
+      'Kill hostile Trait 19 Foes before exiting, especially in Zone 5, so they do not stack in later Zones or the next Game.',
+      'If Trait 19 lands on Ghosts or Frogs, charming one creates a persistent multi-Zone Friend.',
     ],
     traceIds: ['animal_trait19_follow_next_zone', 'c4_zone5_exit_victory'],
   },

@@ -1,0 +1,9 @@
+---
+// Forces Starlight into its single crisp light theme before first paint.
+---
+<script is:inline>
+	document.documentElement.dataset.theme = 'light';
+	try {
+		localStorage.removeItem('starlight-theme');
+	} catch {}
+</script>

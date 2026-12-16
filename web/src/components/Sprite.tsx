@@ -1,67 +1,108 @@
-import { Volume2 } from 'lucide-react';
-import spriteMap from '../data/sprite_map.json';
-import { useSound } from '../hooks/useTheme';
+import { GENERATED_ASSETS, type GeneratedZoneMeta } from '../generated/assets';
+import { withBase } from '../lib/base';
 
-const effectSprites: Record<string, string> = spriteMap.effects;
-const artifactSprites: Record<string, string> = spriteMap.artifacts;
-const artifactIconSprites: Record<string, string> = spriteMap.artifactIcons;
-const animalSprites: Record<string, string> = spriteMap.animals;
-const animalUpgradeSprites: Record<string, string> = spriteMap.animalUpgrades;
-const itemSprites: Record<string, string> = spriteMap.items;
-const uiSprites: Record<string, string> = spriteMap.ui;
-const animalSounds: Record<string, string> = spriteMap.sounds.animals;
-const animalDieSounds: Record<string, string> = spriteMap.sounds.animalsDie;
-const artifactSounds: Record<string, string> = spriteMap.sounds.artifacts;
+export type ZoneKey = GeneratedZoneMeta['key'];
+export type ZoneMeta = GeneratedZoneMeta;
+
+export const ASSET_MODE = GENERATED_ASSETS.mode;
+export const HAS_AUDIO = GENERATED_ASSETS.hasAudio;
+export const ZONE_METAS: readonly ZoneMeta[] = GENERATED_ASSETS.zones;
 
 export const OFFICIAL_ASSETS = {
-  title: spriteMap.title,
-  title2: spriteMap.title2,
-  wizard: spriteMap.wizard,
-  scarecrow: spriteMap.scarecrow,
-  wands: spriteMap.wands,
-  sounds: spriteMap.sounds,
+  title: GENERATED_ASSETS.title,
+  wizard: GENERATED_ASSETS.wizard,
+  scarecrow: GENERATED_ASSETS.scarecrow,
+  wands: GENERATED_ASSETS.wands,
 } as const;
 
 export function getEffectSprite(id: number): string {
-  return effectSprites[String(id)] ?? uiSprites.emblem;
+  return GENERATED_ASSETS.effects[String(id)] ?? GENERATED_ASSETS.ui.emblem ?? '';
 }
 
 export function getArtifactSprite(id: number): string {
-  return artifactSprites[String(id)] ?? uiSprites.emblem;
+  return GENERATED_ASSETS.artifacts[String(id)] ?? GENERATED_ASSETS.ui.emblem ?? '';
 }
 
 export function getArtifactIcon(id: number): string {
-  return artifactIconSprites[String(id)] ?? uiSprites.emblem;
+  return GENERATED_ASSETS.artifactIcons[String(id)] ?? GENERATED_ASSETS.ui.emblem ?? '';
 }
 
 export function getCreatureSprite(spriteKey: string): string {
-  if (spriteKey === 'wizard') return spriteMap.wizard;
-  if (spriteKey === 'scarecrow') return spriteMap.scarecrow;
-  return animalSprites[spriteKey] ?? uiSprites.emblem;
+  if (spriteKey === 'wizard') return GENERATED_ASSETS.wizard;
+  if (spriteKey === 'scarecrow') return GENERATED_ASSETS.scarecrow;
+  return GENERATED_ASSETS.animals[spriteKey] ?? GENERATED_ASSETS.ui.emblem ?? '';
 }
 
 export function getAnimalUpgradeSprite(id: number): string {
-  return animalUpgradeSprites[String(id)] ?? uiSprites.emblem;
+  return GENERATED_ASSETS.animalUpgrades[String(id)] ?? GENERATED_ASSETS.ui.emblem ?? '';
 }
 
 export function getItemSprite(id: number): string {
-  return itemSprites[String(id)] ?? uiSprites.emblem;
+  return GENERATED_ASSETS.items[String(id)] ?? GENERATED_ASSETS.ui.emblem ?? '';
 }
 
-export function getUiSprite(key: keyof typeof spriteMap.ui): string {
-  return spriteMap.ui[key];
+export function getUiSprite(key: string): string {
+  if (key.startsWith('wand')) {
+    const idx = Number(key.slice(4));
+    if (Number.isInteger(idx) && GENERATED_ASSETS.wands[idx]) {
+      return GENERATED_ASSETS.wands[idx];
+    }
+  }
+  return GENERATED_ASSETS.ui[key] ?? GENERATED_ASSETS.ui.emblem ?? '';
 }
 
 export function getAnimalSound(id: number): string | undefined {
-  return animalSounds[String(id)];
+  return GENERATED_ASSETS.sounds.animals[String(id)];
 }
 
 export function getAnimalDieSound(id: number): string | undefined {
-  return animalDieSounds[String(id)];
+  return GENERATED_ASSETS.sounds.animalsDie[String(id)];
 }
 
 export function getArtifactSound(id: number): string | undefined {
-  return artifactSounds[String(id)];
+  return GENERATED_ASSETS.sounds.artifacts[String(id)];
+}
+
+export function resolveSpriteToken(tokenBody: string): { src: string; alt: string } | null {
+  const body = tokenBody.trim();
+  if (body === 'wizard') return { src: GENERATED_ASSETS.wizard, alt: 'Wizard' };
+  if (body === 'scarecrow') return { src: GENERATED_ASSETS.scarecrow, alt: 'Scarecrow' };
+
+  const sep = body.indexOf(':');
+  if (sep === -1) return null;
+  const kind = body.slice(0, sep);
+  const arg = body.slice(sep + 1);
+
+  if (kind === 'creature') {
+    const names = ['Shrimp', 'Ghost', 'Lizard', 'Frog', 'Rooster'];
+    const idx = Number(arg);
+    return { src: getCreatureSprite(arg), alt: names[idx] ?? 'Animal' };
+  }
+  if (kind === 'item') {
+    const names = ['Key', 'Gem', 'Potion', 'Book', 'Chest'];
+    const idx = Number(arg);
+    return { src: getItemSprite(idx), alt: names[idx] ?? 'Item' };
+  }
+  if (kind === 'effect') {
+    const idx = Number(arg);
+    return { src: getEffectSprite(idx), alt: `Effect #${idx}` };
+  }
+  if (kind === 'artifact') {
+    const idx = Number(arg);
+    return { src: getArtifactSprite(idx), alt: `Artifact #${idx}` };
+  }
+  if (kind === 'artifactIcon') {
+    const idx = Number(arg);
+    return { src: getArtifactIcon(idx), alt: `Artifact #${idx}` };
+  }
+  if (kind === 'upgrade') {
+    const idx = Number(arg);
+    return { src: getAnimalUpgradeSprite(idx), alt: `Upgrade #${idx}` };
+  }
+  if (kind === 'ui') {
+    return { src: getUiSprite(arg), alt: arg };
+  }
+  return null;
 }
 
 interface SpriteProps {
@@ -75,14 +116,14 @@ interface SpriteProps {
 export function Sprite({
   src,
   alt,
-  size = 28,
+  size = 24,
   framed = false,
   className = '',
 }: SpriteProps) {
   if (!src) return null;
   const img = (
     <img
-      src={src}
+      src={withBase(src)}
       alt={alt}
       width={size}
       height={size}
@@ -94,32 +135,10 @@ export function Sprite({
   );
 
   if (framed === 'lg') {
-    return <span className="sprite-frame sprite-frame-lg">{img}</span>;
+    return <span className="sprite-well sprite-well-lg">{img}</span>;
   }
   if (framed === 'sm') {
-    return <span className="sprite-frame">{img}</span>;
+    return <span className="sprite-well">{img}</span>;
   }
   return img;
-}
-
-interface SoundButtonProps {
-  readonly soundUrl: string;
-  readonly label?: string;
-}
-
-export function SoundButton({ soundUrl, label = 'Audition SFX' }: SoundButtonProps) {
-  const { playSfx } = useSound();
-
-  return (
-    <button
-      type="button"
-      className="sound-btn"
-      onClick={() => playSfx(soundUrl, true)}
-      aria-label={label}
-      title={label}
-    >
-      <Volume2 size={13} aria-hidden="true" />
-      <span>{label}</span>
-    </button>
-  );
 }

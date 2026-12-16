@@ -22,8 +22,12 @@ spec/oracle_cases/*_backup.*
 .vscode/
 .idea/
 
-# Web wiki build & extracted copyrighted official game assets
+# Web docs build, generated Starlight content & extracted copyrighted official game assets
 web/public/assets/official/
+web/public/assets/clean/
+web/src/content/docs/
+web/src/generated/
+web/.astro/
 web/node_modules/
 web/dist/
 web/*.tsbuildinfo
