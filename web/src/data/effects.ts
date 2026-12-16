@@ -605,7 +605,8 @@ if end exists and no actor stands on end:
       'Up to 2 copies across the five active Wands. Soft-banned with Goliath in either order (1 in 3 chance to pass); no HardBan constraints with any Effect.',
     quirks: [
       'Does NOT trigger, reveal, or cure Wizard Toxic if the Wizard is already at 5 Health.',
-      'Counts any touch of the bottom border, including passing through it with Wrap or turning off it with Reflection.',
+      'Counts any touch of the bottom border (firing live on the exact step the Beam touches the South edge), including passing through it with Wrap or turning off it with Reflection.',
+      'Because Wizard mortality on floor Thorns is deferred until the end of the cast, a 1-Health Wizard who Teleports (Effect 20) onto Thorns along the bottom wall is rescued from death by a trailing Earth Heal on the same Wand!',
       'Because it triggers only when the Beam actually reaches the outer edge, an interior Wall blocking a southward shot prevents Earth Heal.',
     ],
     strategy: [
@@ -955,7 +956,8 @@ for each floor Item along beam (with local beam direction d):
       'Unique across the five active Wands (maximum 1 copy per Game). Completely excluded from Wand generation and slot re-rolls during Games 1–4 when no Animal upgrades are active. Forbids Polymorph below it. Forbidden below Attack, Password, Shrimp Cocktail, Lizard Death, Frog Death, Rooster Death, Finish Off, Goliath, Odd and Even, Exact Target, Blood, Teleport Other, Sleep, Time Warp, Expensive Kill, and The Earthquake.',
     quirks: [
       'Cannot appear at all until Game 5 of a Streak, when the first Animal species upgrade activates.',
-      'Removes BOTH Streak Wands and passive Traits — turning a wall-phasing, double-hitting, or ghost-spawning Animal back into a plain Animal.',
+      'Removes BOTH Streak Wands and passive Traits (two independent drain flags) — turning a wall-phasing, double-hitting, or ghost-spawning Animal back into a plain Animal.',
+      'When paired with a trailing Additional (Effect 29), Drain triggers Additional ONCE PER stripped upgrade — firing TWO Additional strikes if it strips both a Streak Wand and a passive Trait from the same Animal!',
       'Does not trigger on Animals whose species has no active Streak upgrade yet, or on Animals that are already drained.',
     ],
     strategy: [
@@ -1685,7 +1687,7 @@ if this Wand has Instant and any non-Scarecrow Animal (not skipped this turn) ca
       'Does NOT trigger or reveal when only a Scarecrow, only newly spawned Animals (New Shrimp/Duplicate), only completely walled-in Animals, or only inactive/just-slept Animals remain!',
       'If a Wand has both Sleep and Instant and puts the last awake Foes to sleep on that cast, Instant fizzles and stays hidden because no Animal can act on that turn.',
       'If the Wand also carries Protect, Protect’s shield stays armed across the Instant free turn and protects you on the NEXT Animal phase!',
-      'Skips the reinforcement Frog countdown whenever it triggers — unlike Wand Instant, the Artifact Instant upgrades on Recharge Lantern (+23) and Trash Rod (+78) skip the countdown even on an empty board.',
+      'Skips the Animal phase, Wizard Toxic tick, and reinforcement Frog countdown whenever at least one non-Scarecrow Animal can actually act (the same condition applies to Recharge Lantern +23 and Trash Rod +78).',
     ],
     strategy: [
       'Instant turns dangerous Wands into risk-free setups: soften a Foe and step away, Teleport onto a Chest and walk straight out the Exit Door, or cast Sleep/Build without letting other Foes advance.',
@@ -1728,7 +1730,7 @@ after Animal turn phase:
       'Persists across Instant-skipped turns until the next real Animal phase runs.',
       'Takes priority over Escape Cloak: if both Wand Protect and Escape Cloak would apply on the same turn, Wand Protect handles the reflection so your Escape Cloak is NOT consumed!',
       'Only reflects MELEE attacks from Foes — does NOT block your own Explosion, floor Thorns, Wizard Toxic, or hostile Streak Animal Wands (like Wand Attack or Wand Sleep).',
-      'In Streak Games, a Foe with First Strike Double still has its attack reflected cleanly (0 damage to Wizard), while a Foe with Teleport After Attack still teleports if it survives the 1 reflected damage.',
+      'In Streak Games, Protect reflects the attacker’s ACTUAL strike damage — so a Foe with First Strike Double eats 2 reflected damage back (spending its double-strike), while a Foe with Teleport After Attack still teleports if it survives the reflection!',
     ],
     strategy: [
       'Stand brazenly next to two or three low-Health Foes and cast a Protect Wand to clear them all on their own turn while spending zero melee bumps.',

@@ -184,6 +184,15 @@ pub fn save_to_game_state(s: &SaveState, g: &GameSave, ai_dirs: [Dir; 4]) -> Gam
         animal_upgrades[i] = v.clamp(0, 99) as u8;
     }
 
+    let mut offered_upgrades = 0u128;
+    if let Some(&count) = s.extra_8.first() {
+        for &id in s.extra_8.iter().skip(1).take(count.max(0) as usize) {
+            if (0..128).contains(&id) {
+                offered_upgrades |= 1u128 << (id as u32);
+            }
+        }
+    }
+
     GameState {
         rng: MonkeyRng::new(g.seed),
         ai_dirs,
@@ -234,6 +243,7 @@ pub fn save_to_game_state(s: &SaveState, g: &GameSave, ai_dirs: [Dir; 4]) -> Gam
                 && g.action_counter == 25
                 && g.modal[0] >= 0,
             pending_offer,
+            offered_upgrades,
         },
         outcome: Outcome::Playing,
     }

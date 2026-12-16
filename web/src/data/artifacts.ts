@@ -443,7 +443,7 @@ else: advance turn`,
         textEn: 'Move again.',
         summary:
           'Skips the Animal turn phase and reinforcement countdown after using Recharge Lantern, giving you an immediate follow-up Action.',
-        note: 'Unlike the Instant Wand Effect (which requires at least one living Animal), Recharge Lantern’s Instant upgrade always skips the turn and freezes the reinforcement timer even on an empty board!',
+        note: 'Like Wand Effect 44 (Instant) and Trash Rod +78, skips the Animal turn phase, Wizard Toxic tick, and reinforcement timer whenever at least one non-Scarecrow Animal can actually act on the board.',
       },
     ],
     quirks: [
@@ -772,16 +772,16 @@ discard Frog Statue and advance turn`,
     textEn: 'Creates a fake Wizard.',
     activation: 'Target Tile',
     summary:
-      'Places a stationary 5-Health friendly Scarecrow decoy on any unoccupied tile; Foes treat it as a top-priority target and even fire Streak Wands at it.',
+      'Places a stationary 5-Health friendly Scarecrow decoy on any completely empty tile (no actor, floor Item, or Thorns); Foes treat it as a top-priority target and even fire Streak Wands at it.',
     explanation: [
-      'Scarecrow spawns a sturdy 5-Health friendly decoy anywhere on the board that has no actor standing on it. Foes treat the Scarecrow as a fake Wizard — in fact, if a Foe stands adjacent to BOTH the Wizard and a Scarecrow, it strictly prioritizes attacking the Scarecrow first!',
+      'Scarecrow spawns a sturdy 5-Health friendly decoy anywhere on the board that is completely empty — no actor, no floor Item, and no floor Thorns (even if you do not own Treasure +46). Foes treat the Scarecrow as a fake Wizard — in fact, if a Foe stands adjacent to BOTH the Wizard and a Scarecrow, it strictly prioritizes attacking the Scarecrow first!',
       'The decoy does not move on its own, wakes sleeping Foes that stand open-adjacent to it (just like the Wizard does), and absorbs hostile Streak Animal Wands (such as Wand Attack or Wand Toxic) when they fire down its row or column.',
       'Be aware of how other Effects treat the Scarecrow: indiscriminate Wand Effects (Attack, Fire, Debris, Explosion, Finish Off, Goliath, The Earthquake, Sleep, Toxic, Polymorph, Duplicate, Odd and Even, Exact Target, Blood) DO affect the Scarecrow, whereas base Mushrooms (without Heal +54) ignores it completely.',
     ],
-    pseudocode: `target = chosen unoccupied board tile
+    pseudocode: `target = chosen completely empty board tile (no Actor, no Item, no Thorns)
 spawn friendly Scarecrow (5 Health) on target
 if owning Treasure (+46):
-  spawn 1 extra Treasure on target (if item-free and below 10-cap)
+  spawn 1 extra Treasure on target (if below 10-cap)
 discard Scarecrow Artifact and advance turn
 
 // Ongoing Scarecrow behavior during each friendly faction turn:
@@ -792,9 +792,9 @@ if owning any of Attacks Shrimp/Lizard/Frog/Rooster (+40..+43):
 
 // On Scarecrow death:
 if owning Explosion (+45):
-  deal 1 damage to every actor in the 3x3 area around Scarecrow (including Wizard and Friends!)
+  clear Thorns and deal 1 damage to every living actor in the 3x3 area around Scarecrow (including Wizard and Friends!)
 
-// On Zone exit (including Zone 5 Victory into Game k+1):
+// On normal Zone exit (including Zone 5 Victory into Game k+1 — NOT Secret Room entry):
 if owning Time Warp (+44):
   carry living Scarecrow into the next Zone via warped_actors`,
     upgrades: [
@@ -848,7 +848,7 @@ if owning Time Warp (+44):
         textPt: 'Persegue para próxima zona.',
         textEn: 'Follows to the next zone.',
         summary:
-          'Whenever you exit a Zone while your Scarecrow is still alive, it follows you into the next Zone — and even across Zone 5 Victory into Zone 1 of your next Game!',
+          'Whenever you exit a normal Zone while your Scarecrow is still alive, it follows you into the next Zone — and even across Zone 5 Victory into Zone 1 of your next Game (stays behind when entering a Secret Room).',
         note: 'Preserves its remaining Health across Zones (and stays alive across the entire Streak as long as you keep it healthy!).',
       },
       {
@@ -859,7 +859,7 @@ if owning Time Warp (+44):
         textPt: 'Bate próximos quando morre.',
         textEn: 'Hits nearby when it dies.',
         summary:
-          'When the Scarecrow dies, deals 1 damage to EVERY actor inside the surrounding 3x3 square (ignoring Walls) — including the Wizard, Friends, and diagonals.',
+          'When the Scarecrow dies, clears all floor Thorns and deals 1 damage to EVERY living actor inside the surrounding 3x3 square (ignoring Walls) — including the Wizard, Friends, and diagonals.',
         note: 'Keep at least 2 tiles away from a 1-Health Scarecrow if you own Explosion (+45), or its dying blast will hit the Wizard too!',
       },
       {
@@ -939,9 +939,18 @@ flood-fill connected Animals from target (crossing Walls/Locks iff owning Conduc
 if target had no Animal: wizard.gems -= 1
 if flood-fill reached Wizard: heal Wizard by 1 (cures Wizard Toxic)
 
+if owning Treasure of Five (+53) and hit_count >= 5:
+  if extra_treasures_spawned < 10:
+    spawn 5 extra Treasures on 5 random hit Animal tiles BEFORE dealing damage (CAN overshoot 10-cap up to 14!)
+
 for each Animal in connected cluster:
   if owning Heal (+54) and Animal is Friend:
-    heal Friend by 1 (capped at max Health)
+    if Friend.hp < Friend.max_hp:
+      heal Friend by 1 (cures Toxic; skips Toxic +50)
+    else:
+      if owning Toxic (+50): poison full-HP Friend!
+    if owning Sleep (+51) and Friend.hp == Friend.max_hp:
+      put Friend to sleep!
   else:
     deal 1 damage to Animal
     if Animal survived:
@@ -949,9 +958,6 @@ for each Animal in connected cluster:
       if owning Sleep (+51): put Animal to sleep
 
 if owning Energy (+52): recharge 1 random 0-Charge active Wand
-if owning Treasure of Five (+53) and hit_count >= 5:
-  if extra_treasures_spawned < 10:
-    spawn 5 extra Treasures on 5 random hit Animal tiles (CAN overshoot 10-cap up to 14!)
 if owning Treasure of One (+55) and hit_count == 1:
   spawn 2 extra Treasures on nearest free tiles (excluding Wizard's tile; respects 10-cap)
 
@@ -988,7 +994,7 @@ discard Mushrooms and advance turn`,
         textEn: 'Hits them every five actions.',
         summary:
           'Poisons every Animal that survives the Mushrooms hit so it takes 1 damage and skips its turn every 5th turn.',
-        note: 'Does not poison Friends healed by Heal (+54); Artifact-sourced Toxic does not trigger Wand Golden.',
+        note: 'With Heal (+54), wounded Friends heal +1 (curing Toxic and skipping +50), whereas FULL-HEALTH Friends still receive Toxic (+50) and Sleep (+51)! Artifact-sourced Toxic does not trigger Wand Golden.',
       },
       {
         id: 51,
@@ -1020,7 +1026,7 @@ discard Mushrooms and advance turn`,
         textEn: 'Five animals: makes five treasures.',
         summary:
           'When the connected cluster contains 5 or more Animals, spawns 5 extra Treasures across 5 randomly chosen Animal tiles from the cluster.',
-        note: 'Checks whether the Zone has fewer than 10 extra Treasures ONCE before spawning all 5 — so if you were at 9 extra Treasures, Treasure of Five spawns all 5 and overshoots the cap to 14!',
+        note: 'Runs BEFORE Mushrooms damage — so even at 9/10 extra Treasures with a 1-Health Rooster in the cluster, Treasure of Five spawns all 5 Treasures first (overshooting to 14) before the Rooster dies!',
       },
       {
         id: 54,
@@ -1187,9 +1193,9 @@ if adj_foes >= 2 or (owning Amulet +56 and wizard.health == 1 and adj_foes >= 1)
     quirks: [
       'Only activates while sitting at the front of your active Artifact queue — it cannot save you while behind another Artifact.',
       'Wand Protect (Effect 45) takes precedence over Escape Cloak, saving your Cloak from being consumed when both apply.',
-      'Does NOT trigger against sleeping Foes (they cannot swing), Friends, or ranged Streak Animal Wands.',
-      'Foes with the Phase Walls Streak Trait count as adjacent even through Walls or Locks and still get reflected cleanly!',
-      'The Exit (+59) works from interior tiles too, picking the closest outer edge with West > East > North > South tie-breaking.',
+      'Does NOT trigger against sleeping Foes (they cannot swing), Friends, or ranged Streak Animal Wands — and strictly requires an open edge (even against Phase Walls Foes, since melee always requires an open edge).',
+      'Reflects any open-adjacent awake Foe even if that Foe is ALSO standing adjacent to a Scarecrow!',
+      'The Exit (+59) works from interior tiles too, picking the closest outer edge with West > East > North > South tie-breaking while never overwriting the Zone Entrance.',
     ],
     strategy: [
       'Swap (+58) is almost mandatory if you own proactive Artifacts you want to reach — otherwise Escape Cloak can sit at the front of your queue until you intentionally walk between two Foes to pop it.',
@@ -1415,7 +1421,7 @@ else: advance turn`,
         textEn: 'Moves the door to the Wizard.',
         summary:
           'Relocates the Zone’s Exit Door to the outer border edge closest to the Wizard (works from both border and interior tiles).',
-        note: 'Tie-breaks equidistant borders deterministically in West > East > North > South order (zero randomness).',
+        note: 'Tie-breaks equidistant borders deterministically in West > East > North > South order while skipping the Zone Entrance (zero randomness).',
       },
       {
         id: 75,
@@ -1457,7 +1463,7 @@ else: advance turn`,
         textEn: 'Move again.',
         summary:
           'Skips the Animal turn phase and reinforcement countdown after using Trash Rod, letting you fire your freshly recycled Artifact on the very next beat!',
-        note: 'Like Recharge Lantern +23, always skips the turn and freezes the reinforcement timer even on an empty board.',
+        note: 'Like Recharge Lantern +23 and Wand Effect 44 (Instant), skips the Animal turn phase, Wizard Toxic tick, and reinforcement timer whenever at least one non-Scarecrow Animal can actually act on the board.',
       },
       {
         id: 79,

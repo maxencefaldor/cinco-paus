@@ -263,6 +263,10 @@ pub struct ArtifactState {
     pub secret_room_modal: bool,
     /// Cached 5-`Gem` `Artifact` offer (`Some((a, b))` when `modal = [a, b, -1, 0]` with `a < 10`).
     pub pending_offer: Option<(Artifact, Artifact)>,
+    /// Bitmask of `Artifact` upgrade IDs (`0..=79`) already offered in the current `Streak`
+    /// (serialized in `.monkeystate` Section 8; both chosen and declined offers are excluded
+    /// from subsequent upgrade modals for non-`PersonalWand` `Artifact`s).
+    pub offered_upgrades: u128,
 }
 
 impl Default for ArtifactState {
@@ -276,6 +280,7 @@ impl Default for ArtifactState {
             modal: [-1, -1, -1, 0],
             secret_room_modal: false,
             pending_offer: None,
+            offered_upgrades: 0,
         }
     }
 }
@@ -472,15 +477,22 @@ impl GameState {
         &mut self.actors[0]
     }
 
+    /// Heal actor `idx` (`Wizard`, `Animal`, or `Scarecrow`) by `amount` (capped at its max
+    /// `Health`) and cure `Toxic` (`[VERIFIED: m2_oracle_batch a2d/a2e, rt_stk_05/17/27, rt_art_18]`).
+    #[inline]
+    pub fn heal_actor(&mut self, idx: usize, amount: u8) {
+        let a = &mut self.actors[idx];
+        a.hp = a.hp.saturating_add(amount).min(a.kind.max_hp());
+        a.poisoned = false;
+        a.poison_wand = -1;
+        a.toxic_counter = 0;
+    }
+
     /// Heal the `Wizard` by `amount` (capped at `WIZARD_MAX_HP`) and cure Wizard `Toxic`
     /// (`[VERIFIED: m2_oracle_batch a2d, a2e]`).
     #[inline]
     pub fn heal_wizard(&mut self, amount: u8) {
-        let wiz = &mut self.actors[0];
-        wiz.hp = wiz.hp.saturating_add(amount).min(WIZARD_MAX_HP);
-        wiz.poisoned = false;
-        wiz.poison_wand = -1;
-        wiz.toxic_counter = 0;
+        self.heal_actor(0, amount);
     }
 
     /// Bitmask of tiles occupied by any on-board living `Animal` (excludes `Wizard` and entering Frogs).

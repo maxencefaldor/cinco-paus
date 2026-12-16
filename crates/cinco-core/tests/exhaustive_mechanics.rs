@@ -3488,9 +3488,11 @@ fn batch_d_cross_artifact_sentinels_and_interior_exit() {
     assert_eq!(s.strong_right_arm_wand, 7, "slot 1 StrongArm sentinel = 6 + 1 = 7");
     assert_eq!(s.actors[1].poison_wand, 7, "slot 1 Toxic sentinel = 6 + 1 = 7");
 
-    // A Saída (59 & 74) works from BOTH border AND interior tiles with tie-break W > E > N > S!
+    // A Saída (59 & 74) works from BOTH border AND interior tiles with tie-break W > E > N > S,
+    // skipping `state.entrance` (`West, 0` in `open_zone`, `[VERIFIED: rt_art_26]`).
     let cases = [
-        (Pos::new(0, 0), Door::new(Dir::West, 0)),
+        (Pos::new(0, 0), Door::new(Dir::North, 0)),
+        (Pos::new(0, 1), Door::new(Dir::West, 1)),
         (Pos::new(2, 2), Door::new(Dir::West, 2)),
         (Pos::new(3, 2), Door::new(Dir::East, 2)),
         (Pos::new(2, 0), Door::new(Dir::North, 2)),
@@ -4152,8 +4154,8 @@ fn round3_ai_phasewalls_ghost_acted_mask_blood_spillover_laws() {
     );
 
     //    - A Friendly Ghost forced to flee by a Foe during the Hostile phase (`fled_mask`) skips
-    //      its own Friendly movement, yet its pre-Pass-0 `Toxic` still ticks (`0 -> 1`).
-    //      By contrast, a Ghost forced to flee by the Wizard (`skip_mask`) skips pre-Pass-0 Toxic.
+    //      A Ghost forced to flee by the Wizard bump passes `initial_fled_mask` (not `skip_mask`):
+    //      it skips its own turn, yet still ticks pre-Pass-0 `Toxic` (`0 -> 1`, `[VERIFIED: rt_ai_23]`).
     let mut friend_flee = open_zone(Pos::new(0, 4));
     let _foe = add_animal(&mut friend_flee, Animal::Frog, Pos::new(2, 0));
     let g_tox = add_friendly(&mut friend_flee, Animal::Ghost, Pos::new(3, 0));
@@ -4175,8 +4177,8 @@ fn round3_ai_phasewalls_ghost_acted_mask_blood_spillover_laws() {
     assert!(step(&mut wiz_flee, Action::Move(Dir::East), &mut NoopTrace));
     assert_eq!(wiz_flee.actor_len, 2, "Awake Foe Ghost fled from Wizard");
     assert_eq!(
-        wiz_flee.actors[1].toxic_counter, 0,
-        "Ghost put in `skip_mask` by Wizard bump skips the animal phase including Toxic"
+        wiz_flee.actors[1].toxic_counter, 1,
+        "Wizard-bumped fleeing Ghost still ticks pre-Pass-0 Toxic (0 -> 1)"
     );
 
     // 3. `splatter_blood` open-BFS ring spillover:
@@ -4481,4 +4483,242 @@ fn round5b_trash_rod_ordering_and_haruspex_quake_before_kill() {
     assert_eq!(s_h46.actor_len, 2);
     assert_eq!(s_h46.actors[1].hp, 2, "Bystander took 1 dmg from Haruspex Upgrade 6");
     let _ = bystander;
+}
+
+// ============================================================================
+// SECTION J: Red-Team Adversarial Swarm Edge-Case Laws (`rt_*` 121-trace lock)
+// ============================================================================
+
+#[test]
+fn section_j_redteam_cast_and_effects_laws() {
+    // 1. Deferred Wizard `Thorns` mortality saved by `EarthHeal` in the unified step-exit loop (`rt_cast_21`).
+    let mut s = open_zone(Pos::new(2, 2));
+    s.actors[0].hp = 1;
+    s.tiles[Pos::new(2, 4).index()].thorns_wand = 0;
+    set_wand(
+        &mut s,
+        0,
+        1,
+        &[Effect::Teleport, Effect::EarthHeal, Effect::Instant],
+    );
+    cast(&mut s, 0, Dir::South);
+    assert_eq!(s.outcome, Outcome::Playing, "EarthHeal rescues 1-HP Wizard after Thorns");
+    assert_eq!(s.wizard().pos, Pos::new(2, 4));
+    assert_eq!(s.wizard().hp, 1, "1 - 1 (Thorns) + 1 (EarthHeal) = 1 HP");
+
+    // 2. `Drain (25)` triggers trailing `Additional (29)` ONCE PER drained upgrade (`0..=2`, `rt_cast_10`).
+    let mut s2 = open_zone(Pos::new(0, 2));
+    s2.streak = 50;
+    s2.has_upgraded_animals = true;
+    s2.animal_upgrades[0] = 3; // WandAttack (0) for Frog (3)
+    s2.animal_upgrades[1] = 10 * 5 + 3; // FirstStrikeDouble (10) for Frog (3)
+    let f1 = add_animal(&mut s2, Animal::Frog, Pos::new(2, 2));
+    let f2 = add_animal(&mut s2, Animal::Frog, Pos::new(4, 4));
+    s2.actors[f1].asleep = true;
+    s2.actors[f2].asleep = true;
+    s2.actors[f1].hp = 3;
+    s2.actors[f2].hp = 3;
+    set_wand(&mut s2, 0, 1, &[Effect::Drain, Effect::Additional, Effect::Instant]);
+    cast(&mut s2, 0, Dir::East);
+    assert!(s2.actors[f1].wand_drained && s2.actors[f1].trait_drained);
+    let total_dmg = (3 - s2.actors[f1].hp) + (3 - s2.actors[f2].hp);
+    assert_eq!(total_dmg, 2, "Drain of 2 upgrades chains Additional twice");
+
+    // 3. `Duplicate` clones perpendicularly and triggers `Thorns` on Animal clones (`rt_cast_24`).
+    let mut s3 = open_zone(Pos::new(1, 2));
+    s3.tiles[Pos::new(2, 1).index()].thorns_wand = 0;
+    set_wall(&mut s3, Pos::new(2, 2), Dir::South, WallKind::Wall);
+    let _sh = add_animal(&mut s3, Animal::Shrimp, Pos::new(2, 2));
+    s3.push_item(FloorItem {
+        kind: Item::Gem,
+        pos: Pos::new(2, 2),
+    });
+    set_wand(&mut s3, 0, 1, &[Effect::Duplicate, Effect::Instant]);
+    cast(&mut s3, 0, Dir::East);
+    assert_eq!(s3.actor_len, 2, "cloned 1-HP Shrimp died immediately on Thorns@(2,1)");
+    assert_eq!(s3.tiles[Pos::new(2, 1).index()].thorns_wand, -1);
+
+    // 4. `Scarecrow (+45)` explosion matches `Effect::Explosion`: clears 3x3 `Thorns` (`rt_cast_06`).
+    let mut s4 = open_zone(Pos::new(0, 2));
+    equip_artifacts(&mut s4, &[(Artifact::Scarecrow, &[45])]);
+    let mut sc_actor = Actor::scarecrow(Pos::new(2, 2));
+    sc_actor.hp = 1;
+    assert!(s4.push_actor(sc_actor));
+    s4.tiles[Pos::new(3, 3).index()].thorns_wand = 0;
+    set_wand(&mut s4, 0, 1, &[Effect::Attack, Effect::Instant]);
+    cast(&mut s4, 0, Dir::East);
+    assert_eq!(s4.tiles[Pos::new(3, 3).index()].thorns_wand, -1, "Scarecrow +45 clears 3x3 Thorns");
+}
+
+#[test]
+fn section_j_redteam_ai_and_combat_laws() {
+    // 1. `PhaseWalls` Ghost flees through Walls & Locks (`rt_ai_01`).
+    let mut s = open_zone(Pos::new(0, 2));
+    s.streak = 50;
+    s.has_upgraded_animals = true;
+    s.animal_upgrades[0] = 11 * 5 + (Animal::Ghost as u8);
+    let _g = add_animal(&mut s, Animal::Ghost, Pos::new(1, 2));
+    set_wall(&mut s, Pos::new(1, 2), Dir::North, WallKind::Wall);
+    set_wall(&mut s, Pos::new(1, 2), Dir::South, WallKind::Wall);
+    set_wall(&mut s, Pos::new(1, 2), Dir::East, WallKind::Lock);
+    assert!(step(&mut s, Action::Move(Dir::East), &mut NoopTrace));
+    assert_eq!(s.actor_len, 2, "PhaseWalls Ghost fled through Wall/Lock instead of dying");
+    assert_ne!(s.actors[1].pos, Pos::new(1, 2));
+
+    // 2. `Shy (18)` checks ALL opposing targets (including `Scarecrow` & `Friend`, `rt_ai_16`).
+    let mut s2 = open_zone(Pos::new(4, 4));
+    s2.streak = 50;
+    s2.has_upgraded_animals = true;
+    s2.animal_upgrades[0] = 18 * 5 + (Animal::Lizard as u8);
+    assert!(s2.push_actor(Actor::scarecrow(Pos::new(2, 2))));
+    let liz = add_animal(&mut s2, Animal::Lizard, Pos::new(0, 2));
+    set_wall(&mut s2, Pos::new(0, 2), Dir::North, WallKind::Wall);
+    set_wall(&mut s2, Pos::new(0, 2), Dir::South, WallKind::Wall);
+    assert!(step(&mut s2, Action::Move(Dir::North), &mut NoopTrace));
+    assert_eq!(s2.actors[liz].pos, Pos::new(0, 2), "Shy Foe refuses stepping adjacent to Scarecrow");
+
+    // 3. `Protect (45)` reflects `FirstStrikeDouble` attacker's actual `2` damage (`rt_ai_12`).
+    let mut s3 = open_zone(Pos::new(2, 2));
+    s3.streak = 50;
+    s3.has_upgraded_animals = true;
+    s3.animal_upgrades[0] = 15 * 5 + (Animal::Frog as u8);
+    let f = add_animal(&mut s3, Animal::Frog, Pos::new(3, 2));
+    s3.actors[f].hp = 3;
+    set_wand(&mut s3, 0, 1, &[Effect::Protect]);
+    cast(&mut s3, 0, Dir::West);
+    assert_eq!(s3.actors[f].hp, 1, "Protect reflected FirstStrikeDouble's 2 dmg (3 -> 1)");
+
+    // 4. `EscapeCloak` reflects Wizard-adjacent Foe even when it also borders a Scarecrow (`rt_art_23`).
+    let mut s4 = open_zone(Pos::new(2, 2));
+    equip_artifacts(&mut s4, &[(Artifact::EscapeCloak, &[56])]);
+    s4.actors[0].hp = 1;
+    assert!(s4.push_actor(Actor::scarecrow(Pos::new(3, 1))));
+    let sh4 = add_animal(&mut s4, Animal::Shrimp, Pos::new(3, 2));
+    assert_eq!(s4.actors[sh4].hp, 1);
+    set_wand(&mut s4, 0, 1, &[Effect::Savings]);
+    cast(&mut s4, 0, Dir::West);
+    assert_eq!(s4.actors[0].hp, 1, "EscapeCloak saved Wizard");
+    assert_eq!(s4.actor_len, 2, "Shrimp adjacent to both Wizard & Scarecrow was killed by EscapeCloak");
+}
+
+#[test]
+fn section_j_redteam_streak50_and_status_laws() {
+    // 1. `heal_actor` universally cures `Toxic` (`EatCorpses`, `WandHeal`, `Mushrooms +54`, `rt_stk_04/27`).
+    let mut s = open_zone(Pos::new(0, 0));
+    s.streak = 50;
+    s.has_upgraded_animals = true;
+    s.animal_upgrades[0] = 12 * 5 + (Animal::Frog as u8);
+    let f = add_animal(&mut s, Animal::Frog, Pos::new(3, 3));
+    s.actors[f].hp = 2;
+    s.actors[f].poisoned = true;
+    s.actors[f].poison_wand = 0;
+    s.actors[f].toxic_counter = 2;
+    s.tiles[Pos::new(3, 3).index()].blood = 1;
+    assert!(step(&mut s, Action::Move(Dir::East), &mut NoopTrace));
+    assert_eq!(s.actors[f].hp, 3, "EatCorpses healed Frog");
+    assert!(!s.actors[f].poisoned, "EatCorpses heal universally cures Toxic");
+
+    // 2. Friendly offensive Wands refuse beams containing the Wizard (`rt_stk_10`).
+    let mut s2 = open_zone(Pos::new(3, 2));
+    s2.streak = 50;
+    s2.has_upgraded_animals = true;
+    s2.animal_upgrades[0] = Animal::Frog as u8;
+    let f_fr = add_friendly(&mut s2, Animal::Frog, Pos::new(1, 2));
+    let foe = add_animal(&mut s2, Animal::Shrimp, Pos::new(2, 2));
+    set_wall(&mut s2, Pos::new(1, 2), Dir::North, WallKind::Wall);
+    set_wall(&mut s2, Pos::new(1, 2), Dir::South, WallKind::Wall);
+    set_wall(&mut s2, Pos::new(1, 2), Dir::West, WallKind::Wall);
+    s2.actors[foe].asleep = true;
+    set_wand(&mut s2, 0, 1, &[Effect::Savings]);
+    cast(&mut s2, 0, Dir::East);
+    assert!(!s2.actors[f_fr].wand_drained, "Friendly WandAttack refused beam containing Wizard");
+    assert_eq!(s2.wizard().hp, 5);
+
+    // 3. `carry_following_actors` skips `entering` reinforcements (`rt_stk_29`).
+    let mut s3 = open_zone(Pos::new(4, 2));
+    s3.streak = 50;
+    s3.has_upgraded_animals = true;
+    s3.animal_upgrades[0] = 19 * 5 + (Animal::Frog as u8);
+    let mut ent = Actor::animal(Animal::Frog, Pos::new(0, 0));
+    ent.entering = true;
+    assert!(s3.push_actor(ent));
+    let _live = add_animal(&mut s3, Animal::Frog, Pos::new(2, 2));
+    s3.exit = Door::new(Dir::East, 2);
+    assert!(step(&mut s3, Action::Move(Dir::East), &mut NoopTrace));
+    assert_eq!(s3.actor_len, 7, "entering reinforcement Frog was NOT carried by FollowNextZone");
+}
+
+#[test]
+fn section_j_redteam_artifacts_and_modals_laws() {
+    // 1. `Wizard Toxic` ticks on non-Instant Artifacts and skips on Instant Artifacts (`rt_art_01`).
+    let mut s = open_zone(Pos::new(2, 2));
+    s.actors[0].poisoned = true;
+    s.actors[0].poison_wand = 0;
+    s.actors[0].toxic_counter = 9;
+    s.wands[0].charges = 0;
+    let _f = add_animal(&mut s, Animal::Frog, Pos::new(4, 4));
+    equip_artifacts(&mut s, &[(Artifact::RechargeLantern, &[23])]); // +23 Instant
+    assert!(step(&mut s, Action::UseArtifactWand(0), &mut NoopTrace));
+    assert_eq!(s.actors[0].toxic_counter, 9, "Instant Artifact skipped Wizard Toxic tick");
+    assert_eq!(s.actors[0].hp, 5);
+
+    let mut s_non = open_zone(Pos::new(2, 2));
+    s_non.actors[0].poisoned = true;
+    s_non.actors[0].poison_wand = 0;
+    s_non.actors[0].toxic_counter = 9;
+    s_non.wands[0].charges = 0;
+    let _f_non = add_animal(&mut s_non, Animal::Frog, Pos::new(4, 4));
+    equip_artifacts(&mut s_non, &[(Artifact::RechargeLantern, &[])]);
+    assert!(step(&mut s_non, Action::UseArtifactWand(0), &mut NoopTrace));
+    assert_eq!(s_non.actors[0].toxic_counter, 0, "Non-Instant Artifact ticked Wizard Toxic (9 -> 0)");
+    assert_eq!(s_non.actors[0].hp, 4, "Wizard took 1 Toxic damage on non-Instant Artifact");
+
+    // 2. `PermutationSphere` clears `LeftRoot` and deferred Wizard `Thorns` is saved by `+24` (`rt_art_11`).
+    let mut s2 = open_zone(Pos::new(0, 0));
+    s2.actors[0].hp = 1;
+    s2.actors[0].rooted_wand = 0;
+    s2.tiles[Pos::new(2, 2).index()].thorns_wand = 0;
+    let _f2 = add_animal(&mut s2, Animal::Frog, Pos::new(2, 2));
+    equip_artifacts(&mut s2, &[(Artifact::PermutationSphere, &[24])]);
+    assert!(step(&mut s2, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert_eq!(s2.outcome, Outcome::Playing, "PermutationSphere +24 rescued 1-HP Wizard from Thorns");
+    assert_eq!(s2.actors[0].hp, 1);
+    assert_eq!(s2.actors[0].rooted_wand, -1, "PermutationSphere swap cleared LeftRoot");
+
+    // 3. `Scarecrow` placement requires a completely empty tile (`!actor && !item && !thorns`, `rt_art_16`).
+    let mut s3 = open_zone(Pos::new(0, 0));
+    s3.tiles[Pos::new(2, 2).index()].thorns_wand = 0;
+    s3.push_item(FloorItem { kind: Item::Gem, pos: Pos::new(3, 3) });
+    equip_artifacts(&mut s3, &[(Artifact::Scarecrow, &[])]);
+    assert!(!step(&mut s3, Action::UseArtifactTile(Pos::new(2, 2)), &mut NoopTrace));
+    assert!(!step(&mut s3, Action::UseArtifactTile(Pos::new(3, 3)), &mut NoopTrace));
+    assert!(step(&mut s3, Action::UseArtifactTile(Pos::new(1, 1)), &mut NoopTrace));
+
+    // 4. `PersonalWand` pops immediately on final charge (`rt_art_25`).
+    let mut s4 = open_zone(Pos::new(0, 2));
+    equip_artifacts(&mut s4, &[(Artifact::PersonalWand, &[])]);
+    s4.wands[5].charges = 1;
+    set_wand(&mut s4, 5, 1, &[Effect::Attack]);
+    let f4 = add_animal(&mut s4, Animal::Frog, Pos::new(2, 2));
+    s4.actors[f4].asleep = true;
+    assert!(step(&mut s4, Action::CastPersonalWand(Dir::East), &mut NoopTrace));
+    assert_eq!(s4.artifacts.active_len, 0, "PersonalWand popped immediately on final charge");
+
+    // 5. Section 8 `offered_upgrades` exclusion & Upgrade Step 2 immediate `check_five_gem_offer` (`rt_art_27/31`).
+    let mut s5 = open_zone(Pos::new(2, 0));
+    s5.keys = 5;
+    s5.gems = 5;
+    s5.secret_door = Some(Door::new(Dir::North, 2));
+    equip_artifacts(&mut s5, &[(Artifact::FrogStatue, &[36])]);
+    s5.artifacts.offered_upgrades = (1u128 << 36) | (1u128 << 34);
+    assert!(step(&mut s5, Action::Move(Dir::North), &mut NoopTrace));
+    let [a, b, slot, mtype] = s5.artifacts.modal;
+    assert_eq!((slot, mtype), (0, 1));
+    assert!(a != 36 && a != 34 && b != 36 && b != 34, "Section 8 excluded prior offers");
+    assert_ne!(s5.artifacts.offered_upgrades & (1u128 << (a as u32)), 0);
+    assert_ne!(s5.artifacts.offered_upgrades & (1u128 << (b as u32)), 0);
+    assert!(step(&mut s5, Action::ChooseModal(0), &mut NoopTrace));
+    assert_eq!(s5.gems, 0, "Upgrade Step 2 immediately triggered 5-Gem offer");
+    assert_eq!(s5.artifacts.modal[3], 0);
+    assert_eq!(s5.artifacts.modal[2], -1);
 }

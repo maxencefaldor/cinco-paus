@@ -860,8 +860,8 @@ def action_to_driver_cmds(state: SaveState, action: dict[str, Any], *, fast: boo
         else:  # Trocar: right tray lists other active slots `active[1:]`
             targets = list(g.active_artifacts[1:])
         pos_idx = targets.index(slot) if slot in targets else 0
-        # Verified coordinates: first tray target at x=295, second at x=470 (or evenly spaced).
-        slot_xs = (295, 470, 385, 510)
+        # Verified coordinates: 1st tray target at x=295, 2nd at x=385, 3rd at x=470.
+        slot_xs = (295, 385, 470, 510)
         tx = slot_xs[min(pos_idx, len(slot_xs) - 1)]
         return [f"drag:{ART_X}:{ART_Y}:{tx}:775"]
 
@@ -875,13 +875,13 @@ def action_to_driver_cmds(state: SaveState, action: dict[str, Any], *, fast: boo
         c = action["choice"]
         if g.modal[3] == 0 and g.modal[0] == 25:  # 3-option Treasure Choice
             y = (380, 510, 630)[c]
-            return [f"drag:140:{y}:120:770", "wait:300"]
+            return ["wait:1200", f"drag:140:{y}:120:770", "wait:400"]
         if g.modal[3] == 1 and g.modal[2] >= 0:  # Upgrade Step 2 (2 options)
             y = (405, 560)[min(c, 1)]
-            return [f"drag:350:{y}:118:774", "wait:300"]
+            return ["wait:1200", f"drag:350:{y}:118:774", "wait:400"]
         # 5-Gem Artifact Choice or Upgrade Step 1 (2 options)
         y = (400, 560)[min(c, 1)]
-        return [f"drag:140:{y}:118:774", "wait:300"]
+        return ["wait:1200", f"drag:140:{y}:118:774", "wait:400"]
 
     raise ValueError(f"Unsupported action kind: {kind!r}")
 
@@ -953,6 +953,9 @@ def load_suite(suite: str) -> list[FuzzCase]:
         cases.extend(_load_module_cases("fuzz_cases_ai_artifacts", "ai_artifacts", required=(suite == "ai_artifacts")))
     if suite in ("effects", "all"):
         cases.extend(_load_module_cases("fuzz_cases_effects", "effects", required=(suite == "effects")))
+    for name in ("redteam_cast", "redteam_ai", "redteam_streak", "redteam_artifacts"):
+        if suite in (name, "redteam"):
+            cases.extend(_load_module_cases(f"fuzz_cases_{name}", name, required=(suite == name)))
     return cases
 
 
@@ -1516,7 +1519,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Cinco Paus v1.10 Differential Fuzzer & Exact Verifier")
     p.add_argument("--dry-run", action="store_true", help="Zero-GUI validation of codec, verifier, cases, and CPU invariants")
     p.add_argument("--mode", choices=("adversarial", "live-games"), help="Live GUI fuzzing mode (requires free screen)")
-    p.add_argument("--suite", choices=("effects", "ai_artifacts", "all"), default="all", help="Adversarial case suite")
+    p.add_argument(
+        "--suite",
+        choices=("effects", "ai_artifacts", "all", "redteam_cast", "redteam_ai", "redteam_streak", "redteam_artifacts", "redteam"),
+        default="all",
+        help="Adversarial case suite",
+    )
     p.add_argument("--policy", choices=("random", "gofai"), default="gofai", help="Action policy for --mode live-games")
     p.add_argument("--games", type=int, default=5, help="Number of games for --mode live-games")
     p.add_argument("--max-turns", type=int, default=60, help="Max turns per game for --mode live-games")

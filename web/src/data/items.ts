@@ -246,7 +246,7 @@ export const MODALS: readonly ModalGuideEntry[] = [
       'Upgrades one of your owned Artifacts with a permanent new power (each Artifact can hold up to 4 of its 8 possible upgrades).',
     explanation: [
       'Both the Secret Room and Stage 2 of the 5-Gem progression open the exact same Artifact Upgrade flow. If two or more of your owned Artifacts still have room for upgrades (fewer than 4 upgrades), Step 1 asks you to pick between two randomly selected unmaxed Artifacts. If only one owned Artifact still has room, the game skips Step 1 and opens Step 2 directly.',
-      'In Step 2, the game shuffles that Artifact’s remaining unowned upgrades (out of 8 total) and lets you choose between two of them. Once selected, the upgrade attaches permanently to that Artifact for the remainder of your Streak.',
+      'In Step 2, the game shuffles that Artifact’s remaining NEVER-OFFERED upgrades (out of 8 total) and lets you choose between two of them. Crucially, BOTH the upgrade you pick AND the upgrade you decline are permanently recorded as already-offered for the entire Streak (reducing the unseen pool from 8 → 6 → 4 → 2 across your four upgrade tiers), so any upgrade you pass up once can never reappear later in the same Streak!',
     ],
     choices: [
       {
@@ -257,12 +257,14 @@ export const MODALS: readonly ModalGuideEntry[] = [
       {
         label: 'Step 2 — Choose Upgrade (1 of 2)',
         detail:
-          'Permanently attach one of two randomly drawn remaining upgrades (from that Artifact’s 8-upgrade pool).',
+          'Permanently attach one of two randomly drawn never-offered upgrades (both offered cards are removed from the Streak’s remaining pool).',
       },
     ],
     quirks: [
       'Entering the Secret Room starts the room’s reinforcement counter at 25 and decrements it to 24 the moment the Secret Room upgrade modal finishes; by contrast, a 5-Gem Stage 2 upgrade modal leaves the reinforcement counter completely untouched.',
-      'Upgrades applied to Personal Wand (Artifact 8) take effect immediately: Identify (64–67) reveals one additional hidden slot right away, and Savings (68–71) immediately grants +1 Charge.',
+      'Declining an upgrade in Step 2 permanently burns it from that Artifact’s pool for the rest of the Streak (each non-Personal-Wand Artifact has 8 upgrades = 4 non-repeating pairs of 2).',
+      'Upgrades applied to Personal Wand (Artifact 8) offer Identify vs. Savings deterministically: Identify (64–67) immediately reveals one hidden slot ONLY when Personal Wand is at the front of your active tray, while Savings (68–71) immediately grants +1 Charge — and if Personal Wand was already discarded, immediately restores it to the front of your active tray!',
+      'If you already hold 5+ Gems when closing a Secret Room Upgrade Step 2 modal, the 5-Gem progression modal opens immediately right after it closes.',
       'Because each of your 5 owned Artifacts can take up to 4 upgrades, you can collect at most 20 total Artifact Upgrades across a Streak before entering Stage 3.',
     ],
   },

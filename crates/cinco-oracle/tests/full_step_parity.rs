@@ -169,6 +169,12 @@ fn diff_state(actual: &GameState, expected: &GameState) -> Vec<String> {
             expected.artifacts.owned
         ));
     }
+    if actual.artifacts.offered_upgrades != expected.artifacts.offered_upgrades {
+        diffs.push(format!(
+            "offered_upgrades {:#x} != {:#x}",
+            actual.artifacts.offered_upgrades, expected.artifacts.offered_upgrades
+        ));
+    }
     diffs
 }
 

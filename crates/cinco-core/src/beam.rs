@@ -53,6 +53,8 @@ pub struct Beam {
     dirs: [Dir; MAX_BEAM_LEN],
     /// Per-step edge/modifier bitmask (`STEP_*` constants) for the exit of `tiles[i]`.
     step_mods: [u8; MAX_BEAM_LEN],
+    /// Outer border side struck leaving `tiles[i]` (via `Reflection`, `Wrap`, or `Stop`), if any.
+    step_outer: [Option<Dir>; MAX_BEAM_LEN],
     /// Number of valid entries in `tiles` (`0..=MAX_BEAM_LEN`).
     len: u8,
     /// Direction of travel at termination.
@@ -100,6 +102,18 @@ impl Beam {
         }
     }
 
+    /// Outer border side struck when leaving `tiles[step_idx]`, if any
+    /// (`[VERIFIED: rt_cast_04, rt_cast_24, rt_cast_25]`).
+    #[must_use]
+    #[inline]
+    pub const fn step_outer(&self, step_idx: usize) -> Option<Dir> {
+        if step_idx < (self.len as usize) {
+            self.step_outer[step_idx]
+        } else {
+            None
+        }
+    }
+
     /// True iff the beam struck a blocking edge `(tiles[step_idx], dirs[step_idx])`
     /// (stopped, pierced via `Penetration`, wrapped via `Wrap`, or bounced via `Reflection`).
     #[must_use]
@@ -135,7 +149,8 @@ impl Beam {
     }
 
     #[inline]
-    fn record_outer(&mut self, cur: Pos, side: Dir) {
+    fn record_outer(&mut self, step_idx: usize, cur: Pos, side: Dir) {
+        self.step_outer[step_idx] = Some(side);
         self.last_outer = Some((cur, side));
         self.touched_outer |= 1 << (side as u8);
         if side == Dir::North {
@@ -285,6 +300,7 @@ pub fn trace(
         tiles: [origin; MAX_BEAM_LEN],
         dirs: [initial_dir; MAX_BEAM_LEN],
         step_mods: [0; MAX_BEAM_LEN],
+        step_outer: [None; MAX_BEAM_LEN],
         len: 0,
         end_dir: initial_dir,
         last_outer: None,
@@ -356,7 +372,7 @@ pub fn trace(
                 bounced_outer,
             } => {
                 if let Some(side) = bounced_outer {
-                    beam.record_outer(cur, side);
+                    beam.record_outer(step_idx, cur, side);
                 }
                 if (visited_dir[next.index()] & (1u8 << (next_dir as u8))) != 0 {
                     // Terminates right before re-entering Wizard / `(tile, dir)` loop without
@@ -388,7 +404,7 @@ pub fn trace(
             Advance::Stop { outer } => {
                 beam.step_mods[step_idx] |= STEP_STOPPED;
                 if let Some(side) = outer {
-                    beam.record_outer(cur, side);
+                    beam.record_outer(step_idx, cur, side);
                 }
                 break;
             }
