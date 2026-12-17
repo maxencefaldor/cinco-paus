@@ -947,6 +947,17 @@ def _load_module_cases(mod_name: str, default_family: str, *, required: bool) ->
     return [_coerce_case(c, default_family) for c in raw_cases]
 
 
+def _load_json_cases(suite_name: str, default_family: str, *, required: bool) -> list[FuzzCase]:
+    json_path = REPO / "spec" / "oracle_cases" / f"{suite_name}.json"
+    if not json_path.exists():
+        if required:
+            raise FileNotFoundError(f"JSON suite `{json_path}` not found")
+        return []
+    raw_payload = json.loads(json_path.read_text(encoding="utf-8"))
+    raw_cases = raw_payload["cases"] if isinstance(raw_payload, dict) and "cases" in raw_payload else raw_payload
+    return [_coerce_case(c, default_family) for c in raw_cases]
+
+
 def load_suite(suite: str) -> list[FuzzCase]:
     cases: list[FuzzCase] = []
     if suite in ("ai_artifacts", "all"):
@@ -956,6 +967,8 @@ def load_suite(suite: str) -> list[FuzzCase]:
     for name in ("redteam_cast", "redteam_ai", "redteam_streak", "redteam_artifacts"):
         if suite in (name, "redteam"):
             cases.extend(_load_module_cases(f"fuzz_cases_{name}", name, required=(suite == name)))
+    if suite == "redteam_wave2":
+        cases.extend(_load_json_cases("redteam_wave2", "redteam_wave2", required=True))
     return cases
 
 
@@ -1521,7 +1534,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mode", choices=("adversarial", "live-games"), help="Live GUI fuzzing mode (requires free screen)")
     p.add_argument(
         "--suite",
-        choices=("effects", "ai_artifacts", "all", "redteam_cast", "redteam_ai", "redteam_streak", "redteam_artifacts", "redteam"),
+        choices=(
+            "effects",
+            "ai_artifacts",
+            "all",
+            "redteam_cast",
+            "redteam_ai",
+            "redteam_streak",
+            "redteam_artifacts",
+            "redteam",
+            "redteam_wave2",
+        ),
         default="all",
         help="Adversarial case suite",
     )
