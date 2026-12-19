@@ -54,7 +54,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
               [4, 0, 'south'],
             ],
             legend: [
-              '→ West Entrance Door beside (0, 2)',
+              '[[ui:entranceDoor]] West Entrance Door beside (0, 2)',
               '[[wizard]] Wizard starting at (0, 2)',
               '[[ui:exitDoor]] Exit Door on the East outer border beside (4, 4)',
               '[[item:0]] Key on an open floor tile at (2, 1)',

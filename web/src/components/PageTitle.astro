@@ -7,37 +7,6 @@ const isHome = route.id === '' || route.id === 'index' || route.id === 'index.md
 const title = route.entry.data.title;
 ---
 
-<svg
-  class="cp-svg-filters"
-  aria-hidden="true"
-  focusable="false"
-  width="0"
-  height="0"
-  style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;"
->
-  <defs>
-    {/* Exact multiplicative tinting matching CincoPaus.app SetColor(r, g, b): black ink stays black, white fill takes Zone color. */}
-    <filter id="cp-tint-exit" color-interpolation-filters="sRGB">
-      <feColorMatrix
-        type="matrix"
-        values="0.50 0 0 0 0  0 0.76 0 0 0  0 0 0.85 0 0  0 0 0 1 0"
-      />
-    </filter>
-    <filter id="cp-tint-secret" color-interpolation-filters="sRGB">
-      <feColorMatrix
-        type="matrix"
-        values="0.65 0 0 0 0  0 0.57 0 0 0  0 0 0.85 0 0  0 0 0 1 0"
-      />
-    </filter>
-    <filter id="cp-tint-wand" color-interpolation-filters="sRGB">
-      <feColorMatrix
-        type="matrix"
-        values="0.88 0 0 0 0  0 0.69 0 0 0  0 0 0.36 0 0  0 0 0 1 0"
-      />
-    </filter>
-  </defs>
-</svg>
-
 {isHome ? (
   <h1 id="_top" class="cp-home-title">
     <img

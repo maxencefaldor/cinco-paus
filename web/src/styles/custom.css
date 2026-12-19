@@ -464,21 +464,17 @@ header.header {
 }
 
 .cp-board-stage.has-north-door {
-  padding-top: 58px;
+  padding-top: 46px;
 }
 
 .cp-board-stage.has-south-door {
-  padding-bottom: 48px;
+  padding-bottom: 36px;
 }
 
-.cp-board-stage.has-west-door {
-  padding-left: 58px;
-  padding-right: 58px;
-}
-
+.cp-board-stage.has-west-door,
 .cp-board-stage.has-east-door {
-  padding-left: 58px;
-  padding-right: 58px;
+  padding-left: 46px;
+  padding-right: 46px;
 }
 
 .cp-board-coords-x {
@@ -497,7 +493,7 @@ header.header {
 
 .cp-board-stage.has-west-door .cp-board-coords-x,
 .cp-board-stage.has-east-door .cp-board-coords-x {
-  left: 62px;
+  left: 50px;
 }
 
 .cp-board-coords-y {
@@ -515,11 +511,11 @@ header.header {
 }
 
 .cp-board-stage.has-east-door:not(.has-west-door) .cp-board-coords-y {
-  left: 38px;
+  left: 28px;
 }
 
 .cp-board-stage.has-north-door .cp-board-coords-y {
-  top: 62px;
+  top: 50px;
 }
 
 .cp-board-shell {
@@ -637,69 +633,37 @@ header.header {
   box-shadow: 0 0 0 1px rgba(76, 29, 149, 0.45);
 }
 
+.cp-board-door-cutout {
+  position: absolute;
+  background: var(--cp-surface);
+  z-index: 5;
+  pointer-events: none;
+}
+
 .cp-board-door {
   position: absolute;
-  width: 40px;
-  height: 40px;
   z-index: 6;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
-  background: var(--cp-surface);
-  border: 2px solid #3c2f1f;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  overflow: visible;
 }
 
 .cp-board-door-sprite {
-  width: 32px;
-  height: 32px;
+  width: 48px;
+  height: 24px;
+  max-width: none;
+  flex-shrink: 0;
   object-fit: contain;
   image-rendering: auto;
 }
 
-/* Official white-fill sprites tinted multiplicatively to match CincoPaus.app runtime colors */
+/* Rotate standalone Exit Door icon to point right (matching East exit convention) */
 img[src*="/ui4.png"] {
-  filter: url(#cp-tint-exit);
   transform: rotate(-90deg);
 }
 
-img[src*="/ui5.png"] {
-  filter: url(#cp-tint-secret);
-}
-
-img[src*="/wand0.png"],
-img[src*="/wand1.png"],
-img[src*="/wand2.png"],
-img[src*="/wand3.png"],
-img[src*="/wand4.png"],
-img[src*="/wand5.png"],
-img[src*="/wand6.png"],
-img[src*="/wand7.png"],
-img[src*="/wand8.png"],
-img[src*="/wand9.png"] {
-  filter: url(#cp-tint-wand);
-}
-
-/* Keep tinted inline sprites free of tinted background boxes */
-img.inline-sprite[src*="/ui4.png"],
-img.inline-sprite[src*="/ui5.png"],
-img.inline-sprite[src*="/wand0.png"],
-img.inline-sprite[src*="/wand1.png"],
-img.inline-sprite[src*="/wand2.png"],
-img.inline-sprite[src*="/wand3.png"],
-img.inline-sprite[src*="/wand4.png"],
-img.inline-sprite[src*="/wand5.png"],
-img.inline-sprite[src*="/wand6.png"],
-img.inline-sprite[src*="/wand7.png"],
-img.inline-sprite[src*="/wand8.png"],
-img.inline-sprite[src*="/wand9.png"] {
-  background: transparent;
-  border: none;
-  padding: 0;
-}
-
-/* Rotate Exit Door sprite outward on each border wall in board diagrams */
+/* Rotate board door sprites outward on each outer border wall */
 .cp-board-door-east .cp-board-door-sprite {
   transform: rotate(-90deg);
 }
@@ -714,19 +678,6 @@ img.inline-sprite[src*="/wand9.png"] {
 
 .cp-board-door-north .cp-board-door-sprite {
   transform: rotate(180deg);
-}
-
-.cp-board-door-entrance {
-  background: #ede4d1;
-  border-color: #6b5842;
-}
-
-.cp-board-entrance-badge {
-  font-family: var(--sl-font-mono);
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--cp-accent);
-  line-height: 1;
 }
 
 .cp-board-arrow {

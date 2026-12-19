@@ -185,22 +185,35 @@ function normalizeEdge(edge: EdgeSpec): NormalizedEdge {
 function doorPositionStyle(door: DoorSpec): string {
   const center = door.slot * CELL_PX + CELL_PX / 2;
   if (door.side === 'west') {
-    return `left: -38px; top: ${center - 20}px;`;
+    return `left: -22px; top: ${center - 24}px; width: 24px; height: 48px;`;
   }
   if (door.side === 'east') {
-    return `right: -38px; top: ${center - 20}px;`;
+    return `left: ${GRID_PX - 2}px; top: ${center - 24}px; width: 24px; height: 48px;`;
   }
   if (door.side === 'north') {
-    return `top: -38px; left: ${center - 20}px;`;
+    return `top: -22px; left: ${center - 24}px; width: 48px; height: 24px;`;
   }
-  return `bottom: -38px; left: ${center - 20}px;`;
+  return `top: ${GRID_PX - 2}px; left: ${center - 24}px; width: 48px; height: 24px;`;
 }
 
-function entranceArrow(side: Side): string {
-  if (side === 'west') return '→';
-  if (side === 'east') return '←';
-  if (side === 'north') return '↓';
-  return '↑';
+function doorCutoutStyle(door: DoorSpec): string {
+  const center = door.slot * CELL_PX + CELL_PX / 2;
+  if (door.side === 'west') {
+    return `left: -5px; top: ${center - 21}px; width: 6px; height: 42px;`;
+  }
+  if (door.side === 'east') {
+    return `left: ${GRID_PX - 1}px; top: ${center - 21}px; width: 6px; height: 42px;`;
+  }
+  if (door.side === 'north') {
+    return `top: -5px; left: ${center - 21}px; width: 42px; height: 6px;`;
+  }
+  return `top: ${GRID_PX - 1}px; left: ${center - 21}px; width: 42px; height: 6px;`;
+}
+
+function doorSprite(kind: DoorSpec['kind']): { src: string; alt: string } {
+  if (kind === 'exit') return { src: GENERATED_ASSETS.ui.exitDoor, alt: 'Exit Door' };
+  if (kind === 'secret') return { src: GENERATED_ASSETS.ui.secretDoor, alt: 'Secret Door' };
+  return { src: GENERATED_ASSETS.ui.entranceDoor, alt: 'Entrance Door' };
 }
 
 const bloodSet = new Set(blood.map(([x, y]) => `${x},${y}`));
@@ -321,46 +334,30 @@ const parsedLegend = legend.map(parseLegendEntry);
         />
       ))}
 
-      {/* Outer-border Doors rendered ON the outer wall outside the 5x5 floor */}
-      {doors.map((door) => (
-        <div
-          class:list={['cp-board-door', `cp-board-door-${door.kind}`, `cp-board-door-${door.side}`]}
-          style={doorPositionStyle(door)}
-          title={
-            door.kind === 'exit'
-              ? 'Exit Door'
-              : door.kind === 'secret'
-                ? 'Secret Door'
-                : 'Entrance Door'
-          }
-        >
-          {door.kind === 'exit' ? (
-            <img
-              src={withBase(GENERATED_ASSETS.ui.exitDoor)}
-              alt="Exit Door"
-              width="34"
-              height="34"
-              class="cp-board-door-sprite"
-              loading="lazy"
-              decoding="async"
-            />
-          ) : door.kind === 'secret' ? (
-            <img
-              src={withBase(GENERATED_ASSETS.ui.secretDoor)}
-              alt="Secret Door"
-              width="34"
-              height="34"
-              class="cp-board-door-sprite"
-              loading="lazy"
-              decoding="async"
-            />
-          ) : (
-            <span class="cp-board-entrance-badge" aria-label="Entrance Door">
-              {entranceArrow(door.side)}
-            </span>
-          )}
-        </div>
-      ))}
+      {/* Outer-border Doors cut cleanly into the outer stone wall with borderless official sprites */}
+      {doors.map((door) => {
+        const sp = doorSprite(door.kind);
+        return (
+          <>
+            <span class="cp-board-door-cutout" style={doorCutoutStyle(door)} aria-hidden="true" />
+            <div
+              class:list={['cp-board-door', `cp-board-door-${door.kind}`, `cp-board-door-${door.side}`]}
+              style={doorPositionStyle(door)}
+              title={sp.alt}
+            >
+              <img
+                src={withBase(sp.src)}
+                alt={sp.alt}
+                width="48"
+                height="24"
+                class="cp-board-door-sprite"
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+          </>
+        );
+      })}
     </div>
   </div>
 
