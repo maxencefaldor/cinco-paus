@@ -1,6 +1,21 @@
 import { Fragment, useMemo, useState } from 'react';
 import { RotateCcw, Search } from 'lucide-react';
 import { EFFECTS } from '../data/effects';
+import {
+  FREE_FLOATING_SET,
+  GOLDEN_UNLOCK_SET,
+  GROUPED_EFFECT_ORDER,
+  HARDBAN_AFTER,
+  HARDBAN_BEFORE,
+  K6_ECONOMY_SET,
+  SAMPLING_GROUPS,
+  SLOT_PRIORS,
+  SOFTBAN_AFTER,
+  SOFTBAN_BEFORE,
+  getCrossWandCap,
+  getGroupForEffect,
+} from '../data/effectSampling';
+import type { EffectCategory } from '../data/types';
 import { withBase } from '../lib/base';
 import {
   OFFICIAL_ASSETS,
@@ -11,6 +26,7 @@ import {
   getItemSprite,
   type ZoneKey,
 } from './Sprite';
+export { EffectSamplingMatrix } from './EffectSamplingMatrix';
 
 /* ==========================================================================
    1. ParityExplorer — Interactive 5x5 Checkerboard & First-Hit Visualizer
@@ -852,115 +868,8 @@ export function DeckOdds() {
 }
 
 /* ==========================================================================
-   4. WandDeduction — Interactive v1.10 HardBan / SoftBan / K6 / Golden Explorer
+   4. WandDeduction — Interactive Single-Effect Ban Graph Explorer
    ========================================================================== */
-
-const HARDBAN_AFTER: Readonly<Record<number, readonly number[]>> = {
-  0: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 25, 28],
-  1: [21, 27],
-  3: [21],
-  4: [5, 6, 7, 8, 9, 11, 12, 13, 14, 25, 28],
-  5: [25, 28],
-  6: [0],
-  7: [25, 28],
-  8: [25, 28],
-  9: [25, 28],
-  10: [4, 25, 28],
-  11: [25, 28],
-  12: [5, 25, 28, 43],
-  13: [5, 25, 28],
-  14: [5, 25, 28],
-  15: [3, 20, 24],
-  18: [24, 36, 37, 38, 39],
-  20: [3, 15],
-  21: [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 22, 23, 24, 25, 26, 27, 28, 35, 48, 49],
-  22: [0, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 48, 49],
-  23: [0, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 49],
-  24: [18, 25, 26, 36, 37, 38, 39],
-  25: [23],
-  26: [0, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 48, 49],
-  27: [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 21, 22, 23, 24, 25, 26, 28, 35, 48, 49],
-  31: [38],
-  33: [21, 27],
-  35: [24],
-  36: [18, 21, 23, 24, 27, 35, 37, 38, 39],
-  37: [18, 21, 23, 24, 27, 35, 36, 38, 39],
-  38: [18, 24, 35, 36, 37, 39],
-  39: [18, 24, 35, 36, 37, 38],
-  40: [42],
-  41: [42],
-  42: [40, 41],
-  43: [12],
-  44: [29],
-  46: [47],
-  48: [0, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 25, 28, 49],
-  49: [25, 28],
-};
-
-const SOFTBAN_AFTER: Readonly<Record<number, readonly number[]>> = {
-  3: [33],
-  5: [11, 15],
-  6: [12, 13, 14, 22],
-  11: [5, 16],
-  15: [5],
-  16: [11],
-  20: [36, 37],
-  21: [23],
-  22: [6],
-  23: [11, 21, 24, 27, 28, 35, 48],
-  24: [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 22, 23, 48],
-  27: [23],
-  28: [24],
-  33: [3],
-  35: [11],
-  36: [20],
-  37: [20],
-  48: [23],
-};
-
-const GOLDEN_UNLOCK_SET = new Set<number>([
-  0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 14, 26, 28, 29, 33, 48, 49,
-]);
-
-const K6_CLIQUE_SET = new Set<number>([18, 24, 36, 37, 38, 39]);
-
-const UNIQUE_CAP_1_SET = new Set<number>([4, 9, 24, 25, 27, 32, 33, 46, 47, 49]);
-
-const WAND_DEDUCTION_PRESETS: readonly { readonly id: number; readonly label: string }[] = [
-  { id: 18, label: 'K6: Energy (#18)' },
-  { id: 24, label: 'Duplicate (#24)' },
-  { id: 27, label: 'Time Warp (#27)' },
-  { id: 42, label: 'Reflection (#42)' },
-  { id: 39, label: 'Golden (#39)' },
-  { id: 25, label: 'Drain (#25)' },
-  { id: 22, label: 'Sleep (#22)' },
-];
-
-function transposeAdjacency(
-  source: Readonly<Record<number, readonly number[]>>,
-): Record<number, number[]> {
-  const rev: Record<number, number[]> = {};
-  for (const [uStr, vs] of Object.entries(source)) {
-    const u = Number(uStr);
-    for (const v of vs) {
-      if (!rev[v]) rev[v] = [];
-      rev[v].push(u);
-    }
-  }
-  for (const list of Object.values(rev)) {
-    list.sort((a, b) => a - b);
-  }
-  return rev;
-}
-
-const HARDBAN_BEFORE: Readonly<Record<number, readonly number[]>> = transposeAdjacency(HARDBAN_AFTER);
-const SOFTBAN_BEFORE: Readonly<Record<number, readonly number[]>> = transposeAdjacency(SOFTBAN_AFTER);
-
-function getCrossWandCap(id: number): 1 | 2 | 3 {
-  if (id === 0) return 3;
-  if (UNIQUE_CAP_1_SET.has(id)) return 1;
-  return 2;
-}
 
 function EffectChipList({
   ids,
@@ -968,12 +877,14 @@ function EffectChipList({
   shadowCheck,
   tone,
   emptyLabel,
+  onSelect,
 }: {
   readonly ids: readonly number[];
   readonly partnerSet: ReadonlySet<number>;
   readonly shadowCheck?: (id: number) => boolean;
   readonly tone: 'danger' | 'warning';
   readonly emptyLabel: string;
+  readonly onSelect: (id: number) => void;
 }) {
   if (ids.length === 0) {
     return (
@@ -1004,19 +915,19 @@ function EffectChipList({
         const mutual = partnerSet.has(id);
         const shadowed = shadowCheck ? shadowCheck(id) : false;
         return (
-          <a
+          <button
             key={id}
-            href={withBase(`/effects/${id}/`)}
-            className="cp-badge"
+            type="button"
+            className="cp-badge cp-chip-btn"
             style={{
               ...chipStyle,
               padding: '0.2rem 0.5rem',
               gap: '0.32rem',
-              textDecoration: 'none',
             }}
-            title={`Open #${id} ${eff.nameEn} (${eff.namePt})${mutual ? ' — symmetric mutual ban' : ''}${shadowed ? ' — shadowed by HardBan (still draws RNG)' : ''}`}
+            onClick={() => onSelect(id)}
+            title={`Inspect #${id} ${eff.nameEn}${mutual ? ' (mutual ban in either order)' : ''}${shadowed ? ' (already HardBanned; SoftBan still rolls RNG)' : ''}`}
           >
-            <Sprite src={getEffectSprite(id)} alt="" size={22} />
+            <Sprite src={getEffectSprite(id)} alt="" size={20} />
             <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.7rem', color: 'var(--cp-ink-muted)' }}>
               #{id}
             </span>
@@ -1032,18 +943,7 @@ function EffectChipList({
                 ↔
               </span>
             )}
-            {shadowed && (
-              <span
-                style={{
-                  fontFamily: 'var(--sl-font-mono)',
-                  fontSize: '0.66rem',
-                  color: 'var(--cp-ink-muted)',
-                }}
-              >
-                (shadowed)
-              </span>
-            )}
-          </a>
+          </button>
         );
       })}
     </div>
@@ -1051,21 +951,31 @@ function EffectChipList({
 }
 
 export function WandDeduction() {
-  const [selectedId, setSelectedId] = useState<number>(24);
+  const [selectedId, setSelectedId] = useState<number>(27);
+  const [groupFilter, setGroupFilter] = useState<'All' | EffectCategory>('All');
   const [query, setQuery] = useState<string>('');
+  const [activeSlot, setActiveSlot] = useState<number | null>(null);
 
-  const filteredEffects = useMemo(() => {
+  const visibleIds = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return EFFECTS;
-    return EFFECTS.filter((e) =>
-      `${e.id} ${e.nameEn} ${e.namePt} ${e.category}`.toLowerCase().includes(q),
-    );
-  }, [query]);
+    const base =
+      groupFilter === 'All'
+        ? GROUPED_EFFECT_ORDER
+        : (SAMPLING_GROUPS.find((g) => g.key === groupFilter)?.effectIds ?? []);
+    if (!q) return base;
+    return base.filter((id) => {
+      const e = EFFECTS[id];
+      return `${e.id} ${e.nameEn} ${e.namePt} ${e.category}`.toLowerCase().includes(q);
+    });
+  }, [groupFilter, query]);
 
   const effect = EFFECTS[selectedId] ?? EFFECTS[0];
+  const group = getGroupForEffect(effect.id);
+  const prior = SLOT_PRIORS[effect.id];
   const copyCap = getCrossWandCap(effect.id);
-  const inK6 = K6_CLIQUE_SET.has(effect.id);
+  const inK6 = K6_ECONOMY_SET.has(effect.id);
   const unlocksGolden = GOLDEN_UNLOCK_SET.has(effect.id);
+  const isFreeFloating = FREE_FLOATING_SET.has(effect.id);
 
   const hardAfter = HARDBAN_AFTER[effect.id] ?? [];
   const hardBefore = HARDBAN_BEFORE[effect.id] ?? [];
@@ -1077,48 +987,87 @@ export function WandDeduction() {
   const softAfterSet = useMemo(() => new Set(softAfter), [softAfter]);
   const softBeforeSet = useMemo(() => new Set(softBefore), [softBefore]);
 
+  const selectEffect = (id: number) => {
+    setSelectedId(id);
+    // Reset activeSlot if impossible for the newly chosen Effect
+    if (id === 29 && activeSlot === 0) setActiveSlot(null);
+    if (id === 39 && activeSlot === 4) setActiveSlot(null);
+  };
+
   const slotLockLabel =
     effect.id === 29
-      ? 'Never slot 0 (slots 1–4)'
+      ? 'Never in slot 0 (slots 1–4)'
       : effect.id === 39
-        ? 'Never slot 4; needs slots[4] ∈ G'
+        ? 'Never in slot 4; re-rolls need killer in slot 4'
         : effect.id === 25
           ? 'Streak Game 5+ only'
           : 'Any slot (0–4)';
 
   const goldenLabel =
     effect.id === 39
-      ? 'Requires slots[4] ∈ G (31.11%)'
+      ? 'Requires a killer in slot 4 (31.11% of Wands)'
       : effect.id === 9
-        ? 'No (Rooster Death excluded)'
+        ? 'Excluded (Roosters already drop Treasure)'
         : unlocksGolden
-          ? 'Yes — unlocks Golden in slots[4]'
-          : 'No — 0.00% Golden if in slots[4]';
+          ? 'Unlocks Golden re-rolls when in slot 4'
+          : 'Blocks Golden re-rolls when in slot 4';
 
-  const deductionNote = useMemo(() => {
-    if (effect.id === 39) {
-      return 'Golden (39) never spawns in slot 4. Under Forget, Haruspex +2, or Trash Rod +73 (sample_slot), it is legal strictly when slots[4] is one of the 19 GOLDEN_UNLOCK Effects (31.11% of fresh Wands) and no other K6 economy Effect occupies the Wand.';
+  const belowActive = activeSlot === null || activeSlot < 4;
+  const aboveActive = activeSlot === null || activeSlot > 0;
+
+  const summaryText = useMemo(() => {
+    const parts: string[] = [];
+    if (activeSlot !== null) {
+      parts.push(
+        `When ${effect.nameEn} (#${effect.id}) is revealed in slot ${activeSlot}:`,
+      );
+      if (activeSlot < 4 && hardAfter.length > 0) {
+        parts.push(
+          `${hardAfter.length} Effect${hardAfter.length === 1 ? '' : 's'} cannot appear in slots ${activeSlot + 1}–4.`,
+        );
+      }
+      if (activeSlot > 0 && hardBefore.length > 0) {
+        parts.push(
+          `${hardBefore.length} Effect${hardBefore.length === 1 ? '' : 's'} cannot appear in slots 0–${activeSlot - 1}.`,
+        );
+      }
+      if (activeSlot === 4) {
+        parts.push(
+          unlocksGolden
+            ? 'Slot 4 qualifies for Golden (#39) on Forget or Haruspex +2 re-rolls.'
+            : 'Slot 4 does not qualify for Golden (#39), so Forget and Haruspex +2 have 0% chance to roll Golden on this Wand.',
+        );
+      }
+    } else if (isFreeFloating) {
+      parts.push(
+        `${effect.nameEn} (#${effect.id}) is free-floating with zero HardBans in either direction. As constrained killers get filtered out in lower slots, its share climbs from ${prior.slots[0].toFixed(2)}% in slot 0 to ${prior.slots[4].toFixed(2)}% in slot 4.`,
+      );
+    } else if (inK6) {
+      parts.push(
+        `${effect.nameEn} (#${effect.id}) belongs to the 6-Effect Economy clique: revealing it eliminates the other 5 Economy Effects across all remaining slots of this Wand.`,
+      );
+    } else {
+      parts.push(
+        `Revealing ${effect.nameEn} (#${effect.id}) rules out ${hardAfter.length} Effect${hardAfter.length === 1 ? '' : 's'} in lower slots and ${hardBefore.length} Effect${hardBefore.length === 1 ? '' : 's'} in upper slots.`,
+      );
     }
-    if (effect.id === 24) {
-      return 'Duplicate (24) is cap-1 across active Wands, belongs to the K6 economy clique (ruling out Energy, Lost/Hidden Treasure, The Pillar, and Golden), HardBans Drain (25) and Toxic (26) below it, and SoftBans 15 killers below it at 1/3 weight.';
+    if (copyCap === 1) {
+      parts.push(
+        'Because its active-Wand copy cap is 1, revealing it also removes it from every hidden slot on your other four active Wands.',
+      );
     }
-    if (effect.id === 22) {
-      return 'Sleep (22) HardBans 13 direct/conditional killers below it (so a sleeping beam cannot kill right after), yet does not HardBan Drain (25) — verified live in v1.10. It also shares a symmetric SoftBan (1/3) with Mask (6).';
-    }
-    if (effect.id === 25) {
-      return 'Drain (25) unlocks only from Game 5 of a Streak onward (cap-1 across active Wands). It has 16 incoming HardBans (including Duplicate (24) above it, though Sleep (22) above it is legal) and HardBans Polymorph (23) below it.';
-    }
-    if (effect.id === 27 || effect.id === 21) {
-      return `${effect.nameEn} (#${effect.id}) has the widest outgoing HardBan fan in v1.10 (22 Effects): revealing it in slot 0 guarantees zero direct beam killers, incapacitators, or Collection anywhere below it on that Wand.`;
-    }
-    if (inK6) {
-      return `${effect.nameEn} (#${effect.id}) belongs to the K6 Treasure-Economy Clique: revealing it immediately rules out all 5 other K6 economy Effects across every remaining slot of this Wand.`;
-    }
-    if (hardAfter.length === 0 && hardBefore.length === 0 && softAfter.length === 0 && softBefore.length === 0) {
-      return `${effect.nameEn} (#${effect.id}) has zero HardBan or SoftBan edges — it can appear above or below any other Effect, climbing steadily toward slot 4 as the eligible pool shrinks.`;
-    }
-    return `Revealing ${effect.nameEn} (#${effect.id}) rules out ${hardAfter.length} Effect${hardAfter.length === 1 ? '' : 's'} in lower slots and ${hardBefore.length} Effect${hardBefore.length === 1 ? '' : 's'} in higher slots (plus ${softAfter.length + softBefore.length} SoftBan edges weighted at 1/3 each).`;
-  }, [effect, hardAfter.length, hardBefore.length, inK6, softAfter.length, softBefore.length]);
+    return parts.join(' ');
+  }, [
+    activeSlot,
+    copyCap,
+    effect,
+    hardAfter.length,
+    hardBefore.length,
+    inK6,
+    isFreeFloating,
+    prior.slots,
+    unlocksGolden,
+  ]);
 
   const showPt = effect.namePt.trim().toLowerCase() !== effect.nameEn.trim().toLowerCase();
 
@@ -1128,41 +1077,43 @@ export function WandDeduction() {
         <div>
           <div className="cp-widget-title">Wand Ban Graph Explorer</div>
           <div className="cp-widget-subtitle">
-            Inspect cross-Wand caps, Golden slot-4 eligibility, HardBan (0%), and SoftBan (1/3×) edges for all 50 Effects.
+            Pick any Effect by group and optionally select its revealed slot to see every deduction it triggers.
           </div>
         </div>
         <a href={withBase(`/effects/${effect.id}/`)} className="cp-widget-btn">
-          Full #{effect.id} Reference →
+          Full #{effect.id} Page →
         </a>
       </div>
 
       <div className="cp-widget-body">
-        <div className="cp-widget-controls" role="group" aria-label="Quick Effect presets">
-          {WAND_DEDUCTION_PRESETS.map((p) => (
+        {/* Group filter tabs + search */}
+        <div className="cp-explorer-controls">
+          <div className="cp-explorer-groups" role="tablist" aria-label="Filter picker by Effect group">
             <button
-              key={p.id}
               type="button"
-              className={`cp-widget-btn ${selectedId === p.id ? 'active' : ''}`}
-              onClick={() => {
-                setSelectedId(p.id);
-                setQuery('');
-              }}
+              role="tab"
+              aria-selected={groupFilter === 'All'}
+              className={`cp-atlas-group-chip ${groupFilter === 'All' ? 'active' : ''}`}
+              onClick={() => setGroupFilter('All')}
             >
-              <Sprite src={getEffectSprite(p.id)} alt="" size={22} />
-              <span>{p.label}</span>
+              All
             </button>
-          ))}
-        </div>
+            {SAMPLING_GROUPS.map((g) => (
+              <button
+                key={g.key}
+                type="button"
+                role="tab"
+                aria-selected={groupFilter === g.key}
+                className={`cp-atlas-group-chip ${groupFilter === g.key ? 'active' : ''}`}
+                onClick={() => setGroupFilter(g.key)}
+              >
+                <span className="cp-atlas-group-dot" style={{ background: g.color }} />
+                <span>{g.shortLabel}</span>
+              </button>
+            ))}
+          </div>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-            gap: '0.6rem',
-            marginBottom: '0.9rem',
-          }}
-        >
-          <div className="cp-search-wrap" style={{ maxWidth: 'none' }}>
+          <div className="cp-search-wrap" style={{ maxWidth: 220, flex: '1 1 180px' }}>
             <Search size={14} className="cp-search-icon" aria-hidden="true" />
             <input
               type="search"
@@ -1171,97 +1122,144 @@ export function WandDeduction() {
               onChange={(e) => {
                 const next = e.target.value;
                 setQuery(next);
-                const match = EFFECTS.find((eff) =>
-                  `${eff.id} ${eff.nameEn} ${eff.namePt} ${eff.category}`
-                    .toLowerCase()
-                    .includes(next.trim().toLowerCase()),
-                );
-                if (match && next.trim().length > 0) {
-                  setSelectedId(match.id);
+                if (next.trim().length > 0) {
+                  const q = next.trim().toLowerCase();
+                  const match = EFFECTS.find((eff) =>
+                    `${eff.id} ${eff.nameEn} ${eff.namePt} ${eff.category}`.toLowerCase().includes(q),
+                  );
+                  if (match) selectEffect(match.id);
                 }
               }}
-              placeholder="Filter 50 Effects by name or #id..."
-              aria-label="Filter Effects"
+              placeholder="Search name or #id..."
+              aria-label="Search 50 Effects"
             />
           </div>
-
-          <select
-            aria-label="Choose Effect to inspect"
-            value={selectedId}
-            onChange={(e) => setSelectedId(Number(e.target.value))}
-            style={{
-              height: 34,
-              padding: '0 0.7rem',
-              borderRadius: 5,
-              border: '1px solid var(--cp-border-strong)',
-              background: 'var(--cp-bg)',
-              color: 'var(--cp-ink)',
-              fontSize: '0.84rem',
-              fontFamily: 'var(--sl-font)',
-            }}
-          >
-            {filteredEffects.map((e) => (
-              <option key={e.id} value={e.id}>
-                #{String(e.id).padStart(2, '0')} - {e.nameEn} ({e.namePt})
-              </option>
-            ))}
-          </select>
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.85rem',
-            padding: '0.75rem 0.9rem',
-            borderRadius: 6,
-            background: 'var(--cp-surface)',
-            border: '1px solid var(--cp-accent-border)',
-            marginBottom: '0.85rem',
-          }}
-        >
-          <Sprite src={getEffectSprite(effect.id)} alt={effect.nameEn} size={48} framed="sm" />
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0.45rem' }}>
-              <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.78rem', color: 'var(--cp-accent)', fontWeight: 600 }}>
-                #{String(effect.id).padStart(2, '0')}
-              </span>
-              <strong style={{ fontSize: '0.96rem', color: 'var(--cp-ink)' }}>{effect.nameEn}</strong>
-              {showPt && (
-                <span style={{ fontStyle: 'italic', fontSize: '0.86rem', color: 'var(--cp-ink-muted)' }}>
-                  {effect.namePt}
+        {/* Clean uniform icon picker grid */}
+        <div className="cp-icon-picker" role="listbox" aria-label="Choose Effect to inspect">
+          {visibleIds.map((id) => {
+            const eff = EFFECTS[id];
+            const g = getGroupForEffect(id);
+            const active = selectedId === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="option"
+                aria-selected={active}
+                className={`cp-icon-pick ${active ? 'active' : ''}`}
+                onClick={() => selectEffect(id)}
+                title={`#${id} ${eff.nameEn} (${g.label})`}
+              >
+                <Sprite src={getEffectSprite(id)} alt={eff.nameEn} size={26} />
+                <span
+                  className="cp-icon-pick-bar"
+                  style={{ background: g.color }}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Selected Effect summary card + interactive 5-slot probability bar */}
+        <div className="cp-explorer-card">
+          <div className="cp-explorer-card-top">
+            <Sprite src={getEffectSprite(effect.id)} alt={effect.nameEn} size={46} framed="sm" />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
+                <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.78rem', color: 'var(--cp-accent)', fontWeight: 600 }}>
+                  #{effect.id}
                 </span>
-              )}
-              <span className="cp-badge" style={{ marginLeft: 'auto' }}>
-                {effect.category}
+                <strong style={{ fontSize: '0.96rem', color: 'var(--cp-ink)' }}>{effect.nameEn}</strong>
+                {showPt && (
+                  <span style={{ fontStyle: 'italic', fontSize: '0.84rem', color: 'var(--cp-ink-muted)' }}>
+                    {effect.namePt}
+                  </span>
+                )}
+                <span className="cp-badge" style={{ marginLeft: 'auto', gap: '0.35rem' }}>
+                  <span className="cp-atlas-group-dot" style={{ background: group.color }} />
+                  {group.label}
+                </span>
+              </div>
+              <p style={{ fontSize: '0.83rem', color: 'var(--cp-ink-secondary)', margin: '0.24rem 0 0', lineHeight: 1.45 }}>
+                {effect.summary}
+              </p>
+            </div>
+          </div>
+
+          {/* Slot distribution bar (click a slot to condition deductions on that slot) */}
+          <div className="cp-slot-strip">
+            <div className="cp-slot-strip-head">
+              <span>
+                Slot probabilities{prior.streakOnly ? ' (Streak Game 5+)' : ''} —{' '}
+                <strong>{prior.wand.toFixed(1)}%</strong> per Wand
+              </span>
+              <span className="cp-slot-strip-hint">
+                {activeSlot === null ? (
+                  'Click a slot to simulate revealing it there'
+                ) : (
+                  <button
+                    type="button"
+                    className="cp-atlas-unlock"
+                    onClick={() => setActiveSlot(null)}
+                  >
+                    Showing Slot {activeSlot} — Reset to Any Slot
+                  </button>
+                )}
               </span>
             </div>
-            <p style={{ fontSize: '0.84rem', color: 'var(--cp-ink-secondary)', margin: '0.22rem 0 0', lineHeight: 1.45 }}>
-              {effect.summary}
-            </p>
+            <div className="cp-slot-bars" role="group" aria-label="Condition deductions on revealed slot">
+              {prior.slots.map((pct, sIdx) => {
+                const lockedOut = (effect.id === 29 && sIdx === 0) || (effect.id === 39 && sIdx === 4);
+                const selected = activeSlot === sIdx;
+                const fillPct = Math.min(100, (pct / 3.4) * 100);
+                return (
+                  <button
+                    key={sIdx}
+                    type="button"
+                    disabled={lockedOut}
+                    className={`cp-slot-bar-btn ${selected ? 'active' : ''} ${lockedOut ? 'locked' : ''}`}
+                    onClick={() => setActiveSlot(selected ? null : sIdx)}
+                    title={
+                      lockedOut
+                        ? `Slot ${sIdx} is locked out for ${effect.nameEn}`
+                        : `Condition deductions on revealing ${effect.nameEn} in Slot ${sIdx}`
+                    }
+                  >
+                    <span className="cp-slot-bar-label">Slot {sIdx}</span>
+                    <span className="cp-slot-bar-track">
+                      <span className="cp-slot-bar-fill" style={{ width: `${fillPct}%` }} />
+                    </span>
+                    <span className="cp-slot-bar-val">
+                      {lockedOut ? '0%' : `${pct.toFixed(2)}%`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
+        {/* 3 crisp constraint cards */}
         <div className="cp-metric-grid">
           <div className="cp-metric-box">
-            <div className="cp-metric-label">Cross-Wand Copy Cap</div>
-            <div className="cp-metric-value" style={{ fontSize: '0.9rem' }}>
-              {copyCap === 1 ? '1 (Unique)' : copyCap === 3 ? '3 (Attack)' : '2 (Standard)'}
-            </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--cp-ink-muted)', marginTop: '0.15rem' }}>
-              Active Wands 0–4 only
+            <div className="cp-metric-label">Active-Wand Copy Cap</div>
+            <div className="cp-metric-value" style={{ fontSize: '0.88rem' }}>
+              {copyCap === 1 ? '1 (Unique, Wands 1–5)' : copyCap === 3 ? '3 (Attack only)' : '2 (Standard)'}
             </div>
           </div>
 
           <div className="cp-metric-box">
-            <div className="cp-metric-label">Slot Lock / Gate</div>
-            <div style={{ marginTop: '0.2rem', fontSize: '0.84rem', fontWeight: 600, color: 'var(--cp-ink)' }}>
+            <div className="cp-metric-label">Slot Lock</div>
+            <div style={{ marginTop: '0.2rem', fontSize: '0.82rem', fontWeight: 600, color: 'var(--cp-ink)' }}>
               {slotLockLabel}
             </div>
           </div>
 
           <div className="cp-metric-box">
-            <div className="cp-metric-label">Golden Eligibility (slots[4])</div>
+            <div className="cp-metric-label">Golden Slot-4 Rule</div>
             <div
               style={{
                 marginTop: '0.2rem',
@@ -1273,22 +1271,9 @@ export function WandDeduction() {
               {goldenLabel}
             </div>
           </div>
-
-          <div className="cp-metric-box">
-            <div className="cp-metric-label">K6 Economy Clique</div>
-            <div
-              style={{
-                marginTop: '0.2rem',
-                fontSize: '0.84rem',
-                fontWeight: 600,
-                color: inK6 ? 'var(--cp-accent)' : 'var(--cp-ink-secondary)',
-              }}
-            >
-              {inK6 ? 'Member (bans all 5)' : 'Outside K6'}
-            </div>
-          </div>
         </div>
 
+        {/* HardBan Below / Above */}
         <div
           style={{
             display: 'grid',
@@ -1297,83 +1282,106 @@ export function WandDeduction() {
             marginBottom: '0.75rem',
           }}
         >
-          <div className="cp-metric-box">
+          <div className="cp-metric-box" style={{ opacity: belowActive ? 1 : 0.45 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="cp-metric-label" style={{ color: 'var(--cp-danger)' }}>
-                HardBan BELOW #{effect.id} (0% legal)
+                {activeSlot !== null && activeSlot < 4
+                  ? `Forbidden in Slots ${activeSlot + 1}–4 (0%)`
+                  : `Forbidden Below #${effect.id} (0%)`}
               </span>
               <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>
-                d+ = {hardAfter.length}
+                {belowActive ? hardAfter.length : 0}
               </span>
             </div>
-            <EffectChipList
-              ids={hardAfter}
-              partnerSet={hardBeforeSet}
-              tone="danger"
-              emptyLabel="No Effects are HardBanned in lower slots below this Effect."
-            />
+            {belowActive ? (
+              <EffectChipList
+                ids={hardAfter}
+                partnerSet={hardBeforeSet}
+                tone="danger"
+                emptyLabel="None — no Effects are HardBanned in lower slots."
+                onSelect={selectEffect}
+              />
+            ) : (
+              <p style={{ fontSize: '0.8rem', color: 'var(--cp-ink-muted)', margin: '0.35rem 0 0' }}>
+                Slot 4 is the bottom slot, so no lower slots exist.
+              </p>
+            )}
           </div>
 
-          <div className="cp-metric-box">
+          <div className="cp-metric-box" style={{ opacity: aboveActive ? 1 : 0.45 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="cp-metric-label" style={{ color: 'var(--cp-danger)' }}>
-                HardBan ABOVE #{effect.id} (0% legal)
+                {activeSlot !== null && activeSlot > 0
+                  ? `Forbidden in Slots 0–${activeSlot - 1} (0%)`
+                  : `Forbidden Above #${effect.id} (0%)`}
               </span>
               <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>
-                d− = {hardBefore.length}
+                {aboveActive ? hardBefore.length : 0}
               </span>
             </div>
-            <EffectChipList
-              ids={hardBefore}
-              partnerSet={hardAfterSet}
-              tone="danger"
-              emptyLabel="Zero incoming HardBans — probability climbs steadily toward slot 4."
-            />
+            {aboveActive ? (
+              <EffectChipList
+                ids={hardBefore}
+                partnerSet={hardAfterSet}
+                tone="danger"
+                emptyLabel="None — probability climbs toward slot 4."
+                onSelect={selectEffect}
+              />
+            ) : (
+              <p style={{ fontSize: '0.8rem', color: 'var(--cp-ink-muted)', margin: '0.35rem 0 0' }}>
+                Slot 0 is the top slot, so no upper slots exist.
+              </p>
+            )}
           </div>
         </div>
 
-        <div className="cp-metric-box" style={{ marginBottom: '0.85rem' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '0.4rem' }}>
-            <span className="cp-metric-label" style={{ color: 'var(--cp-warn)' }}>
-              SoftBan Edges (1/3× survival weight, non-short-circuiting RNG)
-            </span>
-            <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>
-              {softAfter.length} below, {softBefore.length} above
-            </span>
-          </div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-              gap: '0.7rem',
-              marginTop: '0.45rem',
-            }}
-          >
-            <div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>SoftBanned BELOW #{effect.id}:</div>
-              <EffectChipList
-                ids={softAfter}
-                partnerSet={softBeforeSet}
-                shadowCheck={(v) => hardAfterSet.has(v)}
-                tone="warning"
-                emptyLabel="None below."
-              />
+        {/* SoftBans */}
+        {(softAfter.length > 0 || softBefore.length > 0) && (
+          <div className="cp-metric-box" style={{ marginBottom: '0.85rem' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '0.4rem' }}>
+              <span className="cp-metric-label" style={{ color: 'var(--cp-warn)' }}>
+                SoftBans (1/3× survival chance per matching pair)
+              </span>
+              <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>
+                {softAfter.length} below, {softBefore.length} above
+              </span>
             </div>
-            <div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>SoftBanned ABOVE #{effect.id}:</div>
-              <EffectChipList
-                ids={softBefore}
-                partnerSet={softAfterSet}
-                shadowCheck={(u) => hardBeforeSet.has(u)}
-                tone="warning"
-                emptyLabel="None above."
-              />
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                gap: '0.7rem',
+                marginTop: '0.45rem',
+              }}
+            >
+              <div style={{ opacity: belowActive ? 1 : 0.45 }}>
+                <div style={{ fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>Penalized below #{effect.id}:</div>
+                <EffectChipList
+                  ids={softAfter}
+                  partnerSet={softBeforeSet}
+                  shadowCheck={(v) => hardAfterSet.has(v)}
+                  tone="warning"
+                  emptyLabel="None below."
+                  onSelect={selectEffect}
+                />
+              </div>
+              <div style={{ opacity: aboveActive ? 1 : 0.45 }}>
+                <div style={{ fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>Penalized above #{effect.id}:</div>
+                <EffectChipList
+                  ids={softBefore}
+                  partnerSet={softAfterSet}
+                  shadowCheck={(u) => hardBeforeSet.has(u)}
+                  tone="warning"
+                  emptyLabel="None above."
+                  onSelect={selectEffect}
+                />
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         <div className="cp-verdict">
-          <strong>Live Deduction Summary:</strong> {deductionNote}
+          <strong>Inference Takeaway:</strong> {summaryText}
         </div>
       </div>
     </div>

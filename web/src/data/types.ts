@@ -1,10 +1,13 @@
 export type EffectCategory =
-  | 'Offense'
+  | 'Direct Damage'
+  | 'Conditional Killers'
+  | 'Area Damage'
   | 'Status'
-  | 'Terrain'
-  | 'Utility'
+  | 'Displacers'
+  | 'Economy'
   | 'Beam Modifier'
-  | 'Economy';
+  | 'Terrain'
+  | 'Utility';
 
 export type EffectTargetScope =
   | 'All Animals (Foes, Friends & Scarecrow)'
@@ -203,6 +206,7 @@ export interface WeirdSituationEntry {
 }
 
 export type ChapterBlock =
+  | { readonly type: 'subheading'; readonly text: string }
   | { readonly type: 'paragraph'; readonly text: string }
   | { readonly type: 'bullets'; readonly items: readonly string[] }
   | { readonly type: 'ordered'; readonly items: readonly string[] }
@@ -242,6 +246,7 @@ export type ChapterBlock =
         | 'zone-atlas'
         | 'deck-odds'
         | 'wand-deduction'
+        | 'effect-sampling-matrix'
         | 'scouting-chart'
         | 'blind-fire-matrix';
     };

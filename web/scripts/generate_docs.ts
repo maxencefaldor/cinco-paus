@@ -539,6 +539,7 @@ const WIDGET_MAP: Record<string, string> = {
   'zone-atlas': 'ZoneAtlas',
   'deck-odds': 'DeckOdds',
   'wand-deduction': 'WandDeduction',
+  'effect-sampling-matrix': 'EffectSamplingMatrix',
   'scouting-chart': 'ScoutingChart',
   'blind-fire-matrix': 'BlindFireMatrix',
 };
@@ -551,6 +552,9 @@ function renderBlocks(
 
   for (const block of blocks) {
     switch (block.type) {
+      case 'subheading':
+        parts.push(`### ${toMdxInline(block.text)}`);
+        break;
       case 'paragraph':
         parts.push(toMdxInline(block.text));
         break;
@@ -1216,12 +1220,15 @@ function generateEffectPages(): void {
 
   const overviewImport = buildComponentImports(1, { catalogs: ['TableFilter'] });
   const effectCategorySections: readonly { readonly key: EffectCategory; readonly label: string }[] = [
-    { key: 'Offense', label: 'Offense' },
+    { key: 'Direct Damage', label: 'Direct Damage' },
+    { key: 'Conditional Killers', label: 'Conditional Killers' },
+    { key: 'Area Damage', label: 'Area Damage' },
     { key: 'Status', label: 'Status' },
+    { key: 'Displacers', label: 'Displacers' },
+    { key: 'Economy', label: 'Economy' },
+    { key: 'Beam Modifier', label: 'Beam Modifiers' },
     { key: 'Terrain', label: 'Terrain' },
     { key: 'Utility', label: 'Utility' },
-    { key: 'Beam Modifier', label: 'Beam Modifiers' },
-    { key: 'Economy', label: 'Economy' },
   ];
 
   const categoryBlocks = effectCategorySections
@@ -1255,7 +1262,7 @@ function generateEffectPages(): void {
       '',
       overviewImport,
       '',
-      `Every Wand holds five sequential Effects sampled from the ${EFFECTS.length} official Effects (\`#0\` through \`#49\`), organized below into six editorial categories for browsing. Select any Effect to inspect its reveal condition, ban constraints, and exact engine logic.`,
+      `Every Wand holds five sequential Effects sampled from the ${EFFECTS.length} official Effects (\`#0\` through \`#49\`). The nine groups below are editorial categories aligned with the [Effect Sampling](${withBase('/guide/wands-and-deduction/#effect-sampling')}) ban rules so you can use them directly for Wand deduction.`,
       '',
       '<TableFilter client:load placeholder="Filter by name, #id, or Portuguese..." label="Filter Wand Effects" />',
       '',

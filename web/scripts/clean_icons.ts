@@ -43,18 +43,24 @@ function writeSvg(dir: string, filename: string, svg: string): string {
 
 function categoryColor(cat: EffectEntry['category']): { bg: string; fg: string; border: string; glyph: string } {
   switch (cat) {
-    case 'Offense':
+    case 'Direct Damage':
       return { bg: '#fee2e2', fg: '#991b1b', border: '#fca5a5', glyph: 'M12 5 L15 11 L12 19 L9 11 Z' };
+    case 'Conditional Killers':
+      return { bg: '#ffedd5', fg: '#9a3412', border: '#fdba74', glyph: 'M12 5 L17 12 L12 19 L7 12 Z' };
+    case 'Area Damage':
+      return { bg: '#fce7f3', fg: '#9d174d', border: '#f9a8d4', glyph: 'M12 4 L14.5 9.5 L20 12 L14.5 14.5 L12 20 L9.5 14.5 L4 12 L9.5 9.5 Z' };
     case 'Status':
       return { bg: '#f3e8ff', fg: '#6b21a8', border: '#d8b4fe', glyph: 'M12 6 A6 6 0 1 1 11.9 6 Z' };
+    case 'Displacers':
+      return { bg: '#e0e7ff', fg: '#3730a3', border: '#a5b4fc', glyph: 'M6 12 H18 M13 7 L18 12 L13 17' };
+    case 'Economy':
+      return { bg: '#e0f2fe', fg: '#075985', border: '#7dd3fc', glyph: 'M12 5 L18 12 L12 19 L6 12 Z' };
+    case 'Beam Modifier':
+      return { bg: '#fef3c7', fg: '#92400e', border: '#fcd34d', glyph: 'M5 16 L12 8 L19 16' };
     case 'Terrain':
       return { bg: '#dcfce7', fg: '#166534', border: '#86efac', glyph: 'M5 12 H19 M14 7 L19 12 L14 17' };
     case 'Utility':
       return { bg: '#dbeafe', fg: '#1e40af', border: '#93c5fd', glyph: 'M12 5 L18 8 V13 C18 16.5 15 18.8 12 20 C9 18.8 6 16.5 6 13 V8 Z' };
-    case 'Beam Modifier':
-      return { bg: '#fef3c7', fg: '#92400e', border: '#fcd34d', glyph: 'M5 16 L12 8 L19 16' };
-    case 'Economy':
-      return { bg: '#e0f2fe', fg: '#075985', border: '#7dd3fc', glyph: 'M12 5 L18 12 L12 19 L6 12 Z' };
   }
 }
 

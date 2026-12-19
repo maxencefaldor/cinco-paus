@@ -336,50 +336,137 @@ export const CHAPTERS: readonly GuideChapter[] = [
         ],
       },
       {
-        id: 'hidden-generation-rules',
-        heading: 'Wand Generation',
+        id: 'effect-sampling',
+        heading: 'Effect Sampling',
         blocks: [
           {
             type: 'paragraph',
-            text: 'Wand generation enforces slot locks, directed ban pairs, soft penalties, and cross-Wand copy caps. Revealing one slot eliminates whole groups of candidates across that Wand and the rest of your tray.',
+            text: 'Wands are not uniform random draws. The engine samples Effects sequentially under fixed slot locks, copy caps, and directed ban rules. Understanding how Effect Sampling works turns every revealed slot into Bayesian evidence about the hidden slots on that Wand and the rest of your tray.',
+          },
+          {
+            type: 'subheading',
+            text: 'Algorithm',
+          },
+          {
+            type: 'paragraph',
+            text: 'Before reading the sampling loop, keep six terms straight:',
           },
           {
             type: 'bullets',
             items: [
-              '**Slot locks:** Additional (#29) never rolls in slot 0. Golden (#39) never rolls in slot 4 during generation. During Forget or Haruspex re-rolls, Golden can enter slots 0 through 3 only when slot 4 holds one of the 19 non-Rooster damage or kill Effects (true on 31.11% of Wands; 0% on the other 68.89%).',
-              '**Slot skew:** Sequential top-to-bottom sampling makes restricted killers top-heavy and utility Effects bottom-heavy. Shrimp Cocktail is 3.34× likelier in slot 0 (2.17%) than slot 4 (0.65%), and The Mirror is 3.00× likelier in slot 0. Left Root reaches 3.38% in slot 4 and is the most common Effect overall (13.61% per Wand vs. 6.37% for Duplicate).',
-              '**HardBan pairs (207 directed rules):** 21 pairs are mutually exclusive in both orders, and 165 rules are one-way. The six economy Effects — Energy, Duplicate, Lost Treasure, Hidden Treasure, The Pillar, and Golden — form a full exclusion clique (at most one per Wand).',
-              '**Major one-way bans:** Time Warp (#27) and Teleport Other (#21) each ban 22 Effects below them, including all direct Beam killers, Sleep, Toxic, Polymorph, Duplicate, and Collection. Reflection never shares a Wand with Penetration or Wrap. Demolition cannot sit above The Pillar, and Identify cannot sit above Forget.',
-              '**SoftBan pairs (44 directed rules):** Combinations such as Mask with Sleep, Explosion with Thorns, or Duplicate above killers divide their candidate weight by 3 per matching edge.',
-              '**Cross-Wand copy caps:** Ten unique Effects cap at 1 copy across all five active Wands: Password, Rooster Death, Duplicate, Drain, Time Warp, The Exit, Thorns, Identify, Forget, and The Earthquake. Attack caps at 3 copies; the remaining 39 Effects cap at 2 copies. Personal Wand rolls independently, and Forget ignores other Wands.',
+              '**Slot (0 to 4):** Top-to-bottom position on a Wand. The generator fills slot 0 first and slot 4 last; casts execute in the same top-to-bottom order.',
+              '**Candidate Pool:** The subset of the 50 Effects that pass every filter for the current slot. The engine picks one Effect uniformly at random from the surviving pool.',
+              '**Slot Lock:** A hard positional or progression restriction. Additional (`#29`) cannot appear in slot 0, Golden (`#39`) cannot appear in slot 4 during generation, and Drain (`#25`) unlocks only from Game 5 of a Streak onward.',
+              '**Cross-Wand Copy Cap:** Limit on total copies across your five active Wands (`wands[0..4]`). Ten unique Effects cap at 1 copy, Attack (`#0`) caps at 3 copies, and the other 39 Effects cap at 2 copies. Personal Wand (`wands[5]`) and mid-Game slot re-rolls ignore cross-Wand counts.',
+              '**HardBan (`A → B`):** A directed exclusion forbidding `B` in any lower slot below `A` (0% probability). Mutual pairs (`A ↔ B`) can never share a Wand in either order.',
+              '**SoftBan (`A → B`):** A directed penalty applied while building the candidate pool. For each earlier Effect `A` with a SoftBan onto `B`, the engine rolls a uniform random number and drops `B` unless the roll is below `1/3`, cutting `B`’s chance roughly threefold per active edge.',
+            ],
+          },
+          {
+            type: 'code',
+            caption: 'Unified v1.10 Effect Sampling for initial 5-Wand generation and mid-Game re-rolls',
+            code: `// 1. Initial Game Generation (wands 0..4 left-to-right, slots 0..4 top-to-bottom)
+cross_counts = [0; 50]
+for wand in 0..5:
+  for slot in 0..5:
+    pool = []
+    for cand in 0..50:
+      if cand == Drain (25) and not streak_game_5_plus: continue
+      if cand == Additional (29) and slot == 0: continue
+      if cand == Golden (39) and slot == 4: continue
+      if cross_counts[cand] >= max_copy_cap(cand): continue
+      if any earlier in wand[0..slot] == cand or HardBan(earlier, cand):
+        continue
+      if any earlier in wand[0..slot] has SoftBan(earlier, cand)
+         and rnd() >= 1/3:
+        continue
+      pool.push(cand)
+    pick = uniform_random(pool)
+    wand[slot] = pick
+    cross_counts[pick] += 1
+// Personal Wand (wand 5) runs the same inner loop without cross_counts.
+
+// 2. Mid-Game Slot Re-Roll (Forget #47, Haruspex +2, Trash Rod +73, Wand with Forget)
+// Re-rolls one slot y against all four remaining slots (no cross_counts check):
+//   - checks HardBan(other, cand) and SoftBan(other, cand) for slots above y (i < y)
+//   - checks HardBan(cand, other) and SoftBan(cand, other) for slots below y (i > y)
+//   - allows Golden (#39) only when y < 4 AND slots[4] is one of the 19 non-Rooster
+//     damage/kill Effects (because the engine overwrites the check on each i = y+1..4,
+//     leaving only slot 4 in control — true on 31.11% of fresh Wands).`,
+          },
+          {
+            type: 'subheading',
+            text: 'Inference Rules',
+          },
+          {
+            type: 'paragraph',
+            text: 'The 207 HardBan edges and 44 SoftBan edges are not arbitrary. They reflect gameplay precedence (preventing an earlier slot from making a lower slot useless) and cluster cleanly around the nine groups on the [Wand Effects](/effects/) page. Memorizing six laws captures nearly the entire constraint structure for in-run Bayesian deduction:',
+          },
+          {
+            type: 'ordered',
+            items: [
+              '**One Economy Effect per Wand (exact, mutual):** The six **Economy** Effects (Energy `#18`, Duplicate `#24`, Lost Treasure `#36`, Hidden Treasure `#37`, The Pillar `#38`, Golden `#39`) form a complete exclusion clique. Revealing any one sets the other five to 0% on that Wand. In addition, the four Treasure spawners (`#36`–`#39`) ban Collection (`#35`) below them, and Duplicate (`#24`) SoftBans 15 killers and disablers below it.',
+              '**Displacers Clear Everything Below (exact, one-way):** Teleport Other (`#21`) and Time Warp (`#27`) are mutually exclusive, and each HardBans all 22 **Direct Damage**, **Conditional Killers**, **Status**, Duplicate (`#24`), and Collection (`#35`) Effects in lower slots. Seeing a Displacer in slot 0 eliminates every direct Beam killer below it; seeing a killer in a lower slot rules out both Displacers above it.',
+              '**Status Disablers Ban Killers Below (one-way):** Sleep (`#22`), Toxic (`#26`), and Polymorph (`#23`) each HardBan **Direct Damage** and **Conditional Killers** in lower slots (Polymorph softens Goliath `#11` and Expensive Kill `#48` to 1/3× instead of 0%). Killers can still sit above Sleep, Toxic, or Polymorph, so `Attack → Sleep` is legal while `Sleep → Attack` is forbidden.',
+              '**Damage Precedence Cascade (one-way):** **Direct Damage** (Expensive Kill `#48`, Attack `#0`, Password `#4`) HardBans **Conditional Killers**, Drain (`#25`), and The Mirror (`#28`) in lower slots (minor exceptions: Attack and Password permit The Earthquake `#49` below, Password permits Finish Off `#10` below, and Expensive Kill also bans Attack and Password below). Every **Conditional Killer** also HardBans Drain (`#25`) and The Mirror (`#28`) below it. Because bans accumulate downward, Conditional Killers, Drain, and The Mirror are strongly top-heavy (2× to 3.34× likelier in slot 0 than slot 4).',
+              '**Geometry, End-Tile, and Order Pairs:** Among **Beam Modifiers**, Reflection (`#42`) never shares a Wand with Penetration (`#40`) or Wrap (`#41`), and Short Beam (`#43`) never shares a Wand with Odd and Even (`#12`). Among **Terrain** Effects, New Shrimp (`#15`) and Teleport (`#20`) are mutually exclusive and neither can sit above Explosion (`#3`). Among **Area Damage**, Fire (`#1`), The Thorns (`#33`), and Explosion (`#3`) cannot sit above Displacers. Three single one-way pairs finish the map: Demolition (`#31`) cannot sit above The Pillar (`#38`), Instant (`#44`) cannot sit above Additional (`#29`), and Identify (`#46`) cannot sit above Forget (`#47`).',
+              '**Free-Floaters, Slot Locks, and Cap-1 Uniques:** Eight Effects have zero HardBans in either direction — Debris (`#2`), Earth Heal (`#16`), Strong Right Arm (`#17`), Left Root (`#19`), Build (`#30`), The Exit (`#32`), Savings (`#34`), and Protect (`#45`) — so their probability climbs monotonically toward slot 4 as constrained Effects drop out of the pool. Across active Wands 1–5, revealing any of the ten cap-1 unique Effects (Password, Rooster Death, Duplicate, Drain, Time Warp, The Exit, The Thorns, Identify, Forget, The Earthquake) drops its chance to 0% on your other four active Wands.',
             ],
           },
           {
             type: 'table',
-            caption: 'Deterministic deductions from revealed Wand slots',
-            headers: ['Revealed Slot', 'Guaranteed Deduction'],
+            caption: 'Rapid in-run Bayesian deduction guide using the Wand Effects groups',
+            headers: ['Observed Clue', 'Immediate Elimination (0% Probability)'],
             rows: [
               [
-                'Any 1 of [[effect:18]] Energy, [[effect:24]] Duplicate, [[effect:36]] Lost, [[effect:37]] Hidden, [[effect:38]] Pillar, [[effect:39]] Golden',
-                'The other 5 economy Effects have 0% chance on the remaining 4 slots of that Wand.',
+                'Any 1 **Economy** Effect (`#18`, `#24`, `#36`, `#37`, `#38`, `#39`)',
+                'The other 5 **Economy** Effects on every remaining slot of that Wand.',
               ],
               [
-                '[[effect:27]] Time Warp (#27) or [[effect:21]] Teleport Other (#21) in slot 0',
-                'Zero direct Beam killers, Sleep, Toxic, Polymorph, Duplicate, or Collection exist below it.',
+                'Any **Displacer** (`#21`, `#27`) in slot $k$',
+                'Other Displacer + all **Direct Damage**, **Conditional Killers**, **Status**, Duplicate, and Collection in slots $k+1\\dots 4$.',
               ],
               [
-                '[[effect:42]] Reflection (#42)',
-                'Neither [[effect:40]] Penetration (#40) nor [[effect:41]] Wrap (#41) exists on that Wand.',
+                'Sleep (`#22`), Toxic (`#26`), or Polymorph (`#23`) in slot $k$',
+                'All **Direct Damage** and **Conditional Killers** in slots $k+1\\dots 4$ (Polymorph leaves Goliath and Expensive Kill at 1/3×).',
               ],
               [
-                'Any of the 10 cap-1 unique Effects',
-                '0% chance of that Effect on any unrevealed slot of your other 4 active Wands.',
+                'Any **Direct Damage** Effect (`#0`, `#4`, `#48`) in slot $k$',
+                'All **Conditional Killers** (except Earthquake; Password permits Finish Off), Drain (`#25`), and The Mirror (`#28`) in slots $k+1\\dots 4$.',
+              ],
+              [
+                'Reflection (`#42`) anywhere on the Wand',
+                'Penetration (`#40`) and Wrap (`#41`) on all remaining slots of that Wand.',
+              ],
+              [
+                'Any of the 10 cap-1 unique Effects on an active Wand',
+                'That same Effect on every hidden slot of your other four active Wands.',
               ],
               [
                 'Slot 4 is outside the 19 non-Rooster kill/damage Effects',
-                'Forget and Haruspex +2 have exactly 0.00% chance to roll [[effect:39]] Golden (#39) on that Wand.',
+                'Golden (`#39`) on every Forget or Haruspex `+2` re-roll on that Wand (true on 68.89% of Wands).',
               ],
             ],
+          },
+          {
+            type: 'subheading',
+            text: 'Sampling Matrix',
+          },
+          {
+            type: 'paragraph',
+            text: 'The interactive atlas below renders every consequence of the algorithm with zero omissions. In **Grouped by Ban Theory** mode, the 207 HardBans and 44 SoftBans assemble into the combat precedence staircase and the 6×6 Economy square; switch to **Slot Probabilities** to compare exact per-slot rates (`S0`–`S4`), copy caps, and locks across all 50 Effects.',
+          },
+          {
+            type: 'widget',
+            widget: 'effect-sampling-matrix',
+          },
+          {
+            type: 'subheading',
+            text: 'Ban Explorer',
+          },
+          {
+            type: 'paragraph',
+            text: 'For a focused single-Effect view, pick any Effect by group below and optionally select the slot where you revealed it to see the exact upper-slot, lower-slot, and cross-Wand eliminations it triggers. Click any chip inside the ban lists to step directly to that Effect.',
           },
           {
             type: 'widget',
@@ -446,7 +533,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
             type: 'bullets',
             items: [
               '**Prefer length-2+ lanes:** Stopping on a tile directly adjacent to the Wizard hits you with hidden Explosion 10.6% of the time.',
-              '**Best overall probe (distant Animal):** Across 500 generated Zones, casting down a length-2+ lane at a non-adjacent Animal yields 13.49–14.40 bits (>91% of board-optimal) with -0.092 average Health change.',
+              '**Best overall probe (distant Animal):** Across 500 generated Zones, casting along a length-2+ lane at a non-adjacent Animal yields 13.49–14.40 bits (>91% of board-optimal) with -0.092 average Health change.',
               '**Best empty-lane probes:** Fire through Center (2, 2) (10.82–11.17 bits: tests The Earthquake, Lost Treasure, Build, Thorns, Demolition, and borders) or into an East L-corner (10.61–10.78 bits: tests Strong Right Arm, Reflection, Wrap, Build, and The Exit).',
               '**Wounded South probe:** At 5 Health, South reveals nothing extra. At 4 Health or less, firing South gains nearly 1 bit (10.79 bits) and tests Earth Heal safely.',
               '**Avoid 1-tile East 3-wall niches:** A tight U-dead-end loses 1.27–1.30 bits versus an East L-corner because Reflection cannot bend, Build cannot disconnect the tile, Thorns has no open space, and Explosion hits point-blank. Probe 3-wall niches only from 2+ tiles back.',

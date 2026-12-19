@@ -1390,3 +1390,537 @@ img[src*="/ui4.png"] {
   overflow-y: hidden;
   padding: 0.4rem 0;
 }
+
+/* ==========================================================================
+   Effect Sampling Atlas (50x50 Ban Matrix + All-50 Slot Skew Heatmap)
+   ========================================================================== */
+
+.cp-atlas-tabs,
+.cp-atlas-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.cp-atlas-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 0.9rem;
+  margin-bottom: 0.75rem;
+}
+
+.cp-atlas-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.85rem;
+  font-size: 0.76rem;
+  color: var(--cp-ink-secondary);
+}
+
+.cp-atlas-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.cp-swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.cp-atlas-readout {
+  min-height: 54px;
+  padding: 0.55rem 0.75rem;
+  margin-bottom: 0.7rem;
+  border-radius: 6px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.cp-atlas-readout-idle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  color: var(--cp-ink-muted);
+}
+
+.cp-atlas-readout-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+  font-size: 0.82rem;
+  color: var(--cp-ink);
+}
+
+.cp-atlas-eff-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.cp-atlas-arrow {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cp-ink-muted);
+}
+
+.cp-atlas-readout-detail {
+  font-size: 0.78rem;
+  color: var(--cp-ink-secondary);
+  line-height: 1.4;
+}
+
+.cp-atlas-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cp-atlas-pill-danger {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.cp-atlas-pill-coral {
+  background: #ffedd5;
+  color: #9a3412;
+  border: 1px solid #fdba74;
+}
+
+.cp-atlas-pill-warn {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.cp-atlas-pill-safe {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.cp-atlas-pill-muted {
+  background: var(--cp-bg);
+  color: var(--cp-ink-muted);
+  border: 1px solid var(--cp-border);
+}
+
+.cp-atlas-unlock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+  padding: 0.14rem 0.48rem;
+  border-radius: 4px;
+  border: 1px solid var(--cp-border-strong);
+  background: var(--cp-bg);
+  color: var(--cp-ink-secondary);
+  font-size: 0.72rem;
+  font-family: var(--sl-font);
+  cursor: pointer;
+}
+
+.cp-atlas-unlock:hover {
+  border-color: var(--cp-accent);
+  color: var(--cp-accent);
+}
+
+.cp-atlas-svg-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+}
+
+.cp-atlas-svg {
+  width: 100%;
+  max-width: 680px;
+  height: auto;
+  display: block;
+}
+
+.cp-atlas-axis-title {
+  font-family: var(--sl-font);
+  font-size: 10.5px;
+  font-weight: 600;
+  fill: #6b6356;
+  letter-spacing: 0.03em;
+}
+
+.cp-atlas-group-label {
+  font-family: var(--sl-font);
+  font-size: 10px;
+}
+
+.cp-atlas-id-tick {
+  font-family: var(--sl-font-mono);
+  font-size: 9.5px;
+  fill: #6b6356;
+}
+
+.cp-atlas-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin-top: 0.7rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--cp-border);
+}
+
+@media (max-width: 560px) {
+  .cp-atlas-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cp-atlas-group-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 5px;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-bg);
+  color: var(--cp-ink-secondary);
+  font-size: 0.76rem;
+  font-weight: 500;
+  font-family: var(--sl-font);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.cp-atlas-group-chip:hover {
+  border-color: var(--cp-border-strong);
+  color: var(--cp-ink);
+}
+
+.cp-atlas-group-chip.active {
+  background: var(--cp-accent);
+  border-color: var(--cp-accent);
+  color: #ffffff;
+}
+
+.cp-atlas-group-chip.active .cp-atlas-group-dot {
+  box-shadow: 0 0 0 1.5px #ffffff;
+}
+
+.cp-atlas-group-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.cp-atlas-table-wrap {
+  max-height: 560px;
+  overflow-y: auto;
+}
+
+.cp-atlas-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.45rem 0.48rem;
+  font-size: 0.7rem;
+}
+
+.cp-atlas-table td {
+  padding: 0.38rem 0.48rem;
+  font-size: 0.78rem;
+  vertical-align: middle;
+}
+
+.cp-atlas-eff-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  white-space: nowrap;
+}
+
+.cp-cap-pill {
+  display: inline-block;
+  padding: 0.08rem 0.38rem;
+  border-radius: 4px;
+  font-family: var(--sl-font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.cp-cap-1 {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.cp-cap-2 {
+  background: var(--cp-surface);
+  color: var(--cp-ink-secondary);
+}
+
+.cp-cap-3 {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.cp-atlas-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.22rem;
+}
+
+.cp-mini-tag {
+  display: inline-block;
+  padding: 0.05rem 0.32rem;
+  border-radius: 3px;
+  font-family: var(--sl-font-mono);
+  font-size: 0.67rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cp-tag-lock {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.cp-tag-k6 {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.cp-tag-g4 {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.cp-tag-free {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+.cp-atlas-dash {
+  color: var(--cp-ink-muted);
+}
+
+.cp-heat-cell {
+  text-align: center;
+  font-family: var(--sl-font-mono);
+  font-size: 0.72rem;
+  min-width: 38px;
+  border-left: 1px solid rgba(255, 255, 255, 0.55);
+}
+
+.cp-atlas-footnote {
+  margin-top: 0.65rem;
+  font-size: 0.76rem;
+  color: var(--cp-ink-muted);
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   Upgraded Wand Ban Graph Explorer (Group Icon Picker + Slot Strip)
+   ========================================================================== */
+
+.cp-explorer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.cp-explorer-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.cp-icon-picker {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 0.3rem;
+  padding: 0.5rem;
+  border-radius: 6px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  margin-bottom: 0.85rem;
+}
+
+@media (max-width: 560px) {
+  .cp-icon-picker {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.cp-icon-pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding: 2px 2px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-bg);
+  cursor: pointer;
+  transition: border-color 0.12s ease, transform 0.1s ease, background 0.12s ease;
+}
+
+.cp-icon-pick:hover {
+  border-color: var(--cp-accent);
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+
+.cp-icon-pick.active {
+  border: 2px solid var(--cp-accent);
+  background: var(--cp-accent-bg);
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.15);
+}
+
+.cp-icon-pick-bar {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 2px;
+  height: 2.5px;
+  border-radius: 2px;
+  opacity: 0.85;
+}
+
+.cp-explorer-card {
+  padding: 0.75rem 0.85rem;
+  border-radius: 6px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-accent-border);
+  margin-bottom: 0.85rem;
+}
+
+.cp-explorer-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+}
+
+.cp-slot-strip {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--cp-border);
+}
+
+.cp-slot-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.77rem;
+  color: var(--cp-ink-secondary);
+  margin-bottom: 0.45rem;
+}
+
+.cp-slot-strip-hint {
+  font-size: 0.73rem;
+  color: var(--cp-ink-muted);
+}
+
+.cp-slot-bars {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.38rem;
+}
+
+@media (max-width: 560px) {
+  .cp-slot-bars {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.cp-slot-bar-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  padding: 0.35rem 0.45rem;
+  border-radius: 5px;
+  border: 1px solid var(--cp-border);
+  background: var(--cp-bg);
+  text-align: left;
+  font-family: var(--sl-font);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.cp-slot-bar-btn:hover:not(:disabled) {
+  border-color: var(--cp-accent);
+}
+
+.cp-slot-bar-btn.active {
+  border-color: var(--cp-accent);
+  background: var(--cp-accent-bg);
+}
+
+.cp-slot-bar-btn.locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cp-slot-bar-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--cp-ink-muted);
+}
+
+.cp-slot-bar-track {
+  display: block;
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--cp-surface);
+  overflow: hidden;
+}
+
+.cp-slot-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--cp-accent);
+  border-radius: 3px;
+}
+
+.cp-slot-bar-val {
+  font-family: var(--sl-font-mono);
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--cp-ink);
+}
+
+.cp-chip-btn {
+  cursor: pointer;
+  font-family: var(--sl-font);
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.cp-chip-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(0.96);
+}

@@ -7,7 +7,7 @@ export const EFFECTS: readonly EffectEntry[] = [
     nameEn: 'Attack',
     textPt: 'Bate os animais.',
     textEn: 'Hits animals.',
-    category: 'Offense',
+    category: 'Direct Damage',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Deals 1 damage to every Animal and Scarecrow along the Beam, including Friends.',
@@ -42,7 +42,7 @@ export const EFFECTS: readonly EffectEntry[] = [
     nameEn: 'Fire',
     textPt: 'Bate os animais adjacentes ao raio.',
     textEn: 'Hits animals adjacent to the beam.',
-    category: 'Offense',
+    category: 'Area Damage',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Deals 1 damage to Animals and Scarecrows standing perpendicularly beside empty Beam tiles across open edges.',
@@ -83,7 +83,7 @@ export const EFFECTS: readonly EffectEntry[] = [
     nameEn: 'Debris',
     textPt: 'Bate os animais ao outro lado das paredes.',
     textEn: 'Hits animals on the other side of walls.',
-    category: 'Offense',
+    category: 'Area Damage',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Deals 1 damage to Animals and Scarecrows standing on the far side of any Wall or Lock bordering the Beam.',
@@ -124,7 +124,7 @@ for each tile in beam.tiles:
     nameEn: 'Explosion',
     textPt: 'Bate todos perto do fim.',
     textEn: 'Hits everyone near the end.',
-    category: 'Offense',
+    category: 'Area Damage',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Deals 1 damage to every actor (including the Wizard, Friends, and Scarecrows) and clears all floor Thorns inside the 3×3 area around the Beam’s end tile, ignoring Walls.',
@@ -169,7 +169,7 @@ if end exists:
     nameEn: 'Password',
     textPt: 'Duplo-bate os inimigos se tu conhece isso.',
     textEn: 'Double-hits enemies if you know this.',
-    category: 'Offense',
+    category: 'Direct Damage',
     targetScope: 'Foes Only (inimigos)',
     summary:
       'Deals 2 damage to every Foe along the Beam, but activates only if this Effect slot is already revealed before it runs.',
@@ -205,7 +205,7 @@ for each tile in beam.tiles:
     nameEn: 'Shrimp Cocktail',
     textPt: 'Mata o Camarão para curar o Bruxo.',
     textEn: 'Kills the Shrimp to heal the Wizard.',
-    category: 'Offense',
+    category: 'Conditional Killers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'When Wizard Health is below 5, kills Shrimps along the Beam and restores 1 Health (and cures Wizard Toxic) per Shrimp killed.',
@@ -278,7 +278,7 @@ for each tile in beam.tiles:
     nameEn: 'Lizard Death',
     textPt: 'Mata o Lagarto.',
     textEn: 'Kills the Lizard.',
-    category: 'Offense',
+    category: 'Conditional Killers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Kills every Lizard along the Beam immediately, regardless of Health or alignment.',
@@ -311,7 +311,7 @@ for each tile in beam.tiles:
     nameEn: 'Frog Death',
     textPt: 'Mata o Sapo.',
     textEn: 'Kills the Frog.',
-    category: 'Offense',
+    category: 'Conditional Killers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Kills every Frog along the Beam immediately, regardless of Health or alignment.',
@@ -344,7 +344,7 @@ for each tile in beam.tiles:
     nameEn: 'Rooster Death',
     textPt: 'Mata o Galo.',
     textEn: 'Kills the Rooster.',
-    category: 'Offense',
+    category: 'Conditional Killers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Kills every Rooster along the Beam immediately, dropping its Rooster Treasure if its tile is free and below the 10-cap.',
@@ -378,7 +378,7 @@ for each tile in beam.tiles:
     nameEn: 'Finish Off',
     textPt: 'Mata os animais que não tem saúde completa.',
     textEn: 'Kills animals that are not at full health.',
-    category: 'Offense',
+    category: 'Conditional Killers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Kills every Animal or Scarecrow along the Beam whose current Health is below its maximum Health.',
@@ -413,7 +413,7 @@ for each tile in beam.tiles:
     nameEn: 'Goliath',
     textPt: 'Mata os animais com mais saúde que o Bruxo.',
     textEn: 'Kills animals with more health than the Wizard.',
-    category: 'Offense',
+    category: 'Conditional Killers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Kills every Animal or Scarecrow along the Beam whose current Health is strictly greater than the Wizard’s current Health.',
@@ -448,7 +448,7 @@ for each tile in beam.tiles:
     nameEn: 'Odd and Even',
     textPt: 'Mata cada segundo animal que o raio encontra.',
     textEn: 'Kills every second animal the beam encounters.',
-    category: 'Offense',
+    category: 'Conditional Killers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Counts non-Wizard actors along the Beam in order and kills the 2nd, 4th, and every subsequent even-numbered actor.',
@@ -485,7 +485,7 @@ for each tile in beam.tiles:
     nameEn: 'Exact Target',
     textPt: 'Mata um animal se o raio acaba lá.',
     textEn: 'Kills an animal if the beam ends there.',
-    category: 'Offense',
+    category: 'Conditional Killers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Kills any Animal or Scarecrow standing on the exact final tile reached by the Beam.',
@@ -519,7 +519,7 @@ if end exists and non-Wizard actor stands on end:
     nameEn: 'Blood',
     textPt: 'Mata um animal onde alguém já morreu.',
     textEn: 'Kills an animal where someone has already died.',
-    category: 'Offense',
+    category: 'Conditional Killers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Kills every Animal or Scarecrow along the Beam currently standing on a bloodstained tile.',
@@ -554,7 +554,7 @@ if end exists and non-Wizard actor stands on end:
     nameEn: 'New Shrimp',
     textPt: 'Faz um Camarão.',
     textEn: 'Creates a Shrimp.',
-    category: 'Status',
+    category: 'Terrain',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Spawns a hostile 1-Health Shrimp on the Beam’s final tile when that tile has no living actor or fresh corpse.',
@@ -697,7 +697,7 @@ if end exists and no actor or fresh corpse on end:
     nameEn: 'Left Root',
     textPt: 'Toca esquerda: Não moves até usar varinha.',
     textEn: 'Hits left wall: You cannot move until you use a wand.',
-    category: 'Status',
+    category: 'Utility',
     targetScope: 'Wizard',
     summary:
       'When the Beam touches the West outer border and at least one active Wand still has a Charge, disables movement until you cast any Wand.',
@@ -771,7 +771,7 @@ if end exists and end was empty before cast
     nameEn: 'Teleport Other',
     textPt: 'Mova coisas para outros lugares.',
     textEn: 'Moves things to other places.',
-    category: 'Terrain',
+    category: 'Displacers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Teleports every Animal, Scarecrow, and floor Item along the Beam to random unoccupied tiles outside the Beam and not adjacent to the Wizard.',
@@ -1023,7 +1023,7 @@ else:
     nameEn: 'Time Warp',
     textPt: 'Mova coisas para próxima zona.',
     textEn: 'Moves things to the next zone.',
-    category: 'Terrain',
+    category: 'Displacers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Removes every Animal, Scarecrow, and floor Item along the Beam from the current Zone and places them in the next Zone (or Zone 1 of the next Game after Zone 5).',
@@ -1067,7 +1067,7 @@ for each item in warped_items:
     nameEn: 'The Mirror',
     textPt: 'Mata um inimigo com o mesmo tipo.',
     textEn: 'Kills an enemy of the same type.',
-    category: 'Offense',
+    category: 'Area Damage',
     targetScope: 'Foes Only (inimigos)',
     summary:
       'For each Animal touched by the Beam, kills one random other living Foe of the same species anywhere in the Zone.',
@@ -1105,7 +1105,7 @@ for each item in warped_items:
     nameEn: 'Additional',
     textPt: 'Bate inimigo quando efeito anterior acontece.',
     textEn: 'Hits an enemy when the previous effect occurs.',
-    category: 'Offense',
+    category: 'Area Damage',
     targetScope: 'Foes Only (inimigos)',
     summary:
       'Deals 1 damage to a random Foe off the current Beam tile whenever the immediately preceding Effect slot triggers, including Beam Modifiers.',
@@ -1255,7 +1255,7 @@ if edge is Open:
     nameEn: 'Thorns',
     textPt: 'Faz espinhos em espaços sem paredes.',
     textEn: 'Creates thorns in spaces with no walls.',
-    category: 'Terrain',
+    category: 'Area Damage',
     targetScope: 'Terrain & Doors',
     summary:
       'Places floor Thorns on every unoccupied Beam tile that has all four edges open. Any actor entering Thorns takes 1 damage and clears them.',
@@ -1294,7 +1294,7 @@ deal 1 dmg to actor (if non-Wizard dies, trigger source Golden)`,
     nameEn: 'Savings',
     textPt: 'Essa varinha pode acomodar cargas adicionais.',
     textEn: 'This wand can hold additional charges.',
-    category: 'Economy',
+    category: 'Utility',
     targetScope: 'Wands & Charges',
     summary:
       'Passive. Allows this Wand to store up to 6 Charges instead of capping at 1 when recharged by Zone Exits, Energy, or Recharge Lantern.',
@@ -1330,7 +1330,7 @@ else if wand has Savings and wand.charges < 6:
     nameEn: 'Collection',
     textPt: 'Toma o tesouro.',
     textEn: 'Takes the treasure.',
-    category: 'Economy',
+    category: 'Terrain',
     targetScope: 'Items & Economy',
     summary:
       'Immediately collects every floor Item along the Beam, including Keys, Gems, Potions, Books, and Chests.',
@@ -1753,7 +1753,7 @@ after Animal phase:
     nameEn: 'Identify',
     textPt: 'Revela o efeito pela posição do Bruxo.',
     textEn: "Reveals the effect at the Wizard's position.",
-    category: 'Economy',
+    category: 'Utility',
     targetScope: 'Wands & Charges',
     summary:
       'Reveals the hidden active Wand Effect slot matching the Wizard’s current board tile (column selects Wand 1–5, row selects slot 1–5).',
@@ -1789,7 +1789,7 @@ if active_wand[col].slot[row] is not revealed:
     nameEn: 'Forget',
     textPt: 'Muda o efeito pela posição do Bruxo.',
     textEn: "Changes the effect at the Wizard's position.",
-    category: 'Economy',
+    category: 'Utility',
     targetScope: 'Wands & Charges',
     summary:
       'Makes the Wizard forget a revealed active Wand Effect slot matching the Wizard’s current board tile, replacing it with a newly rolled hidden Effect.',
@@ -1828,7 +1828,7 @@ if active_wand[col].slot[row] is revealed:
     nameEn: 'Expensive Kill',
     textPt: 'Gema: Matar inimigo com mais de uma saúde.',
     textEn: 'Gem: Kill an enemy with more than one health.',
-    category: 'Offense',
+    category: 'Direct Damage',
     targetScope: 'Foes Only (inimigos)',
     summary:
       'Spends 1 Gem per target along the Beam to kill every Foe currently holding 2 or more Health, stopping when Gems reach 0.',
@@ -1866,7 +1866,7 @@ if active_wand[col].slot[row] is revealed:
     nameEn: 'The Earthquake',
     textPt: 'Bate todos animais se o raio toca o centro.',
     textEn: 'Hits all animals if the beam touches the center.',
-    category: 'Offense',
+    category: 'Conditional Killers',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'When the Beam passes through or ends on the center tile (column 3, row 3), deals 1 damage to every on-board Animal and Scarecrow.',
