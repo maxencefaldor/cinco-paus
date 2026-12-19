@@ -611,12 +611,10 @@ header.header {
 .cp-board-lock {
   position: absolute;
   background: #7c3aed;
-  box-shadow: 0 0 0 1px rgba(76, 29, 149, 0.55);
-  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(76, 29, 149, 0.45);
+  border-radius: 2px;
   z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  pointer-events: none;
 }
 
 .cp-board-lock-h {
@@ -627,17 +625,16 @@ header.header {
   width: 6px;
 }
 
-.cp-board-lock-icon {
-  width: 26px;
-  height: 26px;
-  object-fit: contain;
-  image-rendering: auto;
-  flex-shrink: 0;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
-}
-
-.cp-board-lock-icon.is-vertical {
-  transform: rotate(90deg);
+.cp-board-legend-sym.cp-legend-lock-bar {
+  display: inline-block;
+  width: 22px;
+  height: 6px;
+  min-width: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: #7c3aed;
+  box-shadow: 0 0 0 1px rgba(76, 29, 149, 0.45);
 }
 
 .cp-board-door {

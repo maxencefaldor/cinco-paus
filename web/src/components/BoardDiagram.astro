@@ -93,6 +93,15 @@ function parseLegendEntry(raw: string): ParsedLegendRow {
   // Case 1: Leading [[sprite]] tokens (one or more) followed by text
   const leadingSprites: { src: string; alt: string }[] = [];
   let rest = trimmed;
+  if (rest.startsWith('[[ui:lock]]')) {
+    rest = rest.slice('[[ui:lock]]'.length).trimStart().replace(/^[-—:]\s*/, '');
+    return {
+      sprites: [],
+      symbol: '',
+      symbolClass: 'cp-legend-lock-bar',
+      textHtml: formatInlineHtml(rest),
+    };
+  }
   while (rest.startsWith('[[')) {
     const closeIdx = rest.indexOf(']]');
     if (closeIdx === -1) break;
@@ -298,7 +307,7 @@ const parsedLegend = legend.map(parseLegendEntry);
         />
       ))}
 
-      {/* Purple Locks rendered directly on tile edges with official Lock sprite */}
+      {/* Purple Locks rendered as solid purple walls on tile edges */}
       {normalizedLocks.map((edge) => (
         <span
           class:list={['cp-board-lock', edge.orientation === 'h' ? 'cp-board-lock-h' : 'cp-board-lock-v']}
@@ -308,17 +317,8 @@ const parsedLegend = legend.map(parseLegendEntry);
               : `left:${edge.leftPx - 3}px;top:${edge.topPx - 3}px;height:${CELL_PX + 6}px;`
           }
           title="Purple Lock"
-        >
-          <img
-            src={withBase(GENERATED_ASSETS.ui.lock)}
-            alt="Lock"
-            width="24"
-            height="24"
-            class:list={['cp-board-lock-icon', { 'is-vertical': edge.orientation === 'v' }]}
-            loading="lazy"
-            decoding="async"
-          />
-        </span>
+          aria-hidden="true"
+        />
       ))}
 
       {/* Outer-border Doors rendered ON the outer wall outside the 5x5 floor */}
