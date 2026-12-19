@@ -3,7 +3,7 @@
 Targets genuinely untested interactions and high-suspect assumptions in
 `crates/cinco-core/src/{ai.rs,step.rs,state.rs,artifact.rs}` without duplicating
 `m2_oracle_batch.jsonl`, `milestone2.jsonl`, `fan_quirks.jsonl`, or
-`scripts/fuzz_cases_ai_artifacts.py`:
+`scripts/fuzzer_cases_ai_and_artifacts.py`:
 
   - Group A (`rt_stk_01..06`): Friendly Animals carrying Streak Wands (`0..=9`),
     friendly-fire through the Wizard, full-HP poisoned Wizard & wounded Scarecrow
@@ -25,7 +25,7 @@ Targets genuinely untested interactions and high-suspect assumptions in
     `tc=4` Toxic / Sleep / poison cure, `FollowNextZone (19)` on asleep / `entering` /
     drained animals & `SecretDoor`, and `Shy (18)` when adjacent / vs Scarecrow / vs Friend.
 
-Zero GUI side effects; imports codec/builder exclusively from `scripts/diff_fuzzer.py`.
+Zero GUI side effects; imports codec/builder exclusively from `scripts/differential_fuzzer.py`.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from diff_fuzzer import (  # noqa: E402
+from differential_fuzzer import (  # noqa: E402
     FuzzCase,
     ItemSave,
     encode_save,

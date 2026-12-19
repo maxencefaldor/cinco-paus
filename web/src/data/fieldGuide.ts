@@ -61,7 +61,7 @@ key = (d_cur + 1, walls_key - bonus)`,
     id: 'myth-03',
     slug: 'trash-rod-front-and-upgrading-used-artifacts',
     topic: 'Artifacts',
-    title: 'Trash Rod cannot start first and upgrades recharge Artifacts',
+    title: 'Trash Rod never starts in the front Artifact slot',
     hook: 'Drafting Trash Rod first lets it stay in front with 0 Artifacts spent, and Personal Wand Savings is the sole upgrade that recharges a discarded Artifact.',
     commonBelief:
       'Because Trash Rod does not shuffle into the front slot at Game start, it can never sit in front with 0 Artifacts used. Meanwhile, upgrading a discarded Artifact at a modal should recharge it.',
@@ -145,15 +145,15 @@ allow_golden = (y < 4) and (slots[4] in GOLDEN_UNLOCK)
     actualRule:
       'Fire checks only the two perpendicular open edges from beam tiles empty of both living Animals and fresh corpses killed earlier on that cast. It can hit Animals on another arm of a Reflection or Wrap Beam, and both Fire and Debris hit inside Reflection L-corners twice for 2 damage.',
     background: [
-      'In `apply_fire_or_debris_tile`, Fire checks only `step_dir.perp()`, never straight forward or backward along the Beam axis.',
-      'Fire skips any beam tile holding a living Animal or a fresh 0-Health corpse in `killed_mask`, so an Animal killed by Slot 1 Attack still blocks perpendicular Fire from its tile. By contrast, Debris checks all four blocked edges (`Dir::ALL`), even from occupied tiles and across a Build (#30) entry wall.',
+      'In `apply_fire_or_debris_tile`, Fire checks only `step_direction.perpendicular()`, never straight forward or backward along the Beam axis.',
+      'Fire skips any beam tile holding a living Animal or a fresh 0-Health corpse in `killed_mask`, so an Animal killed by Slot 1 Attack still blocks perpendicular Fire from its tile. By contrast, Debris checks all four blocked edges (`Direction::ALL`), even from occupied tiles and across a Build (#30) entry wall.',
       'Fire does not exclude tiles belonging to another leg of the Beam and does not deduplicate targets across steps. At a Reflection L-corner, an Animal on the inside corner borders two perpendicular legs and takes 2 damage.',
     ],
     underTheHood: `// Inside apply_fire_or_debris_tile (step.rs):
 if is_fire and (non_wizard_at(pos).is_some()
    or (killed_mask & (1 << pos)) != 0):
   return false              // living actor or corpse blocks Fire
-dirs = step_dir.perp() if is_fire else ALL
+dirs = step_direction.perpendicular() if is_fire else Direction::ALL
 for dir in dirs:
   if (edge_wall(pos, dir) == Open) == is_fire
      and non_wizard_at(pos.step(dir)):
@@ -171,7 +171,7 @@ for dir in dirs:
     id: 'myth-07',
     slug: 'sleeping-ghosts-still-flee-melee',
     topic: 'Combat & AI',
-    title: 'Sleeping Ghosts still flee and Friends stay asleep',
+    title: 'Sleeping Ghosts still flee when bumped in open space',
     hook: 'Sleeping Ghosts cannot flee, sleep waking is symmetric across factions, awake Ghosts stay quiet, and waking disables Ghost fleeing for that turn.',
     commonBelief:
       'Bumping a sleeping Ghost still makes it flee unless cornered, charming a sleeping Animal wakes it, and sleeping Friends stay asleep beside Foes.',
@@ -203,7 +203,7 @@ if actor.asleep:
     id: 'myth-08',
     slug: 'demolition-only-breaks-end-wall',
     topic: 'Beams & Effects',
-    title: 'Demolition and The Pillar check only the final wall',
+    title: 'Wall-hit Effects check only the final stopping wall',
     hook: 'Both Effects trigger on every struck inner wall: stopping walls, Penetration-pierced walls, Reflection bounce walls, and Build entry walls.',
     commonBelief:
       'Demolition (Effect 31) and The Pillar (Effect 38) check only the stopping wall at the end of the Beam, ignoring Reflection bounces and Build entry walls.',
@@ -233,7 +233,7 @@ if edge is inner Wall:
     id: 'myth-09',
     slug: 'protect-and-instant-waste-each-other',
     topic: 'Beams & Effects',
-    title: 'Protect and Instant on the same Wand cancel out',
+    title: 'Instant cancels Protect on the same Wand',
     hook: 'Instant skips the current Animal phase, and Protect remains armed until the next Animal phase runs.',
     commonBelief:
       'Because Instant (Effect 44) skips the Animal phase, Protect (Effect 45) on the same Wand expires before any Foe can attack.',
@@ -348,7 +348,7 @@ if gems > 0 and other_discarded_slots exist:
     id: 'myth-14',
     slug: 'all-wand-effects-spare-friends',
     topic: 'Combat & AI',
-    title: 'Your Wand Effects spare Friends and Scarecrow',
+    title: 'Your Wand Effects never hit allied actors',
     hook: 'Only four Wand Effects restrict targeting to Foes; almost all other combat Effects hit Friends and Scarecrow too.',
     commonBelief:
       'Charmed Friends and Scarecrow are immune to your own offensive Wand Effects.',
@@ -381,7 +381,7 @@ if gems > 0 and other_discarded_slots exist:
     id: 'myth-15',
     slug: 'scarecrow-explosion-only-hits-orthogonal-foes',
     topic: 'Artifacts',
-    title: 'Scarecrow upgrades spare diagonals and trigger on kills',
+    title: 'Scarecrow Explosion hits only orthogonal Foes',
     hook: 'Explosion (45) hits all 8 neighbors including diagonals and Wizard, Treasure (46) fires only on placement, and Retaliation (47) fires only on live Wand hits.',
     commonBelief:
       'Scarecrow Upgrade 45 hits only orthogonal Foes, Upgrade 46 spawns Treasure on Scarecrow kills or death, and Upgrade 47 triggers on melee or passively.',
@@ -424,7 +424,7 @@ Upg 47 (Retaliation): hostile Streak Wand hits live Scarecrow
     ],
     underTheHood: `// Inside apply_long_hand_item (artifact.rs):
 if owned.has_upgrade(9) and item.kind == Potion:
-  state.heal_wizard(WIZARD_MAX_HP)   // Wizard -> 5 HP; 0 Animals`,
+  state.heal_wizard(WIZARD_MAX_HEALTH) // Wizard -> 5 Health; 0 Animals`,
     howToUseIt:
       'Draft Long Hand Upgrade 9 in Streak runs and save it for a Potion at 1 or 2 Health for a full recovery.',
     traceIds: ['d_art1_upg9_potion_all'],
@@ -444,8 +444,8 @@ if owned.has_upgrade(9) and item.kind == Potion:
       'Casting an unknown Wand through a Shrimp at 5 Health gives 0 negative evidence against Shrimp Cocktail. It fires only at 4 Health or less, killing one Shrimp per missing Health point.',
     ],
     underTheHood: `for pos in beam.tiles:
-  if Wizard.hp >= 5:
-    break                       // exits immediately at 5 HP
+  if Wizard.health >= 5:
+    break                       // exits immediately at 5 Health
   if Animal at pos is Shrimp:
     kill(Shrimp); heal_wizard(1); revealed = true`,
     howToUseIt:
@@ -479,7 +479,7 @@ return false   // no root and no reveal on last active Charge`,
     id: 'myth-19',
     slug: 'strong-right-arm-only-boosts-damage',
     topic: 'Combat & AI',
-    title: 'Strong Right Arm only boosts hits and resets on Exit',
+    title: 'Strong Right Arm still lets awake Ghosts flee',
     hook: 'An armed Strong Right Arm bypasses Ghost fleeing to kill open-field Ghosts and persists across Zone Exits.',
     commonBelief:
       'Strong Right Arm (Effect 17) boosts melee damage only against non-fleeing Animals, so awake Ghosts still flee, and Zone Exits clear the buff.',
@@ -494,7 +494,7 @@ return false   // no root and no reveal on last active Charge`,
     shuffle(ai_dirs)
     ghost_fled = false   // skips flee -> immediate lethal hit
   else:
-    ghost_fled = try_ghost_flee(target, wizard.pos)`,
+    ghost_fled = try_ghost_flee(target, wizard.position)`,
     howToUseIt:
       'Arm Strong Right Arm (or an Artifact Strong Arm upgrade) before leaving a cleared Zone to carry a 1-hit kill into the next Zone for a Rooster or Ghost.',
     traceIds: ['c5a_sra_melee_noncorner_ghost', 'c5b_sra_zone_exit_persist', 'd_art1_upg14_strongarm_melee'],
@@ -503,7 +503,7 @@ return false   // no root and no reveal on last active Charge`,
     id: 'myth-20',
     slug: 'wizard-toxic-matches-animal-toxic',
     topic: 'Streak Upgrades',
-    title: 'Wizard Toxic ticks every 5 turns and needs a Potion',
+    title: 'Wizard Toxic ticks every 5 turns like Animal Toxic',
     hook: 'Wizard Toxic ticks every 10 Actions, persists across Zone Exits, and is cured by any Wizard heal even at 5 Health.',
     commonBelief:
       'Hostile Wand with Toxic (#2) damages the Wizard every 5 turns, clears on Zone Exit, and requires a Potion to remove.',
@@ -515,12 +515,12 @@ return false   // no root and no reveal on last active Charge`,
     ],
     underTheHood: `function tick_wizard_toxic():
   if Wizard.toxic_counter >= 9:
-    Wizard.toxic_counter = 0; Wizard.hp -= 1   // every 10 Actions
+    Wizard.toxic_counter = 0; Wizard.health -= 1   // every 10 Actions
   else:
     Wizard.toxic_counter += 1
 
 function heal_wizard(amount):
-  Wizard.hp = min(Wizard.hp + amount, 5)
+  Wizard.health = min(Wizard.health + amount, 5)
   Wizard.poisoned = false; Wizard.toxic_counter = 0`,
     howToUseIt:
       'When poisoned at 5 Health, use any Potion, South Earth Heal, Artifact Heal upgrade, or Foe Wand with Heal beam to remove Toxic immediately.',
@@ -543,13 +543,13 @@ function heal_wizard(amount):
       'Wizard Sleep auto-runs up to 5 Animal phases and 5 timer ticks, waking early only when Wizard Health decreases. A Foe stepping adjacent does not wake the Wizard.',
     background: [
       'Because sleeping Animals wake when an awake non-Ghost opponent stands open-adjacent, players expect Wizard Sleep to behave the same way.',
-      'In live traces, a Rooster walked adjacent to the sleeping Wizard without waking it. Only on the next automatic turn, when the Rooster dealt 1 damage, did `resolve_wizard_sleep` detect `hp < hp_before` and end Sleep.',
+      'In live traces, a Rooster walked adjacent to the sleeping Wizard without waking it. Only on the next automatic turn, when the Rooster dealt 1 damage, did `resolve_wizard_sleep` detect `health < health_before` and end Sleep.',
     ],
     underTheHood: `for _ in 0..5:
-  hp_before = Wizard.hp
+  health_before = Wizard.health
   run_animal_phase()
   tick_action_counter()
-  if Wizard.hp < hp_before:
+  if Wizard.health < health_before:
     break   // no adjacency wake check`,
     howToUseIt:
       'Avoid Wand with Sleep (#4) lanes whenever multiple Foes are within five steps, because nearby Foes can surround you before the first hit wakes you.',
@@ -583,7 +583,7 @@ loop:
     id: 'myth-23',
     slug: 'rooster-drops-ignore-treasure-cap',
     topic: 'Locks & Economy',
-    title: 'Roosters and Duplicate ignore the 10-Treasure cap',
+    title: 'Rooster drops ignore the 10-Treasure per-Zone cap',
     hook: 'Every extra Treasure source in a Zone shares one counter capped at 10, including Roosters and Duplicate.',
     commonBelief:
       'The 10-Treasure limit applies only to Effects like Lost Treasure or Hidden Treasure, while Roosters, Golden, and Duplicate always spawn Items.',
@@ -691,7 +691,7 @@ export const WEIRD_SITUATIONS: readonly WeirdSituationEntry[] = [
     id: 'weird-01',
     slug: 'pass-0-friendly-fire-and-toxic-cancel',
     category: 'Combat & AI',
-    title: 'Pass-0 friendly fire, 2-pass chains, and Toxic cancels',
+    title: 'Pass-0 Animal Wand resolution order',
     hook: 'Before movement starts in Streak play, pre-Pass-0 Toxic cancels casting, hostile beams hit allies, and Hostile Pass 0 runs twice.',
     setup: [
       'Row 2 holds the Wizard, a 1-Health hostile Shrimp, and an undrained hostile Lizard with Wand with Attack behind the Shrimp.',
@@ -729,7 +729,7 @@ for friendly_phase in [false, true]:
     id: 'weird-02',
     slug: 'escape-cloak-blind-spot-new-shrimp-and-toxic',
     category: 'Artifacts',
-    title: 'Escape Cloak ignores New Shrimp and turn-5 Toxic Foes',
+    title: 'Escape Cloak skips inactive adjacent Foes',
     hook: 'Freshly spawned New Shrimps and turn-5 Toxic Foes are skipped by Escape Cloak’s adjacent-Foe count.',
     setup: [
       'The Wizard is at 3 Health with Escape Cloak (Artifact 7) in the front active slot and one awake Lizard open-adjacent.',
@@ -751,7 +751,7 @@ for actor in open_adjacent_to(Wizard):
     continue   // ignores fresh NewShrimp and tc==4 Toxic Foes
   adj_foes += 1
 trigger = (adj_foes >= 2)
-          or (has_amulet_56 and Wizard.hp == 1 and adj_foes >= 1)`,
+          or (has_amulet_56 and Wizard.health == 1 and adj_foes >= 1)`,
     takeaway:
       'Do not count a freshly spawned New Shrimp, sleeping Foe, or turn-5 Toxic Foe toward Escape Cloak, and stay out of Wand with Discard Artifact lanes when relying on it.',
     traceIds: ['stk_07', 'stk_02', 'live_g1_Turn9', 'live_TOX_1b'],
@@ -760,7 +760,7 @@ trigger = (adj_foes >= 2)
     id: 'weird-03',
     slug: 'explosion-clears-thorns-and-reveals-empty',
     category: 'Beams & Effects',
-    title: 'Explosion clears Thorns and reveals with 0 Animals hit',
+    title: 'Explosion reveals on empty Thorns with 0 Animals hit',
     hook: 'Casting an unknown Explosion Wand near floor Thorns removes every Thorns tile in the 3×3 square and reveals Explosion.',
     setup: [
       'Floor Thorns (Effect 33) sit in the middle of the Zone from an earlier turn.',
@@ -790,7 +790,7 @@ for dx in [+1, 0, -1]:
     id: 'weird-04',
     slug: 'wand-teleport-invisible-shadow',
     category: 'Combat & AI',
-    title: 'Wand with Teleport bans failed scan rays but allows caster tile',
+    title: 'Wand with Teleport keeps failed scan rays excluded',
     hook: 'Empty directions scanned before firing stay excluded from landing pools, while floor Items can still land directly under the caster.',
     setup: [
       'A hostile Frog carrying Streak Upgrade #7 (Wand with Teleport) stands in the middle of the Zone with clear lanes in several directions. The Wizard and a Chest sit on its East lane.',
@@ -849,7 +849,7 @@ for dir in ai_dirs:
     id: 'weird-06',
     slug: 'mushrooms-heal-plus-treasure-of-one-combo',
     category: 'Artifacts',
-    title: 'Mushrooms Heal heals Wizard and Scarecrow yet fires +55',
+    title: 'Mushrooms Heal bridges allies without breaking +55',
     hook: 'With Upgrades 54 and 55, one adjacent Animal heals both Wizard and Scarecrow and still drops two Treasures.',
     setup: [
       'The Wizard is at 3 Health (or poisoned) adjacent to a single Shrimp, and a wounded friendly Scarecrow also borders that Shrimp.',
@@ -870,7 +870,7 @@ else if has_upgrade(54) and tile has Wizard or Scarecrow:
   mark for +1 heal   // bridge only; not added to hit_len
 
 if reached_wizard: heal_wizard(1)
-for each reached Scarecrow: scarecrow.hp = min(hp + 1, 5)
+for each reached Scarecrow: scarecrow.health = min(scarecrow.health + 1, 5)
 if has_upgrade(55) and hit_len == 1:
   spawn_n_treasures_near(pos, 2)`,
     takeaway:
@@ -889,7 +889,7 @@ if has_upgrade(55) and hit_len == 1:
     id: 'weird-07',
     slug: 'long-hand-rooster-on-item-double-loot',
     category: 'Artifacts',
-    title: 'Long Hand Rooster Death collects both Item and drop',
+    title: 'Long Hand Rooster Death collects double loot on one tile',
     hook: 'Long Hand +8 lifts the existing floor Item first so the dying Rooster’s Treasure spawns and both are collected.',
     setup: [
       'A 4-Health Rooster stands directly on top of a floor Gem or Chest. Normally, killing a Rooster on an Item deletes its drop because the tile is occupied.',
@@ -996,9 +996,9 @@ if PersonalWand not in active:
     ],
     pseudocode: `// try_single_actor order:
 // 2b. EatCorpses (before Step 3 melee):
-if has_trait(12) and tile.blood > 0 and hp < max_hp:
+if has_trait(12) and tile.blood > 0 and health < max_health:
   tile.blood = 0
-  hp += 1
+  health += 1
   return Done
 // 3. Adjacent melee check (not reached)`,
     takeaway:
@@ -1009,7 +1009,7 @@ if has_trait(12) and tile.blood > 0 and hp < max_hp:
     id: 'weird-11',
     slug: 'foe-wand-heal-cures-wizard-toxic',
     category: 'Combat & AI',
-    title: 'Hostile Wand with Heal heals the Wizard and cures Toxic',
+    title: 'Hostile Wand with Heal cures Wizard Toxic',
     hook: 'Stepping between a hostile healer and a wounded Foe heals you by 1 Health and clears Wizard Toxic.',
     setup: [
       'The Wizard has Wizard Toxic and is missing 1 Health. Down the same row sit a wounded Lizard and an undrained Shrimp carrying Streak Upgrade #1 (Wand with Heal).',
@@ -1020,15 +1020,15 @@ if has_trait(12) and tile.blood > 0 and hp < max_hp:
     actual:
       'The Shrimp casts its healing beam down the row to heal the Lizard, and the beam also heals the Wizard by 1 Health and cures Wizard Toxic.',
     whyItHappens: [
-      'When choosing a direction, `WandHeal` checks only whether a lane holds an injured same-faction ally (`friendly == caster.friendly && hp < max_hp`).',
+      'When choosing a direction, `WandHeal` checks only whether a lane holds an injured same-faction ally (`friendly == caster.friendly && health < max_health`).',
       'When firing, `fire_animal_wand` loops over every non-entering actor on the beam and heals each by 1 Health. On the Wizard, it calls `state.heal_wizard(1)`, which also cures Toxic even at 5 Health.',
     ],
     pseudocode: `// WandHeal firing loop (ai.rs):
 for pos in beam_tiles:
   if actor at pos is Wizard:
-    heal_wizard(1)   // +1 HP and cures Wizard Toxic
+    heal_wizard(1)   // +1 Health and cures Wizard Toxic
   else if actor at pos:
-    actor.hp = min(actor.hp + 1, actor.max_hp)`,
+    actor.health = min(actor.health + 1, actor.max_health)`,
     takeaway:
       'If a weak species carries Wand with Heal during a Streak, leaving one wounded Foe in a safe lane lets you intercept the beam for free healing and Toxic cleansing.',
     traceIds: ['a5a_wand1_heal_ally', 'a5c_wand1_heal_no_wiz_los', 'a2e_wizard_toxic_earth_heal'],
@@ -1037,7 +1037,7 @@ for pos in beam_tiles:
     id: 'weird-12',
     slug: 'ghost-vs-ghost-and-acted-mask-flee-law',
     category: 'Combat & AI',
-    title: 'Ghost-vs-Ghost and acted Ghosts cannot flee melee',
+    title: 'Ghosts that already acted cannot flee melee',
     hook: 'A Ghost that moved, woke up, cast a Pass-0 Wand, or fled earlier on the same turn cannot flee again.',
     setup: [
       'Setup A: a charmed Friendly Ghost attacks an awake hostile Ghost in open space. Setup B: a hostile Ghost walks adjacent to a Friendly Frog during the Foe phase, and the Friendly Frog attacks back during the Friend phase.',
@@ -1079,7 +1079,7 @@ if target is awake Ghost:
     actual:
       'The Lizard takes 2 damage and dies immediately. Debris deals the same 2-damage double hit across two inner Walls at an L-corner, and Fire can also hit an Animal standing on the perpendicular second leg of the Beam.',
     whyItHappens: [
-      'In `apply_fire_or_debris_tile`, Fire hits along the two perpendicular open edges (`step_dir.perp()`) from every beam tile empty of living Animals and fresh `killed_mask` corpses, without deduplicating targets or excluding other legs of the Beam.',
+      'In `apply_fire_or_debris_tile`, Fire hits along the two perpendicular open edges (`step_direction.perpendicular()`) from every beam tile empty of living Animals and fresh `killed_mask` corpses, without deduplicating targets or excluding other legs of the Beam.',
       'Because (3, 1) lies perpendicular-South of (3, 0) and perpendicular-West of (4, 1), it gets hit once from each empty leg for 2 total damage.',
     ],
     pseudocode: `for (pos, step_dir) in zip(beam.tiles, beam.dirs):
@@ -1144,7 +1144,7 @@ if killed and has_golden and item_spawned:
     id: 'weird-16',
     slug: 'zone-5-victory-time-warp-carryover',
     category: 'Zones & Carryover',
-    title: 'Time Warp, Follow Next Zone, and Scarecrow +44 cross Victory',
+    title: 'Warped entities carry across Zone 5 Victory',
     hook: 'Finishing Zone 5 preserves warped Items, warped Friends, Follow Next Zone Foes, and Scarecrow +44 into Game k+1 Zone 1.',
     setup: [
       'In Zone 5 before stepping through the East Exit Door at row 2, you cast Time Warp (Effect 27) on a 5-point Chest while an upgraded Scarecrow (+44) stands alive on the board.',
@@ -1163,7 +1163,7 @@ save exit(side, pos), warped_actors, warped_items
 if streak + 1 >= 50:
   reset streak, streak_score, gems, keys = 0
 // On Game k+1 Zone 1 start:
-entrance = Door(prev_exit.side.opposite(), prev_exit.pos)
+entrance = Door(prev_exit.side.opposite(), prev_exit.position)
 materialize warped_actors and warped_items via nearest_free_tile`,
     takeaway:
       'Use Zone 5 Time Warp to carry spare Chests, Gems, or Friends into Game k+1 Zone 1 (with fresh Duplicate Wands and Long Hand Riches), and always kill hostile Trait #19 Foes before exiting Zone 5.',
@@ -1173,7 +1173,7 @@ materialize warped_actors and warped_items via nearest_free_tile`,
     id: 'weird-17',
     slug: 'haruspex-forget-plus-archive-double-reveal',
     category: 'Artifacts',
-    title: 'Haruspex Forget plus Archive reveals old and new Effects',
+    title: 'Haruspex Archive reveals both replaced Effects',
     hook: 'Haruspex +2 re-rolls only already-revealed slots, and with +3 reveals hidden copies of both the old and new Effect.',
     setup: [
       'Haruspex (Artifact 0) with Upgrade 2 (Forget) and Upgrade 3 (The Archive) is active in front.',
@@ -1209,7 +1209,7 @@ if has_upgrade(3):
     id: 'weird-18',
     slug: 'stop-beams-creates-mid-corridor-exact-target',
     category: 'Beams & Effects',
-    title: 'Stop Beams enables Exact Target and Explosion in open lanes',
+    title: 'Stop Beams enables mid-corridor Exact Target kills',
     hook: 'Trait #13 ends the Beam directly on the Animal’s tile in open space, enabling Exact Target and centering Explosion.',
     setup: [
       'A 4-Health Rooster carrying Streak Trait #13 (Beams stop here) stands in the middle of an open row with two empty tiles behind it.',
@@ -1249,7 +1249,7 @@ if cur in stop_mask:
       'In `tick_action_counter` (`step.rs`), the engine checks whether any `entering` actor is already queued at `state.entrance.tile()`.',
       'If `entrance_queued` is true, it sets `spawn_pos = state.exit.tile()`, preventing a single blocked doorway from stalling reinforcements indefinitely.',
     ],
-    pseudocode: `entrance_queued = any(a.entering and a.pos == entrance.tile
+    pseudocode: `entrance_queued = any(a.entering and a.position == entrance.tile
                       for a in actors)
 spawn_pos = exit.tile if entrance_queued else entrance.tile
 push_actor(entering Frog at spawn_pos)`,
@@ -1305,7 +1305,7 @@ push_actor(entering Frog at spawn_pos)`,
     id: 'weird-22',
     slug: 'auto-unlock-without-ever-touching-key',
     category: 'Locks & Economy',
-    title: 'Bypassing locked Treasure unlocks Locks and frees Key',
+    title: 'Bypassing a locked Treasure auto-unlocks the Zone',
     hook: 'Reaching or removing the locked Treasure before touching the Key opens every Lock and lets the Key bank for Secret Doors.',
     setup: [
       'Zone 4 holds purple Locks guarding a corner Chest plus purple shortcut Locks across the middle, while the Key sits across the room.',
@@ -1345,13 +1345,13 @@ push_actor(entering Frog at spawn_pos)`,
       'On Auto-Turn 1, the Rooster steps adjacent while the Wizard remains asleep. On Auto-Turn 2, the Rooster hits the Wizard for 1 damage, and only then does the Wizard wake up.',
     whyItHappens: [
       'Sleeping Animals check adjacency in `try_single_actor` (Step 2), whereas `resolve_wizard_sleep` (`step.rs`) has no proximity check.',
-      'It runs up to 5 loops of `run_animal_phase` and `tick_action_counter`, breaking early only if `Wizard.hp < hp_before` or the Wizard dies.',
+      'It runs up to 5 loops of `run_animal_phase` and `tick_action_counter`, breaking early only if `Wizard.health < health_before` or the Wizard dies.',
     ],
     pseudocode: `for _ in 0..5:
-  hp_before = Wizard.hp
+  health_before = Wizard.health
   run_animal_phase()
   tick_action_counter()
-  if Wizard.hp < hp_before:
+  if Wizard.health < health_before:
     break   // wakes only after losing Health`,
     takeaway:
       'Do not enter a Wand with Sleep lane assuming an approaching Foe will wake you on adjacency; you will absorb at least one hit and lose timer ticks before acting.',
@@ -1380,7 +1380,7 @@ push_actor(entering Frog at spawn_pos)`,
 // Tier 2 (if empty): exclude Wizard | ortho_adj(Wizard) | occ
 // Tier 3 (if empty): exclude Wizard | occupied
 shuffle(pool)
-target.pos = pool[0]`,
+target.position = pool[0]`,
     takeaway:
       'Use Teleport Other safely as a 1-Health escape tool: it avoids adjacent squares, extracts locked Treasures out of purple Locks, and pairs cleanly above Teleport.',
     traceIds: ['eff_o47_21_tp_other', 'adv_eff_tpother_board_full', 'adv_eff_tpother_then_tp'],

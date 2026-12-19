@@ -23,7 +23,7 @@ from typing import Any
 import numpy as np
 
 import cinco_paus
-from cinco_paus import SingleEnv, VecEnv
+from cinco_paus import Environment, VectorizedEnvironment
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 SPEC_TABLES_DIR = REPO_ROOT / "spec" / "tables"
@@ -113,7 +113,7 @@ def load_effect_names() -> dict[int, tuple[str, str]]:
 
 # ---------------------------------------------------------------------------
 # Fast lossless `.monkeystate` builder for injecting controlled states into
-# compiled Rust `SingleEnv.from_monkeystate(...)`.
+# compiled Rust `Environment.from_monkeystate(...)`.
 # ---------------------------------------------------------------------------
 _SEC0 = "40,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,5,0,0"
 _SEC4 = ",".join(["0"] * 50) + ","
@@ -154,7 +154,7 @@ def build_monkeystate(
     items: list[tuple[int, int, int]] | None = None,
     tail: int = 4,
 ) -> str:
-    """Build a valid 10-section `.monkeystate` string accepted by `SingleEnv.from_monkeystate`."""
+    """Build a valid 10-section `.monkeystate` string accepted by `Environment.from_monkeystate`."""
     hw = h_walls if h_walls is not None else _DEFAULT_H_OPEN
     vw = v_walls if v_walls is not None else _DEFAULT_V_OPEN
     if wands is None:
@@ -267,57 +267,57 @@ def bfs_dist(
     return dist
 
 
-def generate_fresh_zone(zone_idx: int, seed: int) -> SingleEnv:
+def generate_fresh_zone(zone_index: int, seed: int) -> Environment:
     """Invoke compiled Rust `zone::generate` (`0..=4`) or `zone::generate_secret` (`5`)."""
-    if zone_idx == 0:
-        return SingleEnv(seed=seed, obs_mode="belief")
-    if zone_idx < 5:
-        # Stand at (4, pos) facing East exit in zone = zone_idx - 1; Move East invokes zone::generate(zone_idx).
+    if zone_index == 0:
+        return Environment(seed=seed, observation_mode="belief")
+    if zone_index < 5:
+        # Stand at (4, pos) facing East exit in zone = zone_index - 1; Move East invokes zone::generate(zone_index).
         # Vary entrance row `seed % 5` to cover all border slots cleanly.
-        ent_pos = seed % 5
+        entrance_position = seed % 5
         raw = build_monkeystate(
             seed=seed,
-            zone=zone_idx - 1,
+            zone=zone_index - 1,
             entrance=(-1, 0),
-            exit_door=(5, ent_pos),
-            actors=[(-1, 4, ent_pos, 5)],
+            exit_door=(5, entrance_position),
+            actors=[(-1, 4, entrance_position, 5)],
         )
-        env = SingleEnv.from_monkeystate(raw, obs_mode="belief")
-        env.step(2)  # Move East through Exit
-        return env
-    # zone_idx == 5 -> Secret Room via SecretDoor (keys = 5)
-    ent_pos = seed % 5
+        environment = Environment.from_monkeystate(raw, observation_mode="belief")
+        environment.step(2)  # Move East through Exit
+        return environment
+    # zone_index == 5 -> Secret Room via SecretDoor (keys = 5)
+    entrance_position = seed % 5
     raw = build_monkeystate(
         seed=seed,
         zone=0,
         keys=5,
         entrance=(-1, 0),
         exit_door=(0, -1),
-        secret_door=(5, ent_pos),
-        actors=[(-1, 4, ent_pos, 5)],
+        secret_door=(5, entrance_position),
+        actors=[(-1, 4, entrance_position, 5)],
     )
-    env = SingleEnv.from_monkeystate(raw, obs_mode="belief")
-    env.step(2)  # Move East through SecretDoor -> generate_secret + open modal
-    env.choose_modal(0)  # Close Secret Room modal (ac 25 -> 24)
-    return env
+    environment = Environment.from_monkeystate(raw, observation_mode="belief")
+    environment.step(2)  # Move East through SecretDoor -> generate_secret + open modal
+    environment.choose_modal(0)  # Close Secret Room modal (action_counter 25 -> 24)
+    return environment
 
 
-def total_entropy_bits(env: SingleEnv) -> float:
-    probs = np.asarray(env.slot_beliefs(), dtype=np.float64)
-    mask = probs > 0.0
-    return float(-np.sum(probs[mask] * np.log2(probs[mask])))
+def total_entropy_bits(environment: Environment) -> float:
+    probabilities = np.asarray(environment.slot_beliefs(), dtype=np.float64)
+    mask = probabilities > 0.0
+    return float(-np.sum(probabilities[mask] * np.log2(probabilities[mask])))
 
 
 # ===========================================================================
 # SECTION 1: Theorem 1 — Effect Sampling Laws, Positional Skews & Deduction
 # ===========================================================================
-def analyze_theorem_1(names: dict[int, tuple[str, str]], n_hands: int = 100_000) -> dict[str, Any]:
+def verify_theorem_1(names: dict[int, tuple[str, str]], n_hands: int = 100_000) -> dict[str, Any]:
     t0 = time.perf_counter()
     batch = 10_000
     rounds = n_hands // batch
     assert rounds * batch == n_hands
 
-    # Sample `n_hands` exact fresh 5-wand hands using compiled Rust `VecEnv`.
+    # Sample `n_hands` exact fresh 5-wand hands using compiled Rust `VectorizedEnvironment`.
     slot_counts = np.zeros((5, EFFECT_COUNT), dtype=np.int64)
     wand_pos_counts = np.zeros((5, EFFECT_COUNT), dtype=np.int64)
     # Pairwise co-occurrence counts: pair_dir[e1, e2] = count where e1 in slot i, e2 in slot j with i < j.
@@ -327,9 +327,9 @@ def analyze_theorem_1(names: dict[int, tuple[str, str]], n_hands: int = 100_000)
     # Also store first 10,000 hands (50,000 wands) for Section 3 blind-fire!
     saved_hands: np.ndarray | None = None
 
-    vec = VecEnv(batch, seed=202601, obs_mode="omniscient")
+    vectorized = VectorizedEnvironment(batch, seed=202601, observation_mode="omniscient")
     for r in range(rounds):
-        _, w_obs, _, _ = vec.observe() if r == 0 else vec.reset()
+        _, w_obs, _, _ = vectorized.observe() if r == 0 else vectorized.reset()
         # w_obs shape: [batch, 5, 5, 51]; argmax over :50 gives exact effect IDs [batch, 5, 5]
         eff_ids = np.argmax(w_obs[:, :, :, :EFFECT_COUNT], axis=-1)  # [batch, 5, 5]
         if r == 0:
@@ -595,7 +595,7 @@ def is_isolated_inner_wall(hw: list[list[int]], vw: list[list[int]], x: int, y: 
     return vdeg(*v1) == 1 and vdeg(*v2) == 1
 
 
-def analyze_theorem_2(saved_hands: np.ndarray, n_zones: int = 500) -> dict[str, Any]:
+def verify_theorem_2(saved_hands: np.ndarray, n_zones: int = 500) -> dict[str, Any]:
     """Compute exact Shannon EIG(a) = H(belief) - E[H(belief')] across 500 fresh Zones 0..=4."""
     t0 = time.perf_counter()
     # We evaluate exact Monte Carlo EIG across `n_zones` fresh Zones (100 per Zone 0..=4).
@@ -684,17 +684,17 @@ def analyze_theorem_2(saved_hands: np.ndarray, n_zones: int = 500) -> dict[str, 
                 actors=[(actors_base[0][0], actors_base[0][1], actors_base[0][2], hp_init)] + actors_base[1:],
                 items=items_base,
             )
-            base_env = SingleEnv.from_monkeystate(raw, obs_mode="belief")
-            h0 = total_entropy_bits(base_env)
+            base_environment = Environment.from_monkeystate(raw, observation_mode="belief")
+            h0 = total_entropy_bits(base_environment)
             for w in w_list:
-                sim = base_env.copy()
+                sim = base_environment.copy()
                 _, w_obs, _, _, _, _, info = sim.step(4 + w * 4 + cast_dir)
                 h1 = total_entropy_bits(sim)
                 ig = max(0.0, h0 - h1)
                 rev = int(np.sum(w_obs[w, :, 50] > 0.5))
                 eigs.append(ig)
                 revs.append(rev)
-                hp_ds.append(int(info["hp"]) - hp_init)
+                hp_ds.append(int(info["health"]) - hp_init)
                 if rev == 0:
                     dud_igs.append(ig)
         return (
@@ -897,7 +897,7 @@ def analyze_theorem_2(saved_hands: np.ndarray, n_zones: int = 500) -> dict[str, 
 # ===========================================================================
 # SECTION 3: Theorem 3 — Blind-Fire vs. Melee Risk-Reward (50,000 casts/species)
 # ===========================================================================
-def analyze_theorem_3(saved_hands: np.ndarray) -> dict[str, Any]:
+def verify_theorem_3(saved_hands: np.ndarray) -> dict[str, Any]:
     """Exact simulation of 50,000 fresh-prior blind-fire casts point-blank per Animal species."""
     t0 = time.perf_counter()
     # saved_hands has shape [10_000, 5, 5] -> 50,000 exact fresh wands!
@@ -958,12 +958,12 @@ def analyze_theorem_3(saved_hands: np.ndarray) -> dict[str, Any]:
                     wands=w_specs,
                     actors=[(-1, 1, 1, hp_init), (sp_idx, 2, 1, sp_hp)],
                 )
-                base_env = SingleEnv.from_monkeystate(raw, obs_mode="omniscient")
+                base_environment = Environment.from_monkeystate(raw, observation_mode="omniscient")
                 for w in range(5):
                     w_effs = hand[w]
-                    sim = base_env.copy()
+                    sim = base_environment.copy()
                     b_post, w_post, _, _, _, _, info = sim.step(4 + w * 4 + 2)  # Cast wand `w` East at Animal (2,1)
-                    hp_after = int(info["hp"])
+                    hp_after = int(info["health"])
                     hp_lost = hp_init - hp_after
                     hp_loss_turn1_sum += hp_lost
 
@@ -1081,7 +1081,7 @@ def analyze_theorem_3(saved_hands: np.ndarray) -> dict[str, Any]:
 # ===========================================================================
 # SECTION 4: Theorem 4 — Bipartite Parity Conservation & Turn-Wasting
 # ===========================================================================
-def analyze_theorem_4(n_zones: int = 10_000) -> dict[str, Any]:
+def verify_theorem_4(n_zones: int = 10_000) -> dict[str, Any]:
     """Verify bipartite parity conservation & dud-charge HP savings across 10,000 real Zones."""
     t0 = time.perf_counter()
     per_zone = n_zones // 5
@@ -1114,7 +1114,7 @@ def analyze_theorem_4(n_zones: int = 10_000) -> dict[str, Any]:
         use_parity_flip: bool,
         seed: int,
     ) -> int:
-        """Simulate exact 1-on-1 encounter in Rust `SingleEnv`; returns Wizard HP lost."""
+        """Simulate exact 1-on-1 encounter in Rust `Environment`; returns Wizard health lost."""
         raw = build_monkeystate(
             seed=seed,
             zone=0,
@@ -1124,13 +1124,13 @@ def analyze_theorem_4(n_zones: int = 10_000) -> dict[str, Any]:
             wands=[dud_wand] * 6,
             actors=[(-1, wiz_pos[0], wiz_pos[1], 5), (anim_kind, anim_pos[0], anim_pos[1], ANIMAL_HP[anim_kind])],
         )
-        env = SingleEnv.from_monkeystate(raw, obs_mode="omniscient")
+        environment = Environment.from_monkeystate(raw, observation_mode="omniscient")
         flipped = False
         for _ in range(30):
-            s = env.summary()
-            if s["outcome"] != "Playing":
+            summary = environment.summary()
+            if summary["outcome"] != "Playing":
                 break
-            b, _, _, _ = env.observe("omniscient")
+            b, _, _, _ = environment.observe("omniscient")
             # Find animal position
             apos = None
             for y in range(5):
@@ -1142,14 +1142,14 @@ def analyze_theorem_4(n_zones: int = 10_000) -> dict[str, Any]:
                     break
             if apos is None:
                 break  # Animal killed!
-            wx, wy = s["wizard_pos"]
+            wx, wy = summary["wizard_position"]
             dists = bfs_dist(hw, vw, apos, allow_locks=False)
             d_cur = dists[wx][wy]
             if d_cur == 1:
                 # Adjacent: melee strike!
                 for d, (dx, dy) in enumerate(DIR_DELTAS):
                     if (wx + dx, wy + dy) == apos and edge_kind(hw, vw, wx, wy, d) == 0:
-                        env.step(d)
+                        environment.step(d)
                         break
             elif use_parity_flip and not flipped and d_cur == 2:
                 # Burn 1 dud wand charge in any legal direction to flip parity 0 -> 1!
@@ -1157,7 +1157,7 @@ def analyze_theorem_4(n_zones: int = 10_000) -> dict[str, Any]:
                     if edge_kind(hw, vw, wx, wy, d) == 0:
                         nx, ny = wx + DIR_DELTAS[d][0], wy + DIR_DELTAS[d][1]
                         if 0 <= nx < 5 and 0 <= ny < 5:
-                            env.step(4 + 0 * 4 + d)
+                            environment.step(4 + 0 * 4 + d)
                             flipped = True
                             break
             else:
@@ -1172,15 +1172,15 @@ def analyze_theorem_4(n_zones: int = 10_000) -> dict[str, Any]:
                             best_d = d
                 if best_d is None:
                     break
-                env.step(best_d)
-        return 5 - int(env.summary()["hp"])
+                environment.step(best_d)
+        return 5 - int(environment.summary()["health"])
 
     for z in range(5):
         for k in range(per_zone):
             seed = 30_000 + z * 5_000 + k
-            env = generate_fresh_zone(z, seed)
-            b, _, _, _ = env.observe("omniscient")
-            wx, wy = env.summary()["wizard_pos"]
+            environment = generate_fresh_zone(z, seed)
+            b, _, _, _ = environment.observe("omniscient")
+            wx, wy = environment.summary()["wizard_position"]
             w_par = (wx + wy) & 1
 
             # Inspect all Lizard (2) and Frog (3) spawns
@@ -1246,7 +1246,7 @@ def analyze_theorem_4(n_zones: int = 10_000) -> dict[str, Any]:
 # ===========================================================================
 # SECTION 5: Theorem 5 — 10-Treasure Cap, `extra_deck` Bag & Gem Shadow Price
 # ===========================================================================
-def analyze_theorem_5(n_sims: int = 100_000) -> dict[str, Any]:
+def verify_theorem_5(n_sims: int = 100_000) -> dict[str, Any]:
     """Exact analytical + Monte Carlo verification of extra_deck bag variance & card counting."""
     t0 = time.perf_counter()
     rng = np.random.default_rng(202605)
@@ -1321,7 +1321,7 @@ def analyze_theorem_5(n_sims: int = 100_000) -> dict[str, Any]:
 # ===========================================================================
 # SECTION 6: Theorem 6 — Procedural Zone 1-5 & Secret Room Atlas (10,000 each)
 # ===========================================================================
-def analyze_theorem_6(n_per_zone: int = 10_000) -> dict[str, Any]:
+def verify_theorem_6(n_per_zone: int = 10_000) -> dict[str, Any]:
     """Generate 10,000 exact Zones for each of Zone 1..=5 + Secret Room via Rust."""
     t0 = time.perf_counter()
     zone_names = ("Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5", "Secret Room")
@@ -1364,7 +1364,7 @@ def analyze_theorem_6(n_per_zone: int = 10_000) -> dict[str, Any]:
             locks[k] = nl
 
             # Positions: Wizard, Key (ch 13), Locked Treasure (ch 30), Exit tile (ch 28)
-            wiz = summ["wizard_pos"]
+            wiz = summ["wizard_position"]
             key_pos = wiz
             tr_pos = wiz
             ex_pos = wiz
@@ -1581,7 +1581,7 @@ def main() -> None:
     print("=" * 78)
 
     # --- Theorem 1 ---
-    r1 = analyze_theorem_1(names, n_hands=100_000)
+    r1 = verify_theorem_1(names, n_hands=100_000)
     print(f"\n[Theorem 1] Effect Sampling Laws (N={r1['n_hands']:,} hands = {r1['total_wands']:,} wands, {r1['elapsed_s']:.2f}s)")
     print(f"  HARDBAN: {r1['hb_edges']} directed edges ({r1['hb_sym_pairs']} symmetric pairs, {r1['hb_asym_edges']} strictly asymmetric)")
     print(f"  SOFTBAN: {r1['sb_edges']} directed edges ({r1['sb_sym_pairs']} symmetric pairs, {r1['sb_asym_edges']} strictly asymmetric, shadowed={r1['sb_shadowed']})")
@@ -1627,7 +1627,7 @@ def main() -> None:
         print(f"      #{e:02d} {names[e][0]:16s}: {p*100:.2f}%")
 
     # --- Theorem 2 ---
-    r2 = analyze_theorem_2(r1["saved_hands"], n_zones=500)
+    r2 = verify_theorem_2(r1["saved_hands"], n_zones=500)
     print(f"\n[Theorem 2] Information-Theoretic Optimal Scouting (N={r2['n_zones_turn1']} Zones 0..=4, {r2['elapsed_s']:.2f}s)")
     print(f"  Turn-1 Optimal Cast EIG: {r2['turn1_opt_eig_mean']:.3f} bits vs Random Legal Cast: {r2['turn1_rand_eig_mean']:.3f} bits (+{r2['turn1_gain_over_rand']:.3f} bits)")
     print(f"  Turn-1 Optimal EIG by Zone 1..5: {[round(r2['turn1_by_zone'][z], 3) for z in range(5)]}")
@@ -1643,7 +1643,7 @@ def main() -> None:
             )
 
     # --- Theorem 3 ---
-    r3 = analyze_theorem_3(r1["saved_hands"])
+    r3 = verify_theorem_3(r1["saved_hands"])
     print(f"\n[Theorem 3] Blind-Fire vs. Melee Risk-Reward ({r3['elapsed_s']:.2f}s)")
     for geom in ("open_hp5", "open_hp4", "backed_hp5"):
         print(f"\n  Arena: {geom}")
@@ -1658,7 +1658,7 @@ def main() -> None:
             )
 
     # --- Theorem 4 ---
-    r4 = analyze_theorem_4(n_zones=10_000)
+    r4 = verify_theorem_4(n_zones=10_000)
     print(f"\n[Theorem 4] Bipartite Parity Conservation (N={r4['n_zones']:,} Zones, {r4['elapsed_s']:.2f}s)")
     print(f"  Even-parity (unfavorable) spawns: Lizard={r4['p_even_lizard']*100:.2f}% ({r4['even_spawns']['Lizard']}/{r4['total_spawns']['Lizard']}), Frog={r4['p_even_frog']*100:.2f}% ({r4['even_spawns']['Frog']}/{r4['total_spawns']['Frog']}), Combined={r4['p_even_all']*100:.2f}%")
     print(f"  Even-parity rate by Zone 1..5: {[round(r4['p_even_by_zone'][z]*100, 2) for z in range(5)]}%")
@@ -1672,7 +1672,7 @@ def main() -> None:
             )
 
     # --- Theorem 5 ---
-    r5 = analyze_theorem_5(n_sims=100_000)
+    r5 = verify_theorem_5(n_sims=100_000)
     print(f"\n[Theorem 5] extra_deck Bag Variance & Gem Shadow Price (N={r5['n_sims']:,}, {r5['elapsed_s']:.2f}s)")
     print(f"  Stages 1-2 (direct score): 5-bag E={r5['mc_s5_12_mean']:.4f} (exact 10.000), Var={r5['mc_s5_12_var']:.4f} (exact 3.000 vs iid 15.000); 10-cap E={r5['mc_s10_12_mean']:.4f} (exact 20.000), Var={r5['mc_s10_12_var']:.4f} (exact 6.000)")
     print(f"  Stage 3 (5 maxed, Gem=2.0): 5-bag E={r5['mc_s5_3_mean']:.4f} (exact 11.250), Var={r5['mc_s5_3_var']:.4f} (exact 2.6875 vs iid 13.4375); 10-cap E={r5['mc_s10_3_mean']:.4f} (exact 22.500), Var={r5['mc_s10_3_var']:.4f} (exact 5.375)")
@@ -1681,7 +1681,7 @@ def main() -> None:
         print(f"    seen m={row['m']}, chests k={row['k']} -> P(next=Chest)={row['p_next_chest']*100:6.2f}% | E_12={row['e_next_s12']:.3f} | E_3={row['e_next_s3']:.3f}")
 
     # --- Theorem 6 ---
-    r6 = analyze_theorem_6(n_per_zone=10_000)
+    r6 = verify_theorem_6(n_per_zone=10_000)
     print(f"\n[Theorem 6] Procedural Zone 1-5 & Secret Room Atlas (N=10,000 each = 60,000 Zones, {r6['elapsed_s']:.2f}s)")
     for z in range(6):
         a = r6["atlas"][z]

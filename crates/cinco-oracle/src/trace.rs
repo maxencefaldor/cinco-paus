@@ -12,7 +12,7 @@ use thiserror::Error;
 /// Cardinal direction on the 5×5 `Zone` grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Dir {
+pub enum Direction {
     North,
     South,
     East,
@@ -24,17 +24,27 @@ pub enum Dir {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Action {
     /// Swipe the `Wizard` one tile (or melee-bump an adjacent `Animal` / exit `Door`).
-    Move { dir: Dir },
-    /// Fire `Wand` `wand` (`0..=4`, or `5` with *Varinha Pessoal*) in direction `dir`.
-    Cast { wand: u8, dir: Dir },
+    Move {
+        #[serde(rename = "dir")]
+        direction: Direction,
+    },
+    /// Fire `Wand` `wand` (`0..=4`, or `5` with *Varinha Pessoal*) in `direction`.
+    Cast {
+        wand: u8,
+        #[serde(rename = "dir")]
+        direction: Direction,
+    },
     /// Target board tile `(x, y)` with the front active `Artifact`.
     UseArtifactTile { x: u8, y: u8 },
     /// Target `Wand` `0..5` with `RechargeLantern`.
     UseArtifactWand { wand: u8 },
     /// Target owned `Artifact` slot `0..5` with `TrashRod` or `Trocar`.
     UseArtifactSlot { slot: u8 },
-    /// Cast `PersonalWand` (`wands[5]`) in direction `dir`.
-    CastPersonalWand { dir: Dir },
+    /// Cast `PersonalWand` (`wands[5]`) in `direction`.
+    CastPersonalWand {
+        #[serde(rename = "dir")]
+        direction: Direction,
+    },
     /// Select option `choice` (`0..=2`) in an open modal.
     ChooseModal { choice: u8 },
 }

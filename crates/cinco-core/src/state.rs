@@ -4,8 +4,8 @@
 //! All field and type names follow the strict one-name-per-concept glossary in `AGENTS.md`.
 
 use crate::{
-    Animal, AnimalUpgrade, Artifact, Dir, Door, Effect, Item, MonkeyRng, Outcome, Pos, TILE_COUNT,
-    WallKind,
+    Animal, AnimalUpgrade, Artifact, Direction, Door, Effect, Item, MonkeyRng, Outcome, Position,
+    TILE_COUNT, WallKind,
 };
 
 /// Maximum concurrent actors on a 5×5 `Zone` (1 `Wizard` + up to 24 `Animal`s).
@@ -15,7 +15,7 @@ pub const MAX_ACTORS: usize = TILE_COUNT;
 pub const MAX_ITEMS: usize = TILE_COUNT;
 
 /// Maximum `Health` of the `Wizard`.
-pub const WIZARD_MAX_HP: u8 = 5;
+pub const WIZARD_MAX_HEALTH: u8 = 5;
 
 /// Maximum extra `Treasure`s that may be spawned within a single `Zone` (`header_15_19[3]`).
 pub const MAX_EXTRA_TREASURES: u8 = 10;
@@ -66,10 +66,10 @@ impl ActorKind {
     /// Maximum `Health` for this actor archetype.
     #[must_use]
     #[inline]
-    pub const fn max_hp(self) -> u8 {
+    pub const fn max_health(self) -> u8 {
         match self {
-            Self::Wizard | Self::Scarecrow => WIZARD_MAX_HP,
-            Self::Animal(a) => a.max_hp(),
+            Self::Wizard | Self::Scarecrow => WIZARD_MAX_HEALTH,
+            Self::Animal(a) => a.max_health(),
         }
     }
 }
@@ -79,8 +79,8 @@ impl ActorKind {
 #[allow(clippy::struct_excessive_bools)]
 pub struct Actor {
     pub kind: ActorKind,
-    pub pos: Pos,
-    pub hp: u8,
+    pub position: Position,
+    pub health: u8,
     /// `extra[0] != 0` (*Dormir* / Sleep).
     pub asleep: bool,
     /// `extra[1] >= 0` (*O Tóxico* / Toxic).
@@ -98,21 +98,21 @@ pub struct Actor {
     /// `ExtraWandCharge`) or drained by `Effect::Drain`.
     pub trait_drained: bool,
     /// `true` when an anti-stall reinforcement Frog is standing in `entrance` off-board,
-    /// waiting to step onto `pos = entrance.tile()` on the next turn.
+    /// waiting to step onto `position = entrance.tile()` on the next turn.
     pub entering: bool,
     /// `extra[6]` on `Wizard`: `-1` when free, or `0..=4` / `50..=54` when rooted (*Raiz Esquerda* / Animal Root).
     pub rooted_wand: i8,
 }
 
 impl Actor {
-    /// Construct a fresh `Wizard` at `pos` with `hp`.
+    /// Construct a fresh `Wizard` at `position` with `health`.
     #[must_use]
     #[inline]
-    pub const fn wizard(pos: Pos, hp: u8) -> Self {
+    pub const fn wizard(position: Position, health: u8) -> Self {
         Self {
             kind: ActorKind::Wizard,
-            pos,
-            hp,
+            position,
+            health,
             asleep: false,
             poisoned: false,
             poison_wand: -1,
@@ -125,14 +125,14 @@ impl Actor {
         }
     }
 
-    /// Construct a fresh `Animal` at `pos` with full base `Health`.
+    /// Construct a fresh `Animal` at `position` with full base `Health`.
     #[must_use]
     #[inline]
-    pub const fn animal(kind: Animal, pos: Pos) -> Self {
+    pub const fn animal(kind: Animal, position: Position) -> Self {
         Self {
             kind: ActorKind::Animal(kind),
-            pos,
-            hp: kind.max_hp(),
+            position,
+            health: kind.max_health(),
             asleep: false,
             poisoned: false,
             poison_wand: -1,
@@ -145,14 +145,14 @@ impl Actor {
         }
     }
 
-    /// Construct a fresh friendly `Scarecrow` decoy at `pos` (`5` HP, `friendly = true`).
+    /// Construct a fresh friendly `Scarecrow` decoy at `position` (`5` Health, `friendly = true`).
     #[must_use]
     #[inline]
-    pub const fn scarecrow(pos: Pos) -> Self {
+    pub const fn scarecrow(position: Position) -> Self {
         Self {
             kind: ActorKind::Scarecrow,
-            pos,
-            hp: WIZARD_MAX_HP,
+            position,
+            health: WIZARD_MAX_HEALTH,
             asleep: false,
             poisoned: false,
             poison_wand: -1,
@@ -177,7 +177,7 @@ impl Actor {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FloorItem {
     pub kind: Item,
-    pub pos: Pos,
+    pub position: Position,
 }
 
 /// Per-tile surface hazards and stains (`tiles[pos.index()]`).
@@ -348,16 +348,16 @@ impl ArtifactState {
 
 /// Zero-cost event trace sink for executable pseudocode & debugging.
 ///
-/// Use [`NoopTrace`] in RL rollouts so every trace call compiles away completely.
+/// Use [`DiscardTrace`] in high-throughput rollouts so every trace call compiles away completely.
 pub trait Trace {
     fn on_event(&mut self, event: TraceEvent);
 }
 
-/// Zero-overhead no-op trace sink for RL training.
+/// Zero-overhead trace sink that discards all events for high-throughput training.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct NoopTrace;
+pub struct DiscardTrace;
 
-impl Trace for NoopTrace {
+impl Trace for DiscardTrace {
     #[inline]
     fn on_event(&mut self, _event: TraceEvent) {}
 }
@@ -365,20 +365,20 @@ impl Trace for NoopTrace {
 /// Structured trace events emitted during `step(...)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TraceEvent {
-    WizardMoved { from: Pos, to: Pos },
-    WizardMelee { target: Pos, damage: u8, killed: bool },
-    ItemCollected { kind: Item, pos: Pos },
+    WizardMoved { from: Position, to: Position },
+    WizardMelee { target: Position, damage: u8, killed: bool },
+    ItemCollected { kind: Item, position: Position },
     LocksOpened,
-    WandCast { wand: u8, dir: Dir, beam_len: u8 },
+    WandCast { wand: u8, direction: Direction, beam_length: u8 },
     EffectTriggered { slot: u8, effect: Effect },
-    AnimalDamaged { pos: Pos, damage: u8, killed: bool },
-    AnimalMoved { from: Pos, to: Pos },
-    AnimalAttacked { from: Pos, reflected: bool },
-    AnimalWandCast { from: Pos, upgrade: AnimalUpgrade },
+    AnimalDamaged { position: Position, damage: u8, killed: bool },
+    AnimalMoved { from: Position, to: Position },
+    AnimalAttacked { from: Position, reflected: bool },
+    AnimalWandCast { from: Position, upgrade: AnimalUpgrade },
     ArtifactUsed { artifact: Artifact },
     SecretDoorEntered,
     ModalResolved { choice: u8 },
-    ReinforcementSpawned { pos: Pos },
+    ReinforcementSpawned { position: Position },
     ZoneEntered { zone: u8 },
 }
 
@@ -387,7 +387,7 @@ pub enum TraceEvent {
 pub struct GameState {
     pub rng: MonkeyRng,
     /// Persistent in-place shuffled direction array (`[W, N, E, S]` on fresh launch).
-    pub ai_dirs: [Dir; 4],
+    pub ai_dirs: [Direction; 4],
     /// Current `Zone` index (`0..=4`).
     pub zone: u8,
     pub score: u16,
@@ -397,7 +397,7 @@ pub struct GameState {
     pub exit: Door,
     pub secret_door: Option<Door>,
     /// Coordinates of the current `Zone`'s locked `Treasure` (`None` once unlocked).
-    pub locked_treasure: Option<Pos>,
+    pub locked_treasure: Option<Position>,
     pub action_counter: u8,
     /// `header_15_19[0]`: number of anti-stall Frog reinforcements spawned in this `Zone`.
     pub reinforcements_spawned: u8,
@@ -477,18 +477,18 @@ impl GameState {
         &mut self.actors[0]
     }
 
-    /// Heal actor `idx` (`Wizard`, `Animal`, or `Scarecrow`) by `amount` (capped at its max
+    /// Heal actor `index` (`Wizard`, `Animal`, or `Scarecrow`) by `amount` (capped at its max
     /// `Health`) and cure `Toxic` (`[VERIFIED: m2_oracle_batch a2d/a2e, rt_stk_05/17/27, rt_art_18]`).
     #[inline]
-    pub fn heal_actor(&mut self, idx: usize, amount: u8) {
-        let a = &mut self.actors[idx];
-        a.hp = a.hp.saturating_add(amount).min(a.kind.max_hp());
-        a.poisoned = false;
-        a.poison_wand = -1;
-        a.toxic_counter = 0;
+    pub fn heal_actor(&mut self, index: usize, amount: u8) {
+        let actor = &mut self.actors[index];
+        actor.health = actor.health.saturating_add(amount).min(actor.kind.max_health());
+        actor.poisoned = false;
+        actor.poison_wand = -1;
+        actor.toxic_counter = 0;
     }
 
-    /// Heal the `Wizard` by `amount` (capped at `WIZARD_MAX_HP`) and cure Wizard `Toxic`
+    /// Heal the `Wizard` by `amount` (capped at `WIZARD_MAX_HEALTH`) and cure Wizard `Toxic`
     /// (`[VERIFIED: m2_oracle_batch a2d, a2e]`).
     #[inline]
     pub fn heal_wizard(&mut self, amount: u8) {
@@ -499,27 +499,31 @@ impl GameState {
     #[must_use]
     #[inline]
     pub fn animal_mask(&self) -> u32 {
-        let mut m = 0u32;
-        for a in &self.actors[1..self.actor_len as usize] {
-            if !a.entering {
-                m |= 1u32 << a.pos.index();
+        let mut mask = 0u32;
+        for actor in &self.actors[1..self.actor_len as usize] {
+            if !actor.entering {
+                mask |= 1u32 << actor.position.index();
             }
         }
-        m
+        mask
     }
 
-    /// Index of the on-board living actor at `pos`, if any.
+    /// Index of the on-board living actor at `position`, if any.
     #[must_use]
     #[inline]
-    pub fn actor_at(&self, pos: Pos) -> Option<usize> {
-        self.actors().iter().position(|a| !a.entering && a.pos == pos)
+    pub fn actor_at(&self, position: Position) -> Option<usize> {
+        self.actors()
+            .iter()
+            .position(|actor| !actor.entering && actor.position == position)
     }
 
-    /// Index of the floor `Item` at `pos`, if any.
+    /// Index of the floor `Item` at `position`, if any.
     #[must_use]
     #[inline]
-    pub fn item_at(&self, pos: Pos) -> Option<usize> {
-        self.items().iter().position(|i| i.pos == pos)
+    pub fn item_at(&self, position: Position) -> Option<usize> {
+        self.items()
+            .iter()
+            .position(|item| item.position == position)
     }
 
     /// Remove actor at `idx` preserving relative order of remaining actors.
@@ -668,9 +672,9 @@ impl GameState {
             return 0;
         }
         let mut mask = 0u32;
-        for a in &self.actors[1..self.actor_len as usize] {
-            if !a.entering && self.actor_has_trait(a, AnimalUpgrade::StopBeams) {
-                mask |= 1u32 << a.pos.index();
+        for actor in &self.actors[1..self.actor_len as usize] {
+            if !actor.entering && self.actor_has_trait(actor, AnimalUpgrade::StopBeams) {
+                mask |= 1u32 << actor.position.index();
             }
         }
         mask

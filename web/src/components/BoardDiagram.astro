@@ -74,7 +74,7 @@ function formatInlineHtml(input: string): string {
         return (
           <div class:list={['cp-board-cell', shade, { empty: isEmpty }]}>
             {isEmpty ? (
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true" />
             ) : sprite ? (
               <img
                 src={withBase(sprite.src)}

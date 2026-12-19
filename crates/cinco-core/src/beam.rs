@@ -10,7 +10,7 @@
 //! - `43` (*Raio Curto* / Short Beam): stops at the first tile containing an `Animal`,
 //!   and sets `used_short = true` **only** when the beam would have continued further (official v1.10 rule).
 
-use crate::{BOARD_SIZE, Dir, Pos, TILE_COUNT, WallKind};
+use crate::{BOARD_SIZE, Direction, Position, TILE_COUNT, WallKind};
 
 /// Wand-level `Beam` geometry modifiers (`Effect`s `40..=43` + Milestone-2 `StopBeams`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -30,7 +30,7 @@ pub struct BeamModifiers {
 
 /// Maximum number of tile entries in a traced `Beam` (every tile can be entered
 /// at most once per cardinal direction; `origin` blocks all 4 directions).
-pub const MAX_BEAM_LEN: usize = TILE_COUNT * 4;
+pub const MAX_BEAM_LENGTH: usize = TILE_COUNT * 4;
 
 /// Per-step modifier/edge event bits recorded in [`Beam::step_mods`].
 pub const STEP_PENETRATION: u8 = 1 << 0;
@@ -48,20 +48,20 @@ pub const STEP_STOPPED: u8 = 1 << 4;
 #[allow(clippy::struct_excessive_bools)]
 pub struct Beam {
     /// Ordered tiles traversed by the beam (excludes the `Wizard`'s origin tile).
-    tiles: [Pos; MAX_BEAM_LEN],
+    tiles: [Position; MAX_BEAM_LENGTH],
     /// Local travel direction upon entering each tile (`dirs[i]` corresponds to `tiles[i]`).
-    dirs: [Dir; MAX_BEAM_LEN],
+    dirs: [Direction; MAX_BEAM_LENGTH],
     /// Per-step edge/modifier bitmask (`STEP_*` constants) for the exit of `tiles[i]`.
-    step_mods: [u8; MAX_BEAM_LEN],
+    step_mods: [u8; MAX_BEAM_LENGTH],
     /// Outer border side struck leaving `tiles[i]` (via `Reflection`, `Wrap`, or `Stop`), if any.
-    step_outer: [Option<Dir>; MAX_BEAM_LEN],
-    /// Number of valid entries in `tiles` (`0..=MAX_BEAM_LEN`).
+    step_outer: [Option<Direction>; MAX_BEAM_LENGTH],
+    /// Number of valid entries in `tiles` (`0..=MAX_BEAM_LENGTH`).
     len: u8,
     /// Direction of travel at termination.
-    pub end_dir: Dir,
+    pub end_dir: Direction,
     /// Last outer border `(tile, side)` struck along the beam (including `Reflection`/`Wrap`
     /// contacts and termination, for `Effect::TheExit`, `[VERIFIED: live g001_202741_t000]`).
-    pub last_outer: Option<(Pos, Dir)>,
+    pub last_outer: Option<(Position, Direction)>,
     /// Column `x` (`0..5`) where the beam struck the North outer wall (for `Effect::Energy`).
     pub north_hit_col: Option<u8>,
     /// Bitmask of outer border sides touched along the beam (`1 << dir as u8`).
@@ -80,14 +80,14 @@ impl Beam {
     /// Traversed tiles in exact propagation order.
     #[must_use]
     #[inline]
-    pub fn tiles(&self) -> &[Pos] {
+    pub fn tiles(&self) -> &[Position] {
         &self.tiles[..self.len as usize]
     }
 
     /// Local travel direction at each traversed tile (parallel to [`Self::tiles`]).
     #[must_use]
     #[inline]
-    pub fn dirs(&self) -> &[Dir] {
+    pub fn dirs(&self) -> &[Direction] {
         &self.dirs[..self.len as usize]
     }
 
@@ -106,7 +106,7 @@ impl Beam {
     /// (`[VERIFIED: rt_cast_04, rt_cast_24, rt_cast_25]`).
     #[must_use]
     #[inline]
-    pub const fn step_outer(&self, step_idx: usize) -> Option<Dir> {
+    pub const fn step_outer(&self, step_idx: usize) -> Option<Direction> {
         if step_idx < (self.len as usize) {
             self.step_outer[step_idx]
         } else {
@@ -133,7 +133,7 @@ impl Beam {
     /// Last tile reached by the beam, if non-empty.
     #[must_use]
     #[inline]
-    pub fn end_tile(&self) -> Option<Pos> {
+    pub fn end_tile(&self) -> Option<Position> {
         if self.len == 0 {
             None
         } else {
@@ -144,16 +144,16 @@ impl Beam {
     /// Whether the beam struck outer border `side` at termination.
     #[must_use]
     #[inline]
-    pub const fn hit_outer(&self, side: Dir) -> bool {
+    pub const fn hit_outer(&self, side: Direction) -> bool {
         (self.touched_outer & (1 << (side as u8))) != 0
     }
 
     #[inline]
-    fn record_outer(&mut self, step_idx: usize, cur: Pos, side: Dir) {
+    fn record_outer(&mut self, step_idx: usize, cur: Position, side: Direction) {
         self.step_outer[step_idx] = Some(side);
         self.last_outer = Some((cur, side));
         self.touched_outer |= 1 << (side as u8);
-        if side == Dir::North {
+        if side == Direction::North {
             self.north_hit_col = Some(cur.x);
         }
     }
@@ -166,52 +166,52 @@ impl Beam {
 /// serialized border slot to `0` (`[VERIFIED: live g006_t052, g007_t022, g002_t019]`).
 #[must_use]
 #[inline]
-pub const fn edge_wall(h_walls: &[WallKind; 30], v_walls: &[WallKind; 30], pos: Pos, dir: Dir) -> WallKind {
+pub const fn edge_wall(h_walls: &[WallKind; 30], v_walls: &[WallKind; 30], pos: Position, dir: Direction) -> WallKind {
     if pos.step(dir).is_none() {
         return WallKind::Wall;
     }
     let x = pos.x as usize;
     let y = pos.y as usize;
     match dir {
-        Dir::West => v_walls[x * BOARD_SIZE + y],
-        Dir::East => v_walls[(x + 1) * BOARD_SIZE + y],
-        Dir::North => h_walls[x * (BOARD_SIZE + 1) + y],
-        Dir::South => h_walls[x * (BOARD_SIZE + 1) + (y + 1)],
+        Direction::West => v_walls[x * BOARD_SIZE + y],
+        Direction::East => v_walls[(x + 1) * BOARD_SIZE + y],
+        Direction::North => h_walls[x * (BOARD_SIZE + 1) + y],
+        Direction::South => h_walls[x * (BOARD_SIZE + 1) + (y + 1)],
     }
 }
 
 /// Step one tile in `dir`, wrapping around the 5×5 board when crossing an outer edge.
 #[must_use]
 #[inline]
-const fn wrap_step(pos: Pos, dir: Dir) -> Pos {
+const fn wrap_step(pos: Position, dir: Direction) -> Position {
     match dir {
-        Dir::West => Pos::new((pos.x + 4) % 5, pos.y),
-        Dir::East => Pos::new((pos.x + 1) % 5, pos.y),
-        Dir::North => Pos::new(pos.x, (pos.y + 4) % 5),
-        Dir::South => Pos::new(pos.x, (pos.y + 1) % 5),
+        Direction::West => Position::new((pos.x + 4) % 5, pos.y),
+        Direction::East => Position::new((pos.x + 1) % 5, pos.y),
+        Direction::North => Position::new(pos.x, (pos.y + 4) % 5),
+        Direction::South => Position::new(pos.x, (pos.y + 1) % 5),
     }
 }
 
 #[derive(Clone, Copy)]
 enum Advance {
     Step {
-        next: Pos,
-        dir: Dir,
+        next: Position,
+        dir: Direction,
         pen: bool,
         wrap: bool,
         refl: bool,
-        bounced_outer: Option<Dir>,
+        bounced_outer: Option<Direction>,
     },
     Stop {
-        outer: Option<Dir>,
+        outer: Option<Direction>,
     },
 }
 
 fn next_step(
     h_walls: &[WallKind; 30],
     v_walls: &[WallKind; 30],
-    pos: Pos,
-    dir: Dir,
+    pos: Position,
+    dir: Direction,
     mods: BeamModifiers,
 ) -> Advance {
     let blocked = !matches!(edge_wall(h_walls, v_walls, pos, dir), WallKind::Open);
@@ -232,7 +232,7 @@ fn next_step(
 
     // Priority 1: `42` Reflection — turn 90° if exactly one perpendicular edge is open.
     if mods.reflection {
-        let [p0, p1] = dir.perp();
+        let [p0, p1] = dir.perpendicular();
         let o0 = matches!(edge_wall(h_walls, v_walls, pos, p0), WallKind::Open) && pos.step(p0).is_some();
         let o1 = matches!(edge_wall(h_walls, v_walls, pos, p1), WallKind::Open) && pos.step(p1).is_some();
         if o0 ^ o1 {
@@ -291,16 +291,16 @@ fn next_step(
 pub fn trace(
     h_walls: &[WallKind; 30],
     v_walls: &[WallKind; 30],
-    origin: Pos,
-    initial_dir: Dir,
+    origin: Position,
+    initial_dir: Direction,
     mods: BeamModifiers,
     animal_mask: u32,
 ) -> Beam {
     let mut beam = Beam {
-        tiles: [origin; MAX_BEAM_LEN],
-        dirs: [initial_dir; MAX_BEAM_LEN],
-        step_mods: [0; MAX_BEAM_LEN],
-        step_outer: [None; MAX_BEAM_LEN],
+        tiles: [origin; MAX_BEAM_LENGTH],
+        dirs: [initial_dir; MAX_BEAM_LENGTH],
+        step_mods: [0; MAX_BEAM_LENGTH],
+        step_outer: [None; MAX_BEAM_LENGTH],
         len: 0,
         end_dir: initial_dir,
         last_outer: None,
@@ -329,7 +329,7 @@ pub fn trace(
 
     loop {
         let dir_bit = 1u8 << (dir as u8);
-        if (visited_dir[cur.index()] & dir_bit) != 0 || (beam.len as usize) >= MAX_BEAM_LEN {
+        if (visited_dir[cur.index()] & dir_bit) != 0 || (beam.len as usize) >= MAX_BEAM_LENGTH {
             break;
         }
         let step_idx = beam.len as usize;

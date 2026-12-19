@@ -3,14 +3,14 @@
 Provides:
   1. Self-contained lossless `.monkeystate` codec & clean state builder matching
      `crates/cinco-oracle/src/save.rs` byte-for-byte.
-  2. Exact bit-for-bit Rust parity verifier against `cinco_paus.SingleEnv` (comparing
+  2. Exact bit-for-bit Rust parity verifier against `cinco_paus.Environment` (comparing
      every gameplay field, omniscient board/wand/global tensors, and 32-bit Monkey X LCG `Seed`,
      with exact cold-boot floor-`Item` shimmer handling so zero false positives occur).
   3. Three CLI modes:
        --dry-run
            Zero-GUI validation: byte-for-byte codec roundtrip across `spec/traces/*.jsonl`,
-           verifier sanity check on historical traces, validation + simulation of every
-           synthesized adversarial case, and a CPU-only `SingleEnv` invariant fuzz loop.
+           verifier sanity check on historical traces, validation and simulation of every
+           synthesized adversarial case, and a CPU-only `Environment` invariant fuzz loop.
        --mode adversarial --suite {effects|ai_artifacts|all}
            Live GUI differential execution of adversarial suites against `CincoPaus.app`,
            logging every run to `spec/traces/fuzz_adversarial.jsonl` and any mismatch to
@@ -676,7 +676,7 @@ class FuzzCase:
 
 
 # ---------------------------------------------------------------------------
-# Exact Bit-for-Bit Parity Comparator (`cinco-core` via `cinco_paus.SingleEnv`)
+# Exact Bit-for-Bit Parity Comparator (`cinco-core` via `cinco_paus.Environment`)
 # ---------------------------------------------------------------------------
 
 
@@ -689,38 +689,41 @@ def _with_adjusted_seed(raw: str, lcg_offset: int) -> str:
     return encode_save(st)
 
 
-def step_single_env(env: cinco_paus.SingleEnv, action: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
-    """Execute one canonical `cinco_oracle::Action` dict on `SingleEnv`."""
+def step_environment(
+    environment: cinco_paus.Environment,
+    action: dict[str, Any],
+) -> tuple[list[dict[str, Any]], bool]:
+    """Execute one canonical `cinco_oracle::Action` dict on `Environment`."""
     kind = action["kind"]
     if kind == "move":
-        return env.step_trace(DIR_TO_IDX[action["dir"]])
+        return environment.step_with_trace(DIR_TO_IDX[action["dir"]])
     if kind == "cast":
         wand = action["wand"]
         if wand == 5:
-            return env.cast_personal_wand(action["dir"])
-        return env.step_trace(4 + wand * 4 + DIR_TO_IDX[action["dir"]])
+            return environment.cast_personal_wand(direction=action["dir"])
+        return environment.step_with_trace(4 + wand * 4 + DIR_TO_IDX[action["dir"]])
     if kind == "use_artifact_tile":
-        return env.use_artifact_tile(action["x"], action["y"])
+        return environment.use_artifact_tile(action["x"], action["y"])
     if kind == "use_artifact_wand":
-        return env.use_artifact_wand(action["wand"])
+        return environment.use_artifact_wand(action["wand"])
     if kind == "use_artifact_slot":
-        return env.use_artifact_slot(action["slot"])
+        return environment.use_artifact_slot(action["slot"])
     if kind == "cast_personal_wand":
-        return env.cast_personal_wand(action["dir"])
+        return environment.cast_personal_wand(direction=action["dir"])
     if kind == "choose_modal":
-        return env.choose_modal(action["choice"])
+        return environment.choose_modal(action["choice"])
     raise ValueError(f"Unknown action kind: {kind!r}")
 
 
-def compare_env_against_save(
-    env_pred: cinco_paus.SingleEnv,
+def compare_environment_against_save(
+    environment_predicted: cinco_paus.Environment,
     actual_raw: str,
     *,
     extra_seed_steps: int = 0,
 ) -> list[str]:
-    """Compare a stepped `SingleEnv` bit-for-bit against an actual post-action `.monkeystate`."""
+    """Compare a stepped `Environment` bit-for-bit against an actual post-action `.monkeystate`."""
     sa = decode_save(actual_raw)
-    pred = env_pred.summary()
+    pred = environment_predicted.summary()
     diffs: list[str] = []
 
     if sa.game is None:
@@ -737,8 +740,11 @@ def compare_env_against_save(
                 diffs.append(f"keys {pred['keys']} != {sa.meta[13]}")
         return diffs
 
-    env_actual = cinco_paus.SingleEnv.from_monkeystate(actual_raw, obs_mode="omniscient")
-    act = env_actual.summary()
+    environment_actual = cinco_paus.Environment.from_monkeystate(
+        actual_raw,
+        observation_mode="omniscient",
+    )
+    act = environment_actual.summary()
 
     pred_seed = advance_lcg(pred["seed"], extra_seed_steps) if extra_seed_steps else pred["seed"]
     if pred_seed != act["seed"]:
@@ -748,11 +754,11 @@ def compare_env_against_save(
     for key in (
         "zone",
         "score",
-        "hp",
+        "health",
         "gems",
         "keys",
         "action_counter",
-        "wizard_pos",
+        "wizard_position",
         "exit",
         "streak",
         "active_artifacts",
@@ -764,8 +770,8 @@ def compare_env_against_save(
             diffs.append(f"{key} {pred[key]!r} != {act[key]!r}")
 
     # Full spatial & global tensor check (`board[5,5,31]`, `wands[5,5,51]`, `globals[29]`, `mask[24]`).
-    pb, pw, pg, pm = env_pred.observe("omniscient")
-    ab, aw, ag, am = env_actual.observe("omniscient")
+    pb, pw, pg, pm = environment_predicted.observe("omniscient")
+    ab, aw, ag, am = environment_actual.observe("omniscient")
     if not np.array_equal(pb, ab):
         coords = np.argwhere(pb != ab)
         sample = [(int(y), int(x), int(c), float(pb[y, x, c]), float(ab[y, x, c])) for y, x, c in coords[:8]]
@@ -802,13 +808,17 @@ def verify_trace_against_core(
     cold_warped_items = len(sb.game.warped_items) if cold_boot else 0
 
     adjusted = _with_adjusted_seed(before_raw, shimmer_draws)
-    env = cinco_paus.SingleEnv.from_monkeystate(adjusted, obs_mode="omniscient")
-    zone_before = env.summary()["zone"]
+    environment = cinco_paus.Environment.from_monkeystate(adjusted, observation_mode="omniscient")
+    zone_before = environment.summary()["zone"]
     for act in actions:
-        step_single_env(env, act)
+        step_environment(environment, act)
 
-    extra_seed = cold_warped_items if (env.summary()["zone"] != zone_before and cold_warped_items > 0) else 0
-    return compare_env_against_save(env, after_raw, extra_seed_steps=extra_seed)
+    extra_seed = (
+        cold_warped_items
+        if (environment.summary()["zone"] != zone_before and cold_warped_items > 0)
+        else 0
+    )
+    return compare_environment_against_save(environment, after_raw, extra_seed_steps=extra_seed)
 
 
 # ---------------------------------------------------------------------------
@@ -887,7 +897,7 @@ def action_to_driver_cmds(state: SaveState, action: dict[str, Any], *, fast: boo
 
 
 # ---------------------------------------------------------------------------
-# Dynamic Suite Loader (supports `fuzz_cases_ai_artifacts` & `fuzz_cases_effects`)
+# Dynamic Suite Loader (`fuzzer_cases_ai_and_artifacts`, `fuzzer_cases_effects`, adversarial)
 # ---------------------------------------------------------------------------
 
 
@@ -961,19 +971,37 @@ def _load_json_cases(suite_name: str, default_family: str, *, required: bool) ->
 def load_suite(suite: str) -> list[FuzzCase]:
     cases: list[FuzzCase] = []
     if suite in ("ai_artifacts", "all"):
-        cases.extend(_load_module_cases("fuzz_cases_ai_artifacts", "ai_artifacts", required=(suite == "ai_artifacts")))
+        cases.extend(
+            _load_module_cases(
+                "fuzzer_cases_ai_and_artifacts",
+                "ai_artifacts",
+                required=(suite == "ai_artifacts"),
+            )
+        )
     if suite in ("effects", "all"):
-        cases.extend(_load_module_cases("fuzz_cases_effects", "effects", required=(suite == "effects")))
-    for name in ("redteam_cast", "redteam_ai", "redteam_streak", "redteam_artifacts"):
-        if suite in (name, "redteam"):
-            cases.extend(_load_module_cases(f"fuzz_cases_{name}", name, required=(suite == name)))
+        cases.extend(
+            _load_module_cases(
+                "fuzzer_cases_effects",
+                "effects",
+                required=(suite == "effects"),
+            )
+        )
+    adversarial_modules = {
+        "adversarial_cast": "fuzzer_cases_adversarial_cast",
+        "adversarial_ai": "fuzzer_cases_adversarial_ai",
+        "adversarial_streak": "fuzzer_cases_adversarial_streak",
+        "adversarial_artifacts": "fuzzer_cases_adversarial_artifacts",
+    }
+    for suite_name, module_name in adversarial_modules.items():
+        if suite in (suite_name, "adversarial"):
+            cases.extend(_load_module_cases(module_name, suite_name, required=(suite == suite_name)))
     if suite == "redteam_wave2":
         cases.extend(_load_json_cases("redteam_wave2", "redteam_wave2", required=True))
     return cases
 
 
 # ---------------------------------------------------------------------------
-# Policy Selection for Live Games (`random` or `SingleEnv.solve_action` / GOFAI fallback)
+# Policy Selection for Live Games (`random` or `Environment.solve_action` / GOFAI fallback)
 # ---------------------------------------------------------------------------
 
 
@@ -985,12 +1013,12 @@ def _index_to_action_dict(idx: int) -> dict[str, Any]:
 
 
 def pick_policy_action(
-    env: cinco_paus.SingleEnv,
+    environment: cinco_paus.Environment,
     state: SaveState,
     policy: str,
     rng: random.Random,
 ) -> dict[str, Any] | None:
-    """Pick the next legal canonical action for `env` under `random` or `gofai`."""
+    """Pick the next legal canonical action for `environment` under `random` or `gofai`."""
     assert state.game is not None
     g = state.game
 
@@ -1000,38 +1028,40 @@ def pick_policy_action(
         choice = rng.randrange(n_opts) if policy == "random" else 0
         return {"kind": "choose_modal", "choice": choice}
 
-    legal = env.legal_actions()
+    legal = environment.legal_actions()
     if not legal:
         return None
 
     if policy == "random":
         return _index_to_action_dict(rng.choice(legal))
 
-    # Prefer `SingleEnv.solve_action(...)` when available in `cinco-py`.
-    if hasattr(env, "solve_action"):
-        raw_act = env.solve_action()
+    # Prefer `Environment.solve_action(...)` when available in `cinco-python`.
+    if hasattr(environment, "solve_action"):
+        raw_act = environment.solve_action()
         if isinstance(raw_act, int) and raw_act in legal:
             return _index_to_action_dict(raw_act)
         if isinstance(raw_act, dict):
             ak = raw_act.get("action_kind") or raw_act.get("kind")
             if ak == "move":
-                return {"kind": "move", "dir": raw_act["dir"]}
+                return {"kind": "move", "dir": raw_act["direction"]}
             if ak == "cast":
-                return {"kind": "cast", "wand": int(raw_act["wand"]), "dir": raw_act["dir"]}
+                return {"kind": "cast", "wand": int(raw_act["wand"]), "dir": raw_act["direction"]}
             if ak == "use_artifact_tile":
-                px, py = raw_act["pos"] if "pos" in raw_act else (raw_act["x"], raw_act["y"])
+                px, py = (
+                    raw_act["position"] if "position" in raw_act else (raw_act["x"], raw_act["y"])
+                )
                 return {"kind": "use_artifact_tile", "x": int(px), "y": int(py)}
             if ak == "use_artifact_wand":
                 return {"kind": "use_artifact_wand", "wand": int(raw_act["wand"])}
             if ak == "use_artifact_slot":
                 return {"kind": "use_artifact_slot", "slot": int(raw_act["slot"])}
             if ak == "cast_personal_wand":
-                return {"kind": "cast_personal_wand", "dir": raw_act["dir"]}
+                return {"kind": "cast_personal_wand", "dir": raw_act["direction"]}
             if ak == "choose_modal":
                 return {"kind": "choose_modal", "choice": int(raw_act["choice"])}
 
-    # Clean 1-ply lookahead GOFAI fallback using zero-overhead `env.copy()`.
-    cur = env.summary()
+    # Clean 1-ply lookahead GOFAI fallback using zero-overhead `environment.copy()`.
+    cur = environment.summary()
     ex_x, ex_y = g.exit
     exit_tile = (
         0 if ex_x == -1 else (4 if ex_x == 5 else ex_x),
@@ -1040,7 +1070,7 @@ def pick_policy_action(
     best_score = -1e9
     best_idx = legal[0]
     for a_idx in legal:
-        sim = env.copy()
+        sim = environment.copy()
         _, _, _, _, _, _, info = sim.step(a_idx)
         nxt = sim.summary()
         sc = 0.0
@@ -1052,9 +1082,9 @@ def pick_policy_action(
         sc += 18.0 * (nxt["score"] - cur["score"])
         sc += 12.0 * (nxt["gems"] - cur["gems"])
         sc += 10.0 * (nxt["keys"] - cur["keys"])
-        sc -= 45.0 * max(0, cur["hp"] - nxt["hp"])
-        sc += 20.0 * max(0, nxt["hp"] - cur["hp"])
-        wx, wy = nxt["wizard_pos"]
+        sc -= 45.0 * max(0, cur["health"] - nxt["health"])
+        sc += 20.0 * max(0, nxt["health"] - cur["health"])
+        wx, wy = nxt["wizard_position"]
         sc -= 1.5 * (abs(wx - exit_tile[0]) + abs(wy - exit_tile[1]))
         if a_idx >= 4:  # Slight preference for saving wand charges when tied
             sc -= 2.0
@@ -1111,7 +1141,7 @@ def run_dry_run(suite: str, cpu_games: int, cpu_max_turns: int) -> int:
                 print(f"[FAIL] Verifier sanity divergence in {fname} {rec['id']}: {diffs}")
                 return 1
             sanity_checked += 1
-    print(f"[PASS] {sanity_checked} cold-boot historical traces verified 100% bit-for-bit via `SingleEnv`.")
+    print(f"[PASS] {sanity_checked} cold-boot historical traces verified 100% bit-for-bit via `Environment`.")
 
     print(f"\n=== 3. ADVERSARIAL SUITE VALIDATION (--suite {suite}) ===")
     cases = load_suite(suite)
@@ -1142,11 +1172,11 @@ def run_dry_run(suite: str, cpu_games: int, cpu_max_turns: int) -> int:
         # Verify action_to_driver_cmds succeeds on the first action.
         _ = action_to_driver_cmds(st, c.actions[0])
 
-        # Load into `SingleEnv` and step all actions cleanly.
-        env = cinco_paus.SingleEnv.from_monkeystate(c.before, obs_mode="omniscient")
+        # Load into `Environment` and step all actions cleanly.
+        environment = cinco_paus.Environment.from_monkeystate(c.before, observation_mode="omniscient")
         any_exec = False
         for act in c.actions:
-            _, executed = step_single_env(env, act)
+            _, executed = step_environment(environment, act)
             any_exec = any_exec or executed
         if c.expect_noop and any_exec:
             print(f"[FAIL] Case {c.id} expected no-op, but `cinco-core` executed an action")
@@ -1155,7 +1185,7 @@ def run_dry_run(suite: str, cpu_games: int, cpu_max_turns: int) -> int:
             print(f"[FAIL] Case {c.id} expected execution, but `cinco-core` rejected all actions: {c.actions}")
             return 1
         # Verify post-step observation tensors are finite.
-        b, w, g_obs, m = env.observe("omniscient")
+        b, w, g_obs, m = environment.observe("omniscient")
         if not (np.isfinite(b).all() and np.isfinite(w).all() and np.isfinite(g_obs).all()):
             print(f"[FAIL] Case {c.id} produced non-finite observation tensors")
             return 1
@@ -1165,32 +1195,32 @@ def run_dry_run(suite: str, cpu_games: int, cpu_max_turns: int) -> int:
 
     print(f"[PASS] {len(cases)} adversarial cases decoded, validated, and stepped cleanly: {by_family}")
 
-    print(f"\n=== 4. CPU-ONLY `SingleEnv` INVARIANT FUZZ LOOP ({cpu_games} games x {cpu_max_turns} turns) ===")
+    print(f"\n=== 4. CPU-ONLY `Environment` INVARIANT FUZZ LOOP ({cpu_games} games x {cpu_max_turns} turns) ===")
     py_rng = random.Random(20261214)
     total_steps = 0
     wins = 0
     losses = 0
     for gi in range(cpu_games):
-        env = cinco_paus.SingleEnv(seed=10_000 + gi * 97, obs_mode="belief")
+        environment = cinco_paus.Environment(seed=10_000 + gi * 97, observation_mode="belief")
         for _ in range(cpu_max_turns):
-            legal = env.legal_actions()
+            legal = environment.legal_actions()
             if not legal:
                 break
             act = py_rng.choice(legal)
             # Verify clone determinism on every 5th turn.
             check_clone = (total_steps % 5 == 0)
-            clone = env.copy() if check_clone else None
-            b, w, g_obs, m, _, done, info = env.step(act)
+            clone = environment.copy() if check_clone else None
+            b, w, g_obs, m, _, done, info = environment.step(act)
             if not info["executed"]:
                 print(f"[FAIL] Legal action {act} returned executed=False on game {gi}")
                 return 1
             if check_clone and clone is not None:
                 clone.step(act)
-                if clone.summary() != env.summary():
+                if clone.summary() != environment.summary():
                     print(f"[FAIL] Non-deterministic clone step on game {gi} action {act}")
                     return 1
-            sm = env.summary()
-            if not (0 <= sm["hp"] <= 5 and 0 <= sm["zone"] <= 4):
+            sm = environment.summary()
+            if not (0 <= sm["health"] <= 5 and 0 <= sm["zone"] <= 4):
                 print(f"[FAIL] Invariant violation on game {gi}: {sm}")
                 return 1
             if not (np.isfinite(b).all() and np.isfinite(w).all() and np.isfinite(g_obs).all()):
@@ -1403,7 +1433,7 @@ def run_live_games(
         for gi in range(games):
             game_id = f"live_{policy}_g{gi:03d}_{seed + gi}"
             # Start a genuinely generated CincoPaus.app Zone-1 game from the Title Menu,
-            # then re-launch once cleanly on that Zone-1 save so `ai_dirs == Dir::ALL` and
+            # then re-launch once cleanly on that Zone-1 save so `ai_dirs == Direction::ALL` and
             # Frame-1 floor-item shimmers match `full_step_parity.rs` identically.
             title_save = _make_title_menu_save(seed + gi)
             z1_save = oracle.run_driver_step(
@@ -1429,8 +1459,8 @@ def run_live_games(
             # Initialize live Rust mirror with exact cold-boot Frame-1 item shimmers.
             cold_shimmers = len(st_z1.game.items)
             cold_warped = len(st_z1.game.warped_items)
-            env = cinco_paus.SingleEnv.from_monkeystate(
-                _with_adjusted_seed(z1_save, cold_shimmers), obs_mode="omniscient"
+            environment = cinco_paus.Environment.from_monkeystate(
+                _with_adjusted_seed(z1_save, cold_shimmers), observation_mode="omniscient"
             )
             applied_warped_shimmers = False
             cur_raw = z1_save
@@ -1442,16 +1472,16 @@ def run_live_games(
                     cur_st = decode_save(cur_raw)
                     if cur_st.game is None:
                         break
-                    act = pick_policy_action(env, cur_st, policy, py_rng)
+                    act = pick_policy_action(environment, cur_st, policy, py_rng)
                     if act is None:
                         break
 
-                    zone_before = env.summary()["zone"]
-                    _, executed = step_single_env(env, act)
+                    zone_before = environment.summary()["zone"]
+                    _, executed = step_environment(environment, act)
                     if not executed:
                         break
                     extra_seed = 0
-                    if not applied_warped_shimmers and env.summary()["zone"] != zone_before and cold_warped > 0:
+                    if not applied_warped_shimmers and environment.summary()["zone"] != zone_before and cold_warped > 0:
                         extra_seed = cold_warped
                         applied_warped_shimmers = True
 
@@ -1471,7 +1501,9 @@ def run_live_games(
 
                     taken_actions.append(act)
                     total_turns += 1
-                    diffs = compare_env_against_save(env, nxt_raw, extra_seed_steps=extra_seed)
+                    diffs = compare_environment_against_save(
+                        environment, nxt_raw, extra_seed_steps=extra_seed
+                    )
                     if diffs:
                         total_divergences += 1
                         diverged_this_game = True
@@ -1538,11 +1570,11 @@ def build_parser() -> argparse.ArgumentParser:
             "effects",
             "ai_artifacts",
             "all",
-            "redteam_cast",
-            "redteam_ai",
-            "redteam_streak",
-            "redteam_artifacts",
-            "redteam",
+            "adversarial_cast",
+            "adversarial_ai",
+            "adversarial_streak",
+            "adversarial_artifacts",
+            "adversarial",
             "redteam_wave2",
         ),
         default="all",

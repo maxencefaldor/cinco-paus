@@ -3,15 +3,15 @@
 use std::time::Instant;
 
 use cinco_core::{
-    Action, Actor, Animal, Artifact, Dir, Door, Effect, FloorItem, GameState, Item, MonkeyRng,
-    NoopTrace, Outcome, OwnedArtifact, Pos, SolverConfig, Tile, TILE_COUNT, WallKind, Wand,
+    Action, Actor, Animal, Artifact, Direction, Door, Effect, FloorItem, GameState, Item, MonkeyRng,
+    DiscardTrace, Outcome, OwnedArtifact, Position, SolverConfig, Tile, TILE_COUNT, WallKind, Wand,
     WandBelief, WandSlot, choose_action, legal_actions, legal_actions_mask, sample_world, step,
 };
 
-fn blank_open_zone(zone: u8, wiz_pos: Pos, wiz_hp: u8, exit: Door) -> GameState {
+fn blank_open_zone(zone: u8, wiz_pos: Position, wiz_hp: u8, exit: Door) -> GameState {
     let mut state = GameState::new(1);
     state.zone = zone;
-    state.entrance = Door::new(Dir::West, 0);
+    state.entrance = Door::new(Direction::West, 0);
     state.exit = exit;
     state.secret_door = None;
     state.locked_treasure = None;
@@ -79,7 +79,7 @@ fn zero_cheating_proof_identical_observable_state_produces_exact_same_action() {
                 .collect();
             let act = Action::from_index(legal[step_rng.next_index(legal.len())]).unwrap();
             let pre = s1;
-            assert!(step(&mut s1, act, &mut NoopTrace));
+            assert!(step(&mut s1, act, &mut DiscardTrace));
             belief.observe_step(&pre, act, &s1);
         }
         if s1.outcome != Outcome::Playing {
@@ -90,7 +90,7 @@ fn zero_cheating_proof_identical_observable_state_produces_exact_same_action() {
         // but completely scrambled hidden unrevealed wand slots, hidden RNG, hidden decks, and `ai_dirs`!
         let mut s2 = s1;
         s2.rng = MonkeyRng::new(seed.wrapping_mul(999_983) ^ 0x5A5A_5A5A);
-        s2.ai_dirs = [Dir::South, Dir::East, Dir::North, Dir::West];
+        s2.ai_dirs = [Direction::South, Direction::East, Direction::North, Direction::West];
         s2.extra_deck = [Item::Chest, Item::Chest, Item::Chest, Item::Chest, Item::Chest];
         s2.zone_deck = [Item::Potion, Item::Potion, Item::Potion, Item::Potion, Item::Potion];
         s2.secret_zone = (s1.secret_zone + 2) % 5;
@@ -143,14 +143,14 @@ fn zero_cheating_proof_identical_observable_state_produces_exact_same_action() {
 
 #[test]
 fn tactical_melees_adjacent_shrimp_instead_of_blind_firing() {
-    let mut state = blank_open_zone(0, Pos::new(2, 2), 5, Door::new(Dir::East, 2));
-    state.push_actor(Actor::animal(Animal::Shrimp, Pos::new(3, 2)));
+    let mut state = blank_open_zone(0, Position::new(2, 2), 5, Door::new(Direction::East, 2));
+    state.push_actor(Actor::animal(Animal::Shrimp, Position::new(3, 2)));
     let belief = WandBelief::new();
 
     let res = choose_action(&state, &belief, SolverConfig::default()).expect("legal action");
     assert_eq!(
         res.action,
-        Action::Move(Dir::East),
+        Action::Move(Direction::East),
         "should melee-kill adjacent 1-HP Shrimp instead of blind-firing, got {res:?}"
     );
 }
@@ -159,7 +159,7 @@ fn tactical_melees_adjacent_shrimp_instead_of_blind_firing() {
 fn tactical_flips_even_parity_against_lizard_at_distance_two() {
     // Narrow horizontal corridor on row y = 2: Wizard at (1, 2), Lizard (2 HP) at (3, 2), Exit East (4, 2).
     // Wall off north/south of row 2 so Wizard must confront Lizard in 1-on-1 corridor!
-    let mut state = blank_open_zone(0, Pos::new(1, 2), 5, Door::new(Dir::East, 2));
+    let mut state = blank_open_zone(0, Position::new(1, 2), 5, Door::new(Direction::East, 2));
     for x in 0..5 {
         state.h_walls[x * 6 + 2] = WallKind::Wall;
         state.h_walls[x * 6 + 3] = WallKind::Wall;
@@ -167,7 +167,7 @@ fn tactical_flips_even_parity_against_lizard_at_distance_two() {
     // Wall behind Wizard at (0, 2) | (1, 2) so West is also walled — pure 1-on-1 choice:
     // Move(East) into even-parity Lizard (loses 2 HP!) vs Cast(wand, East) to flip parity (loses <= 1 HP!).
     state.v_walls[5 + 2] = WallKind::Wall;
-    state.push_actor(Actor::animal(Animal::Lizard, Pos::new(3, 2)));
+    state.push_actor(Actor::animal(Animal::Lizard, Position::new(3, 2)));
     // Make wand 0 a revealed non-damaging benign wand so parity flip is deterministic and clean!
     let benign = fill_wand(
         [
@@ -188,25 +188,25 @@ fn tactical_flips_even_parity_against_lizard_at_distance_two() {
     let belief = WandBelief::new();
     let res = choose_action(&state, &belief, SolverConfig::default()).expect("legal action");
     assert!(
-        matches!(res.action, Action::Cast { wand: 0, dir: Dir::East }),
+        matches!(res.action, Action::Cast { wand: 0, direction: Direction::East }),
         "should burn 1 dud Charge to flip even parity on d=2 Lizard instead of walking into 2-HP melee, got {res:?}"
     );
 }
 
 #[test]
 fn tactical_steps_through_zone_5_exit_for_immediate_victory() {
-    let mut state = blank_open_zone(4, Pos::new(4, 2), 4, Door::new(Dir::East, 2));
-    state.push_actor(Actor::animal(Animal::Frog, Pos::new(2, 2)));
+    let mut state = blank_open_zone(4, Position::new(4, 2), 4, Door::new(Direction::East, 2));
+    state.push_actor(Actor::animal(Animal::Frog, Position::new(2, 2)));
     state.push_item(FloorItem {
         kind: Item::Chest,
-        pos: Pos::new(0, 0),
+        position: Position::new(0, 0),
     });
     let belief = WandBelief::new();
 
     let res = choose_action(&state, &belief, SolverConfig::default()).expect("legal action");
     assert_eq!(
         res.action,
-        Action::Move(Dir::East),
+        Action::Move(Direction::East),
         "should immediately step through Zone 5 Exit for Victory, got {res:?}"
     );
     assert!(res.value > 9_000.0, "expected Victory value, got {}", res.value);
@@ -214,10 +214,10 @@ fn tactical_steps_through_zone_5_exit_for_immediate_victory() {
 
 #[test]
 fn tactical_picks_up_potion_when_wounded_at_two_hp() {
-    let mut state = blank_open_zone(1, Pos::new(2, 2), 2, Door::new(Dir::West, 0));
+    let mut state = blank_open_zone(1, Position::new(2, 2), 2, Door::new(Direction::West, 0));
     state.push_item(FloorItem {
         kind: Item::Potion,
-        pos: Pos::new(3, 2),
+        position: Position::new(3, 2),
     });
     // Zero charges so choice is clean movement.
     for w in &mut state.wands[..5] {
@@ -228,7 +228,7 @@ fn tactical_picks_up_potion_when_wounded_at_two_hp() {
     let res = choose_action(&state, &belief, SolverConfig::default()).expect("legal action");
     assert_eq!(
         res.action,
-        Action::Move(Dir::East),
+        Action::Move(Direction::East),
         "should step onto adjacent Potion at 2 HP, got {res:?}"
     );
 }
@@ -239,16 +239,16 @@ fn handles_modals_and_active_artifacts_cleanly() {
     let cfg = SolverConfig::default();
 
     // 1. Open Treasure Choice modal when wounded at 1 HP -> should choose option 0 (+2 HP)!
-    let mut s_modal = blank_open_zone(2, Pos::new(2, 2), 1, Door::new(Dir::East, 2));
+    let mut s_modal = blank_open_zone(2, Position::new(2, 2), 1, Door::new(Direction::East, 2));
     s_modal.artifacts.modal = [25, -1, -1, 0];
     let r_modal = choose_action(&s_modal, &belief, cfg).expect("modal choice");
     assert_eq!(r_modal.action, Action::ChooseModal(0));
     assert_eq!(r_modal.legal_count, 3);
-    assert!(step(&mut s_modal, r_modal.action, &mut NoopTrace));
-    assert_eq!(s_modal.wizard().hp, 3);
+    assert!(step(&mut s_modal, r_modal.action, &mut DiscardTrace));
+    assert_eq!(s_modal.wizard().health, 3);
 
     // 2. Open 5-Gem Artifact Choice modal -> picks a legal choice 0 or 1 cleanly.
-    let mut s_art = blank_open_zone(1, Pos::new(2, 2), 5, Door::new(Dir::East, 2));
+    let mut s_art = blank_open_zone(1, Position::new(2, 2), 5, Door::new(Direction::East, 2));
     s_art.artifacts.modal = [Artifact::TrashRod as i8, Artifact::LongHand as i8, -1, 0];
     s_art.artifacts.pending_offer = Some((Artifact::TrashRod, Artifact::LongHand));
     let r_art = choose_action(&s_art, &belief, cfg).expect("artifact modal choice");
@@ -257,11 +257,11 @@ fn handles_modals_and_active_artifacts_cleanly() {
         Action::ChooseModal(1),
         "should prefer LongHand over TrashRod when 0 artifacts owned, got {r_art:?}"
     );
-    assert!(step(&mut s_art, r_art.action, &mut NoopTrace));
+    assert!(step(&mut s_art, r_art.action, &mut DiscardTrace));
     assert_eq!(s_art.artifacts.owned_count, 1);
 
     // 3. Active LongHand with a locked Chest across the room -> steals locked Chest cleanly!
-    let mut s_lh = blank_open_zone(1, Pos::new(0, 0), 5, Door::new(Dir::South, 4));
+    let mut s_lh = blank_open_zone(1, Position::new(0, 0), 5, Door::new(Direction::South, 4));
     for w in &mut s_lh.wands[..5] {
         w.charges = 0;
     }
@@ -272,13 +272,13 @@ fn handles_modals_and_active_artifacts_cleanly() {
     s_lh.artifacts.owned_count = 1;
     s_lh.artifacts.active[0] = 0;
     s_lh.artifacts.active_len = 1;
-    let chest_pos = Pos::new(4, 0);
+    let chest_pos = Position::new(4, 0);
     s_lh.locked_treasure = Some(chest_pos);
     s_lh.v_walls[4 * 5] = WallKind::Lock;
     s_lh.h_walls[4 * 6 + 1] = WallKind::Lock;
     s_lh.push_item(FloorItem {
         kind: Item::Chest,
-        pos: chest_pos,
+        position: chest_pos,
     });
     let r_lh = choose_action(&s_lh, &belief, cfg).expect("longhand action");
     assert_eq!(
@@ -286,7 +286,7 @@ fn handles_modals_and_active_artifacts_cleanly() {
         Action::UseArtifactTile(chest_pos),
         "should use LongHand to steal locked Chest, got {r_lh:?}"
     );
-    assert!(step(&mut s_lh, r_lh.action, &mut NoopTrace));
+    assert!(step(&mut s_lh, r_lh.action, &mut DiscardTrace));
     assert_eq!(s_lh.score, 5);
 
     // 4. Active Haruspex, Mushrooms, Scarecrow all produce legal executable actions without panic.
@@ -295,7 +295,7 @@ fn handles_modals_and_active_artifacts_cleanly() {
         (Artifact::Mushrooms, true),
         (Artifact::Scarecrow, true),
     ] {
-        let mut st = blank_open_zone(1, Pos::new(2, 2), 4, Door::new(Dir::East, 2));
+        let mut st = blank_open_zone(1, Position::new(2, 2), 4, Door::new(Direction::East, 2));
         st.artifacts.owned[0] = OwnedArtifact {
             kind: Some(kind),
             upgrades: [None; 4],
@@ -304,19 +304,19 @@ fn handles_modals_and_active_artifacts_cleanly() {
         st.artifacts.active[0] = 0;
         st.artifacts.active_len = 1;
         if setup {
-            st.push_actor(Actor::animal(Animal::Frog, Pos::new(3, 2)));
-            st.push_actor(Actor::animal(Animal::Lizard, Pos::new(3, 3)));
-            st.push_actor(Actor::animal(Animal::Shrimp, Pos::new(4, 2)));
+            st.push_actor(Actor::animal(Animal::Frog, Position::new(3, 2)));
+            st.push_actor(Actor::animal(Animal::Lizard, Position::new(3, 3)));
+            st.push_actor(Actor::animal(Animal::Shrimp, Position::new(4, 2)));
         }
-        let mut buf = [Action::Move(Dir::West); 64];
+        let mut buf = [Action::Move(Direction::West); 64];
         let n = legal_actions(&st, &mut buf);
         assert!(n > 0);
         let res = choose_action(&st, &belief, cfg).expect("artifact state action");
-        assert!(step(&mut st, res.action, &mut NoopTrace));
+        assert!(step(&mut st, res.action, &mut DiscardTrace));
     }
 
     // 5. Finished games return None cleanly.
-    let mut done = blank_open_zone(4, Pos::new(4, 2), 5, Door::new(Dir::East, 2));
+    let mut done = blank_open_zone(4, Position::new(4, 2), 5, Door::new(Direction::East, 2));
     done.outcome = Outcome::Won;
     assert!(choose_action(&done, &belief, cfg).is_none());
 }
@@ -337,13 +337,13 @@ fn realistic_pomdp_200_game_benchmark_vs_random() {
         let mut state = GameState::new(seed);
         let mut turns = 0usize;
         while state.outcome == Outcome::Playing && turns < MAX_TURNS {
-            let mut buf = [Action::Move(Dir::West); 64];
+            let mut buf = [Action::Move(Direction::West); 64];
             let n = legal_actions(&state, &mut buf);
             if n == 0 {
                 break;
             }
             let act = buf[rand_rng.next_index(n)];
-            assert!(step(&mut state, act, &mut NoopTrace));
+            assert!(step(&mut state, act, &mut DiscardTrace));
             turns += 1;
         }
         if state.outcome == Outcome::Won {
@@ -373,7 +373,7 @@ fn realistic_pomdp_200_game_benchmark_vs_random() {
             let res = choose_action(&state, &belief, cfg).expect("legal action while playing");
             let pre = state;
             assert!(
-                step(&mut state, res.action, &mut NoopTrace),
+                step(&mut state, res.action, &mut DiscardTrace),
                 "solver returned illegal action {:?} on seed={seed} turn={turns}",
                 res.action
             );
@@ -454,7 +454,7 @@ fn realistic_pomdp_200_game_benchmark_strong_preset() {
         while state.outcome == Outcome::Playing && turns < MAX_TURNS {
             let res = choose_action(&state, &belief, cfg).expect("legal action while playing");
             let pre = state;
-            assert!(step(&mut state, res.action, &mut NoopTrace));
+            assert!(step(&mut state, res.action, &mut DiscardTrace));
             belief.observe_step(&pre, res.action, &state);
             turns += 1;
         }

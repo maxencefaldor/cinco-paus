@@ -5,32 +5,36 @@
 use std::path::PathBuf;
 
 use cinco_core::{
-    Action as CoreAction, ActorKind, Dir as CoreDir, GameState, NoopTrace, Outcome, Pos, step,
+    Action as CoreAction, ActorKind, Direction as CoreDirection, DiscardTrace, GameState, Outcome,
+    Position, step,
 };
 use cinco_oracle::{
-    Action as OracleAction, Dir as OracleDir, SaveState, load_traces, save_to_game_state,
+    Action as OracleAction, Direction as OracleDirection, SaveState, load_traces,
+    save_to_game_state,
 };
 
-fn to_core_dir(d: OracleDir) -> CoreDir {
-    match d {
-        OracleDir::West => CoreDir::West,
-        OracleDir::North => CoreDir::North,
-        OracleDir::East => CoreDir::East,
-        OracleDir::South => CoreDir::South,
+fn to_core_direction(direction: OracleDirection) -> CoreDirection {
+    match direction {
+        OracleDirection::West => CoreDirection::West,
+        OracleDirection::North => CoreDirection::North,
+        OracleDirection::East => CoreDirection::East,
+        OracleDirection::South => CoreDirection::South,
     }
 }
 
-fn to_core_action(a: OracleAction) -> CoreAction {
-    match a {
-        OracleAction::Move { dir } => CoreAction::Move(to_core_dir(dir)),
-        OracleAction::Cast { wand, dir } => CoreAction::Cast {
+fn to_core_action(action: OracleAction) -> CoreAction {
+    match action {
+        OracleAction::Move { direction } => CoreAction::Move(to_core_direction(direction)),
+        OracleAction::Cast { wand, direction } => CoreAction::Cast {
             wand,
-            dir: to_core_dir(dir),
+            direction: to_core_direction(direction),
         },
-        OracleAction::UseArtifactTile { x, y } => CoreAction::UseArtifactTile(Pos::new(x, y)),
+        OracleAction::UseArtifactTile { x, y } => CoreAction::UseArtifactTile(Position::new(x, y)),
         OracleAction::UseArtifactWand { wand } => CoreAction::UseArtifactWand(wand),
         OracleAction::UseArtifactSlot { slot } => CoreAction::UseArtifactSlot(slot),
-        OracleAction::CastPersonalWand { dir } => CoreAction::CastPersonalWand(to_core_dir(dir)),
+        OracleAction::CastPersonalWand { direction } => {
+            CoreAction::CastPersonalWand(to_core_direction(direction))
+        }
         OracleAction::ChooseModal { choice } => CoreAction::ChooseModal(choice),
     }
 }
@@ -205,42 +209,55 @@ fn diff_terminal(actual: &GameState, expected: &SaveState) -> Vec<String> {
         if i32::from(actual.keys) != expected.meta[13] {
             diffs.push(format!("keys {} != {}", actual.keys, expected.meta[13]));
         }
-        let exp_exit = (expected.meta[17], expected.meta[18]);
-        if actual.exit.coord() != exp_exit {
-            diffs.push(format!("exit {:?} != {exp_exit:?}", actual.exit.coord()));
+        let expected_exit = (expected.meta[17], expected.meta[18]);
+        if actual.exit.border_coordinates() != expected_exit {
+            diffs.push(format!(
+                "exit {:?} != {expected_exit:?}",
+                actual.exit.border_coordinates()
+            ));
         }
     }
-    let mut act_s2 = Vec::with_capacity(1 + actual.warped_actor_len as usize * 10);
-    act_s2.push(i32::from(actual.warped_actor_len));
-    for a in &actual.warped_actors[..actual.warped_actor_len as usize] {
-        let kind = match a.kind {
+    let mut actual_section_2 = Vec::with_capacity(1 + actual.warped_actor_len as usize * 10);
+    actual_section_2.push(i32::from(actual.warped_actor_len));
+    for actor in &actual.warped_actors[..actual.warped_actor_len as usize] {
+        let kind = match actor.kind {
             ActorKind::Wizard => -1,
             ActorKind::Scarecrow => 5,
             ActorKind::Animal(k) => k as i32,
         };
-        act_s2.extend_from_slice(&[
+        actual_section_2.extend_from_slice(&[
             kind,
-            i32::from(a.pos.x),
-            i32::from(a.pos.y),
-            i32::from(a.hp),
-            i32::from(a.asleep),
-            i32::from(a.poison_wand),
-            i32::from(a.toxic_counter),
-            i32::from(a.friendly),
-            i32::from(a.wand_drained),
-            i32::from(a.rooted_wand),
+            i32::from(actor.position.x),
+            i32::from(actor.position.y),
+            i32::from(actor.health),
+            i32::from(actor.asleep),
+            i32::from(actor.poison_wand),
+            i32::from(actor.toxic_counter),
+            i32::from(actor.friendly),
+            i32::from(actor.wand_drained),
+            i32::from(actor.rooted_wand),
         ]);
     }
-    if act_s2 != expected.extra_2 {
-        diffs.push(format!("sec2 {act_s2:?} != {:?}", expected.extra_2));
+    if actual_section_2 != expected.extra_2 {
+        diffs.push(format!(
+            "section 2 {actual_section_2:?} != {:?}",
+            expected.extra_2
+        ));
     }
-    let mut act_s3 = Vec::with_capacity(1 + actual.warped_item_len as usize * 3);
-    act_s3.push(i32::from(actual.warped_item_len));
-    for it in &actual.warped_items[..actual.warped_item_len as usize] {
-        act_s3.extend_from_slice(&[it.kind as i32, i32::from(it.pos.x), i32::from(it.pos.y)]);
+    let mut actual_section_3 = Vec::with_capacity(1 + actual.warped_item_len as usize * 3);
+    actual_section_3.push(i32::from(actual.warped_item_len));
+    for item in &actual.warped_items[..actual.warped_item_len as usize] {
+        actual_section_3.extend_from_slice(&[
+            item.kind as i32,
+            i32::from(item.position.x),
+            i32::from(item.position.y),
+        ]);
     }
-    if act_s3 != expected.extra_3 {
-        diffs.push(format!("sec3 {act_s3:?} != {:?}", expected.extra_3));
+    if actual_section_3 != expected.extra_3 {
+        diffs.push(format!(
+            "section 3 {actual_section_3:?} != {:?}",
+            expected.extra_3
+        ));
     }
     diffs
 }
@@ -271,7 +288,7 @@ fn full_step_parity_audit() {
             .expect("load trace file");
         let mut prev_after: Option<String> = None;
         let mut session_loaded = false;
-        let mut carried_dirs = CoreDir::ALL;
+        let mut carried_directions = CoreDirection::ALL;
 
         for tr in &traces {
             // Skip 2 known Swift-driver UI misfires:
@@ -297,9 +314,13 @@ fn full_step_parity_audit() {
             if !continued {
                 session_loaded = false;
             }
-            let init_dirs = if continued { carried_dirs } else { CoreDir::ALL };
+            let initial_directions = if continued {
+                carried_directions
+            } else {
+                CoreDirection::ALL
+            };
 
-            let mut state = save_to_game_state(&sb, gb, init_dirs);
+            let mut state = save_to_game_state(&sb, gb, initial_directions);
             let is_noop = tr.before.trim() == tr.after.trim();
             let cold_warped_items = if session_loaded {
                 0
@@ -317,7 +338,7 @@ fn full_step_parity_audit() {
 
             let zone_before = state.zone;
             for &act in &tr.actions {
-                let _ = step(&mut state, to_core_action(act), &mut NoopTrace);
+                let _ = step(&mut state, to_core_action(act), &mut DiscardTrace);
             }
             if state.zone != zone_before && cold_warped_items > 0 {
                 // Cold-loaded warped_items were off-screen on Frame 1 of the previous Zone, so
@@ -340,7 +361,7 @@ fn full_step_parity_audit() {
                 failures.push(format!("[{file}] {}: {}", tr.id, diffs.join(" | ")));
             }
 
-            carried_dirs = state.ai_dirs;
+            carried_directions = state.ai_dirs;
             prev_after = if sa.game.is_some() {
                 Some(tr.after.trim().to_string())
             } else {
@@ -373,12 +394,12 @@ fn full_game_replay_all_5_zones_unsynced() {
     let sb = SaveState::decode(&tr.before).expect("decode before");
     let sa = SaveState::decode(&tr.after).expect("decode after");
     let gb = sb.game.as_ref().expect("game before");
-    let mut state = save_to_game_state(&sb, gb, CoreDir::ALL);
+    let mut state = save_to_game_state(&sb, gb, CoreDirection::ALL);
     for _ in 0..gb.items.len() {
         let _ = state.rng.next_f32();
     }
     for &act in &tr.actions {
-        let _ = step(&mut state, to_core_action(act), &mut NoopTrace);
+        let _ = step(&mut state, to_core_action(act), &mut DiscardTrace);
     }
     let diffs = diff_terminal(&state, &sa);
     assert!(

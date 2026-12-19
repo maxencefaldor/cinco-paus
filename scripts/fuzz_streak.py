@@ -8,7 +8,7 @@ Safety:
   - Verifies `spec/oracle_cases/user_live_save_backup_20261216.plist` upfront.
   - ALWAYS restores the live plist byte-for-byte from that backup in `finally`
     and validates with `cmp` + `plutil -lint`.
-  - Saves minimal reproducible divergence traces to `spec/traces/fuzz_streak50_*.json`
+  - Saves minimal reproducible divergence traces to `spec/traces/fuzz_streak_*.json`
     (clean `.monkeystate` strings only; zero personal plist keys).
 """
 
@@ -40,7 +40,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import cinco_paus  # noqa: E402
-import diff_fuzzer as df  # noqa: E402
+import differential_fuzzer  # noqa: E402
 import oracle  # noqa: E402
 
 
@@ -102,7 +102,7 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
 
     # 1. Game 50 (streak=49) Zone 1: Haruspex+2/3/6, MonsterRepellent, RechargeLantern+19,
     #    KeyRing, TrashRod+73/77/79; Secret Door open on Zone 1; gems=4 (1 gem -> 5-Gem modal!).
-    st1 = df.make_state(
+    st1 = differential_fuzzer.make_state(
         seed=500_001,
         zone=0,
         streak=49,
@@ -127,13 +127,13 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
         wiz_pos=(0, 2),
         wiz_hp=5,
         animals=[
-            df.make_actor(0, 2, 2, hp=1),  # Shrimp (W:Atk + T:Ghst)
-            df.make_actor(1, 3, 1, hp=1),  # Ghost  (W:Col + T:2x)
-            df.make_actor(2, 2, 3, hp=2),  # Lizard (W:Shr + T:Phas)
-            df.make_actor(3, 4, 1, hp=3),  # Frog   (W:Tox + T:Fol)
-            df.make_actor(4, 3, 4, hp=4),  # Rooster(W:Slp + T:TPAt)
+            differential_fuzzer.make_actor(0, 2, 2, hp=1),  # Shrimp (W:Atk + T:Ghst)
+            differential_fuzzer.make_actor(1, 3, 1, hp=1),  # Ghost  (W:Col + T:2x)
+            differential_fuzzer.make_actor(2, 2, 3, hp=2),  # Lizard (W:Shr + T:Phas)
+            differential_fuzzer.make_actor(3, 4, 1, hp=3),  # Frog   (W:Tox + T:Fol)
+            differential_fuzzer.make_actor(4, 3, 4, hp=4),  # Rooster(W:Slp + T:TPAt)
         ],
-        items=[df.ItemSave(0, 1, 3), df.ItemSave(1, 1, 2), df.ItemSave(1, 4, 4)],
+        items=[differential_fuzzer.ItemSave(0, 1, 3), differential_fuzzer.ItemSave(1, 1, 2), differential_fuzzer.ItemSave(1, 4, 4)],
         owned_artifacts=[
             (0, [2, 3, 6]),    # Haruspex: Esquecer + Arquivo + Terremoto (3 upgs -> upgradable!)
             (1, [8, 12]),      # MonsterRepellent (2 upgs)
@@ -151,11 +151,11 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
         deck_a=[1, 2, 3, 4],
         tail=0,
     )
-    scenarios.append(Streak50Scenario("s50_z1_haruspex_modal_secret", "Game 50 Zone 1: Haruspex+2/3/6, Secret Door, 4 Gems, W:Atk/Col/Shr/Tox/Slp", df.encode_save(st1)))
+    scenarios.append(Streak50Scenario("s50_z1_haruspex_modal_secret", "Game 50 Zone 1: Haruspex+2/3/6, Secret Door, 4 Gems, W:Atk/Col/Shr/Tox/Slp", differential_fuzzer.encode_save(st1)))
 
     # 2. Game 50 (streak=49) Zone 1: FrogStatue, Scarecrow+44, TeleportRing, TimeAmulet, PersonalWand+64/68/69
     #    with warped_actor + warped_item + Friendly Ghost + Scarecrow!
-    st2 = df.make_state(
+    st2 = differential_fuzzer.make_state(
         seed=500_002,
         zone=0,
         streak=49,
@@ -180,16 +180,16 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
         wiz_pos=(0, 0),
         wiz_hp=4,
         animals=[
-            df.make_actor(0, 2, 0, hp=1),               # Shrimp (W:Heal + T:Stop)
-            df.make_actor(1, 1, 2, hp=1, friendly=1),   # Friendly Ghost (W:Fgt + T:Shy)
-            df.make_actor(2, 3, 2, hp=2),               # Lizard (W:Root + T:Eat)
-            df.make_actor(3, 2, 4, hp=3),               # Frog   (W:DscA + T:Prc)
-            df.make_actor(4, 4, 3, hp=4),               # Rooster(W:Atk  + T:2Chg)
-            df.make_actor(5, 1, 1, hp=4),               # Scarecrow!
+            differential_fuzzer.make_actor(0, 2, 0, hp=1),               # Shrimp (W:Heal + T:Stop)
+            differential_fuzzer.make_actor(1, 1, 2, hp=1, friendly=1),   # Friendly Ghost (W:Fgt + T:Shy)
+            differential_fuzzer.make_actor(2, 3, 2, hp=2),               # Lizard (W:Root + T:Eat)
+            differential_fuzzer.make_actor(3, 2, 4, hp=3),               # Frog   (W:DscA + T:Prc)
+            differential_fuzzer.make_actor(4, 4, 3, hp=4),               # Rooster(W:Atk  + T:2Chg)
+            differential_fuzzer.make_actor(5, 1, 1, hp=4),               # Scarecrow!
         ],
-        warped_actors=[df.make_actor(0, 3, 3, hp=1)],
-        warped_items=[df.ItemSave(1, 2, 2)],
-        items=[df.ItemSave(0, 0, 3), df.ItemSave(1, 1, 0), df.ItemSave(2, 4, 2)],
+        warped_actors=[differential_fuzzer.make_actor(0, 3, 3, hp=1)],
+        warped_items=[differential_fuzzer.ItemSave(1, 2, 2)],
+        items=[differential_fuzzer.ItemSave(0, 0, 3), differential_fuzzer.ItemSave(1, 1, 0), differential_fuzzer.ItemSave(2, 4, 2)],
         owned_artifacts=[
             (8, [64, 65, 68, 69]), # PersonalWand (4/4 MAXED!)
             (4, [32, 35]),         # FrogStatue (2 upgs)
@@ -207,10 +207,10 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
         deck_a=[2, 1, 4, 3],
         tail=0,
     )
-    scenarios.append(Streak50Scenario("s50_z1_pw_scarecrow_warped", "Game 50 Zone 1: PersonalWand/FrogStatue/Scarecrow/TpRing/TimeAmulet + Warped + Friend", df.encode_save(st2)))
+    scenarios.append(Streak50Scenario("s50_z1_pw_scarecrow_warped", "Game 50 Zone 1: PersonalWand/FrogStatue/Scarecrow/TpRing/TimeAmulet + Warped + Friend", differential_fuzzer.encode_save(st2)))
 
     # 3. Game 48 (streak=47) Zone 2: All 5 artifacts MAXED (4/4 upgs!) + 4 Gems -> tests [25,-1,-1,0] Treasure Choice modal!
-    st3 = df.make_state(
+    st3 = differential_fuzzer.make_state(
         seed=500_003,
         zone=1,
         streak=47,
@@ -235,13 +235,13 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
         wiz_pos=(0, 4),
         wiz_hp=5,
         animals=[
-            df.make_actor(0, 1, 3, hp=1),
-            df.make_actor(1, 2, 1, hp=1),
-            df.make_actor(2, 3, 3, hp=2),
-            df.make_actor(3, 4, 2, hp=3),
-            df.make_actor(4, 4, 4, hp=4),
+            differential_fuzzer.make_actor(0, 1, 3, hp=1),
+            differential_fuzzer.make_actor(1, 2, 1, hp=1),
+            differential_fuzzer.make_actor(2, 3, 3, hp=2),
+            differential_fuzzer.make_actor(3, 4, 2, hp=3),
+            differential_fuzzer.make_actor(4, 4, 4, hp=4),
         ],
-        items=[df.ItemSave(0, 1, 4), df.ItemSave(1, 0, 3), df.ItemSave(3, 3, 1)],
+        items=[differential_fuzzer.ItemSave(0, 1, 4), differential_fuzzer.ItemSave(1, 0, 3), differential_fuzzer.ItemSave(3, 3, 1)],
         owned_artifacts=[
             (0, [0, 1, 2, 3]),
             (2, [16, 17, 18, 19]),
@@ -259,10 +259,10 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
         deck_a=[4, 3, 2, 1],
         tail=3,
     )
-    scenarios.append(Streak50Scenario("s48_z2_maxed_arts_treasure_modal", "Game 48 Zone 2: All 5 Artifacts Maxed -> 5-Gem Treasure Choice Modal + W:TP/Col/Slp/Tox", df.encode_save(st3)))
+    scenarios.append(Streak50Scenario("s48_z2_maxed_arts_treasure_modal", "Game 48 Zone 2: All 5 Artifacts Maxed -> 5-Gem Treasure Choice Modal + W:TP/Col/Slp/Tox", differential_fuzzer.encode_save(st3)))
 
     # 4. Game 47 (streak=46) Zone 4 -> Zone 5 -> Victory! Tests multi-Zone + Victory transition with 3 owned arts (5-Gem NEW ARTIFACT modal!)
-    st4 = df.make_state(
+    st4 = differential_fuzzer.make_state(
         seed=500_004,
         zone=3,
         streak=46,
@@ -286,12 +286,12 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
         wiz_pos=(0, 1),
         wiz_hp=5,
         animals=[
-            df.make_actor(0, 2, 1, hp=1),
-            df.make_actor(2, 3, 2, hp=2),
-            df.make_actor(3, 4, 0, hp=3),
-            df.make_actor(4, 3, 4, hp=4),
+            differential_fuzzer.make_actor(0, 2, 1, hp=1),
+            differential_fuzzer.make_actor(2, 3, 2, hp=2),
+            differential_fuzzer.make_actor(3, 4, 0, hp=3),
+            differential_fuzzer.make_actor(4, 3, 4, hp=4),
         ],
-        items=[df.ItemSave(0, 1, 2), df.ItemSave(1, 1, 1), df.ItemSave(4, 4, 3)],
+        items=[differential_fuzzer.ItemSave(0, 1, 2), differential_fuzzer.ItemSave(1, 1, 1), differential_fuzzer.ItemSave(4, 4, 3)],
         owned_artifacts=[
             (3, [24, 25]),     # KeyRing
             (5, [40, 44]),     # Scarecrow + 44
@@ -307,9 +307,9 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
         deck_a=[1, 3, 2, 4],
         tail=3,
     )
-    scenarios.append(Streak50Scenario("s47_z4_new_art_modal_to_victory", "Game 47 Zone 4->5: 3 owned arts + 4 Gems -> New Artifact Modal + Secret Room + Victory", df.encode_save(st4)))
+    scenarios.append(Streak50Scenario("s47_z4_new_art_modal_to_victory", "Game 47 Zone 4->5: 3 owned arts + 4 Gems -> New Artifact Modal + Secret Room + Victory", differential_fuzzer.encode_save(st4)))
 
-    # 5-8. Procedurally generated varied Streak-50 Zone-1 boards (using SingleEnv::new + injecting Streak-50 kit!)
+    # 5-8. Procedurally generated varied Streak-50 Zone-1 boards (using Environment + injecting Streak-50 kit)
     art_kits = [
         ([(0, [0, 4, 5]), (4, [33, 36]), (6, [50, 53]), (7, [58, 62]), (9, [74, 78])], [0, 1, 2, 3, 4]),
         ([(1, [9, 11, 14]), (2, [17, 20, 22]), (5, [41, 43]), (8, [64, 68, 70]), (9, [76, 79])], [3, 0, 1, 2, 4]),
@@ -323,8 +323,11 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
         _valid_animal_upgrades([(0, 7), (1, 0), (2, 8), (3, 3), (4, 4), (0, 15), (1, 18), (2, 17), (3, 10), (4, 12)]),
     ]
     for idx in range(4):
-        base_env = cinco_paus.SingleEnv(seed=510_100 + idx * 77, obs_mode="omniscient")
-        s_sum = base_env.summary()
+        base_environment = cinco_paus.Environment(
+            seed=510_100 + idx * 77,
+            observation_mode="omniscient",
+        )
+        s_sum = base_environment.summary()
         # Generate a fresh Zone-1 board by grabbing wands & layout cleanly via make_state
         rng_loc = random.Random(510_100 + idx)
         wands_s = []
@@ -335,7 +338,7 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
         owned_a, active_a = art_kits[idx]
         used_ids = [a for a, _ in owned_a]
         deck_p = used_ids + [a for a in range(10) if a not in used_ids]
-        st_k = df.make_state(
+        st_k = differential_fuzzer.make_state(
             seed=520_000 + idx * 1009,
             zone=0,
             streak=45 + idx,
@@ -353,13 +356,13 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
             wiz_pos=(0, idx % 5),
             wiz_hp=5,
             animals=[
-                df.make_actor(0, 2, 1, hp=1),
-                df.make_actor(1, 3, 2, hp=1),
-                df.make_actor(2, 2, 3, hp=2),
-                df.make_actor(3, 4, 2, hp=3),
-                df.make_actor(4, 3, 4, hp=4),
+                differential_fuzzer.make_actor(0, 2, 1, hp=1),
+                differential_fuzzer.make_actor(1, 3, 2, hp=1),
+                differential_fuzzer.make_actor(2, 2, 3, hp=2),
+                differential_fuzzer.make_actor(3, 4, 2, hp=3),
+                differential_fuzzer.make_actor(4, 3, 4, hp=4),
             ],
-            items=[df.ItemSave(0, 1, 1), df.ItemSave(1, 1, (idx + 1) % 5), df.ItemSave(1 + (idx % 4), 4, (idx + 3) % 5)],
+            items=[differential_fuzzer.ItemSave(0, 1, 1), differential_fuzzer.ItemSave(1, 1, (idx + 1) % 5), differential_fuzzer.ItemSave(1 + (idx % 4), 4, (idx + 3) % 5)],
             owned_artifacts=owned_a,
             active_artifacts=active_a,
             artifact_deck_perm=deck_p,
@@ -372,7 +375,7 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
             Streak50Scenario(
                 f"s{46+idx}_z1_kit{idx}",
                 f"Game {46+idx} Zone 1: Artifact kit {idx} + Animal Upgrade kit {idx}",
-                df.encode_save(st_k),
+                differential_fuzzer.encode_save(st_k),
             )
         )
 
@@ -384,9 +387,12 @@ def build_streak50_scenarios() -> list[Streak50Scenario]:
 # ---------------------------------------------------------------------------
 
 
-def _candidate_artifact_actions(env: cinco_paus.SingleEnv, rng: random.Random) -> list[dict[str, Any]]:
+def _candidate_artifact_actions(
+    environment: cinco_paus.Environment,
+    rng: random.Random,
+) -> list[dict[str, Any]]:
     """Enumerate genuinely executable, non-suicidal Artifact / PersonalWand actions."""
-    cur = env.summary()
+    cur = environment.summary()
     active = cur["active_artifacts"]
     if not active:
         return []
@@ -399,7 +405,7 @@ def _candidate_artifact_actions(env: cinco_paus.SingleEnv, rng: random.Random) -
     cands: list[dict[str, Any]] = []
 
     if aid == 8:  # PersonalWand
-        for d in df.DIRS:
+        for d in differential_fuzzer.DIRS:
             cands.append({"kind": "cast_personal_wand", "dir": d})
     elif aid == 2:  # RechargeLantern
         for w in range(5):
@@ -421,8 +427,8 @@ def _candidate_artifact_actions(env: cinco_paus.SingleEnv, rng: random.Random) -
     # Trocar upgrade check (21, 53, etc. - try slot swap if another active slot exists)
     valid: list[dict[str, Any]] = []
     for act in cands:
-        sim = env.copy()
-        _, ok = df.step_single_env(sim, act)
+        sim = environment.copy()
+        _, ok = differential_fuzzer.step_environment(sim, act)
         if not ok:
             continue
         nxt = sim.summary()
@@ -433,14 +439,14 @@ def _candidate_artifact_actions(env: cinco_paus.SingleEnv, rng: random.Random) -
 
 
 def choose_streak50_action(
-    env: cinco_paus.SingleEnv,
+    environment: cinco_paus.Environment,
     rng: random.Random,
     *,
     explore_prob: float = 0.35,
     step_num: int = 0,
 ) -> dict[str, Any] | None:
     """Mixed Rust GOFAI solver + deliberate exploration of Artifacts, Wands, Modals, Secret Rooms."""
-    cur = env.summary()
+    cur = environment.summary()
     if cur["outcome"] != "Playing":
         return None
 
@@ -450,45 +456,45 @@ def choose_streak50_action(
         return {"kind": "choose_modal", "choice": rng.randrange(n_opts)}
 
     # 1. With probability `explore_prob`, deliberately exercise Artifacts / PersonalWand / Wands
-    #    (while checking via `env.copy()` that the action is legal and doesn't immediately kill us!).
+    #    (while checking via `environment.copy()` that the action is legal and doesn't immediately kill us!).
     if rng.random() < explore_prob:
         if rng.random() < 0.65:
-            art_acts = _candidate_artifact_actions(env, rng)
+            art_acts = _candidate_artifact_actions(environment, rng)
             if art_acts:
                 return rng.choice(art_acts)
         # Otherwise try a non-suicidal Wand cast!
-        legal = env.legal_actions()
+        legal = environment.legal_actions()
         wand_acts = [a for a in legal if a >= 4]
         rng.shuffle(wand_acts)
         for a in wand_acts:
-            act = df._index_to_action_dict(a)
-            sim = env.copy()
-            _, ok = df.step_single_env(sim, act)
+            act = differential_fuzzer._index_to_action_dict(a)
+            sim = environment.copy()
+            _, ok = differential_fuzzer.step_environment(sim, act)
             if ok and sim.summary()["outcome"] != "Lost":
                 return act
 
     # 2. Primary driver: Rust belief-aware GOFAI solver!
-    solved = env.solve_action(8, 2, 12, rng.randint(1, 1_000_000))
+    solved = environment.solve_action(8, 2, 12, rng.randint(1, 1_000_000))
     ak = solved.get("action_kind")
     if ak == "move":
-        return {"kind": "move", "dir": solved["dir"]}
+        return {"kind": "move", "dir": solved["direction"]}
     if ak == "cast":
-        return {"kind": "cast", "wand": int(solved["wand"]), "dir": solved["dir"]}
+        return {"kind": "cast", "wand": int(solved["wand"]), "dir": solved["direction"]}
     if ak == "use_artifact_tile":
-        px, py = solved["pos"]
+        px, py = solved["position"]
         return {"kind": "use_artifact_tile", "x": int(px), "y": int(py)}
     if ak == "use_artifact_wand":
         return {"kind": "use_artifact_wand", "wand": int(solved["wand"])}
     if ak == "use_artifact_slot":
         return {"kind": "use_artifact_slot", "slot": int(solved["slot"])}
     if ak == "cast_personal_wand":
-        return {"kind": "cast_personal_wand", "dir": solved["dir"]}
+        return {"kind": "cast_personal_wand", "dir": solved["direction"]}
     if ak == "choose_modal":
         return {"kind": "choose_modal", "choice": int(solved["choice"])}
 
     # Fallback: any legal action
-    legal = env.legal_actions()
-    return df._index_to_action_dict(rng.choice(legal)) if legal else None
+    legal = environment.legal_actions()
+    return differential_fuzzer._index_to_action_dict(rng.choice(legal)) if legal else None
 
 
 # ---------------------------------------------------------------------------
@@ -507,24 +513,27 @@ def run_dry_run(max_steps_per_scenario: int, seed: int) -> int:
 
     for sc in scenarios:
         # Validate lossless codec roundtrip first!
-        reenc = df.encode_save(df.decode_save(sc.monkeystate))
+        reenc = differential_fuzzer.encode_save(differential_fuzzer.decode_save(sc.monkeystate))
         assert reenc == sc.monkeystate, f"Codec roundtrip failed on {sc.id}"
-        env = cinco_paus.SingleEnv.from_monkeystate(sc.monkeystate, obs_mode="omniscient")
+        environment = cinco_paus.Environment.from_monkeystate(
+            sc.monkeystate,
+            observation_mode="omniscient",
+        )
         for t in range(max_steps_per_scenario):
-            pre = env.summary()
-            act = choose_streak50_action(env, rng, explore_prob=0.35, step_num=t)
+            pre = environment.summary()
+            act = choose_streak50_action(environment, rng, explore_prob=0.35, step_num=t)
             if act is None:
                 break
-            _, ok = df.step_single_env(env, act)
+            _, ok = differential_fuzzer.step_environment(environment, act)
             assert ok, f"Chosen action failed execution in {sc.id} step {t}: {act}"
             total_steps += 1
             counts[act["kind"]] += 1
-            post = env.summary()
+            post = environment.summary()
             if post["zone"] > pre["zone"]:
                 zones_cleared += 1
             if post["outcome"] == "Won":
                 games_won += 1
-                env.start_next_streak_game()
+                environment.start_next_streak_game()
             elif post["outcome"] == "Lost":
                 games_lost += 1
                 break
@@ -584,9 +593,9 @@ def _save_divergence(
     prefix_actions: list[dict[str, Any]],
     start_raw: str,
 ) -> pathlib.Path:
-    fname = TRACES_DIR / f"fuzz_streak50_{sc_id}_t{turn:03d}.json"
+    fname = TRACES_DIR / f"fuzz_streak_{sc_id}_t{turn:03d}.json"
     rec = {
-        "id": f"fuzz_streak50_{sc_id}_t{turn:03d}",
+        "id": f"fuzz_streak_{sc_id}_t{turn:03d}",
         "note": f"Unsynced Streak-50 live divergence at turn {turn} on {action}",
         "before": before_raw.strip(),
         "actions": [action],
@@ -627,16 +636,16 @@ def run_live_campaign(
     try:
         for idx, sc in enumerate(scenarios, 1):
             print(f"\n[{idx}/{len(scenarios)}] LIVE UNSYNCED {sc.id}: {sc.description}", flush=True)
-            st0 = df.decode_save(sc.monkeystate)
+            st0 = differential_fuzzer.decode_save(sc.monkeystate)
             assert st0.game is not None
             cold_shimmers = len(st0.game.items)
             cold_warped = len(st0.game.warped_items)
             applied_warped = False
 
             # UNSYNCED mirror initialized ONCE at launch (never re-synced mid-trajectory!)
-            env = cinco_paus.SingleEnv.from_monkeystate(
-                df._with_adjusted_seed(sc.monkeystate, cold_shimmers),
-                obs_mode="omniscient",
+            environment = cinco_paus.Environment.from_monkeystate(
+                differential_fuzzer._with_adjusted_seed(sc.monkeystate, cold_shimmers),
+                observation_mode="omniscient",
             )
             repl = _launch_and_wait_window(sc.monkeystate)
             cur_raw = sc.monkeystate
@@ -648,38 +657,38 @@ def run_live_campaign(
             try:
                 # Dismiss Streak Animal Upgrade splash if streak >= 5 and zone == 0 and action_counter == 24
                 if st0.meta[2] >= 5 and st0.game.zone == 0 and st0.game.action_counter == 24:
-                    df._send_repl(repl, "tap:295:474")
-                    df._send_repl(repl, "wait:350")
+                    differential_fuzzer._send_repl(repl, "tap:295:474")
+                    differential_fuzzer._send_repl(repl, "wait:350")
 
                 for turn in range(max_steps_per_scenario):
-                    cur_st = df.decode_save(cur_raw)
+                    cur_st = differential_fuzzer.decode_save(cur_raw)
                     if cur_st.game is None:
                         break
-                    act = choose_streak50_action(env, rng, explore_prob=explore_prob, step_num=turn)
+                    act = choose_streak50_action(environment, rng, explore_prob=explore_prob, step_num=turn)
                     if act is None:
                         break
 
-                    zone_before = env.summary()["zone"]
-                    _, executed = df.step_single_env(env, act)
+                    zone_before = environment.summary()["zone"]
+                    _, executed = differential_fuzzer.step_environment(environment, act)
                     if not executed:
                         break
                     extra_seed = 0
-                    if not applied_warped and env.summary()["zone"] != zone_before and cold_warped > 0:
+                    if not applied_warped and environment.summary()["zone"] != zone_before and cold_warped > 0:
                         extra_seed = cold_warped
                         applied_warped = True
 
-                    cmds = df.action_to_driver_cmds(cur_st, act, fast=(act["kind"] == "move"))
+                    cmds = differential_fuzzer.action_to_driver_cmds(cur_st, act, fast=(act["kind"] == "move"))
                     for cmd in cmds:
-                        df._send_repl(repl, cmd)
+                        differential_fuzzer._send_repl(repl, cmd)
 
                     # Extra animation settle for WandSleep or multi-effect casts
                     timeout = 4.2 if act["kind"] in ("cast", "cast_personal_wand", "use_artifact_tile") else 2.6
-                    nxt_raw, changed = df._wait_for_save_change(cur_raw, timeout=timeout)
+                    nxt_raw, changed = differential_fuzzer._wait_for_save_change(cur_raw, timeout=timeout)
                     if not changed:
                         # Retry once in case macOS dropped one HID event
                         for cmd in cmds:
-                            df._send_repl(repl, cmd)
-                        nxt_raw, changed = df._wait_for_save_change(cur_raw, timeout=timeout)
+                            differential_fuzzer._send_repl(repl, cmd)
+                        nxt_raw, changed = differential_fuzzer._wait_for_save_change(cur_raw, timeout=timeout)
                     if act["kind"] in ("cast", "cast_personal_wand", "use_artifact_tile", "use_artifact_wand", "use_artifact_slot"):
                         time.sleep(0.45)
                         nxt_raw = oracle.read_state()
@@ -689,7 +698,9 @@ def run_live_campaign(
                     total_steps += 1
                     action_counts[act["kind"]] += 1
 
-                    diffs = df.compare_env_against_save(env, nxt_raw, extra_seed_steps=extra_seed)
+                    diffs = differential_fuzzer.compare_environment_against_save(
+                        environment, nxt_raw, extra_seed_steps=extra_seed
+                    )
                     if diffs:
                         total_divergences += 1
                         diverged = True
@@ -698,14 +709,14 @@ def run_live_campaign(
                         print(f"    diffs: {' | '.join(diffs)}", flush=True)
                         break
 
-                    if env.summary()["zone"] > zone_before:
+                    if environment.summary()["zone"] > zone_before:
                         sc_zones += 1
                         total_zones += 1
-                        print(f"  [ZONE+] turn={turn} -> Zone {env.summary()['zone']+1} (0 diffs!)", flush=True)
+                        print(f"  [ZONE+] turn={turn} -> Zone {environment.summary()['zone']+1} (0 diffs!)", flush=True)
 
                     cur_raw = nxt_raw
-                    if df.decode_save(cur_raw).game is None:
-                        if env.summary()["outcome"] == "Won":
+                    if differential_fuzzer.decode_save(cur_raw).game is None:
+                        if environment.summary()["outcome"] == "Won":
                             total_games_completed += 1
                             print(f"  [VICTORY] turn={turn} (0 diffs!)", flush=True)
                         else:

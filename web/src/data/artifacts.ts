@@ -491,13 +491,13 @@ else:
       'If swapping places the Wizard within walkable reach of the Zone’s locked Treasure, all purple Locks in the Zone unlock automatically.',
     ],
     pseudocode: `target = chosen board tile with non-Wizard actor
-old_wiz_pos = wizard.pos
+old_wizard_position = wizard.position
 swap Wizard and target actor (move actor to back of actor list)
-if floor Item on target and no Item on old_wiz_pos:
-  relocate that Item to old_wiz_pos
+if floor Item on target and no Item on old_wizard_position:
+  relocate that Item to old_wizard_position
 
 apply floor Thorns at target to Wizard (if any)
-apply floor Thorns at old_wiz_pos to swapped actor (if any)
+apply floor Thorns at old_wizard_position to swapped actor (if any)
 
 if owning Heal (+24): heal Wizard by 1 (cures Wizard Toxic)
 if owning Toxic (+26) and swapped actor survived Thorns:
@@ -960,11 +960,11 @@ if owning Treasure of Five (+53) and hit_count >= 5:
 
 for each Animal in connected cluster:
   if owning Heal (+54) and Animal is Friend:
-    if Friend.hp < Friend.max_hp:
+    if Friend.health < Friend.max_health:
       heal Friend by 1 (cures Toxic; skips Toxic +50)
     else:
-      if owning Toxic (+50): poison full-HP Friend
-    if owning Sleep (+51) and Friend.hp == Friend.max_hp:
+      if owning Toxic (+50): poison full-Health Friend
+    if owning Sleep (+51) and Friend.health == Friend.max_health:
       put Friend to sleep
   else:
     deal 1 damage to Animal
@@ -1110,7 +1110,7 @@ if Wand Protect (Effect 45) is already active:
 adj = count of awake, non-entering, non-skipped Foes
       open-adjacent to Wizard
 if adj >= 2
-   or (owning Amulet +56 and wizard.hp == 1 and adj >= 1):
+   or (owning Amulet +56 and wizard.health == 1 and adj >= 1):
   for each adjacent awake Foe:
     deal 1 reflected damage
     (drop Golden Treasure if lethal and owning Golden +61)

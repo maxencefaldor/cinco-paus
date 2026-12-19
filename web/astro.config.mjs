@@ -20,42 +20,42 @@ const logoSrc = useOfficialLogo
 
 const defaultSidebar = [
   {
-    label: 'Getting Started',
+    label: 'Start',
     items: [
-      { label: 'Overview', slug: 'index' },
-      { label: 'Installation & Quickstart', slug: 'project/quickstart' },
-      { label: 'Architecture & Ontology', slug: 'project/architecture' },
+      { label: 'Home', slug: 'index' },
+      { label: 'Quickstart', slug: 'project/quickstart' },
+      { label: 'Architecture', slug: 'project/architecture' },
     ],
   },
   {
-    label: 'Codebase & API',
+    label: 'API',
     items: [
-      { label: 'Rust Core (cinco-core)', slug: 'api/rust-core' },
-      { label: 'Python & JAX RL API', slug: 'api/python-rl' },
-      { label: 'Bayesian Belief & GOFAI Solver', slug: 'api/solver' },
-      { label: 'Oracle Harness & Verification', slug: 'api/oracle' },
+      { label: 'Rust Core', slug: 'api/rust-core' },
+      { label: 'Python', slug: 'api/python' },
+      { label: 'Solver', slug: 'api/solver' },
+      { label: 'Oracle', slug: 'api/oracle' },
     ],
   },
   {
     label: 'Game Guide',
     items: [
       { label: '01. Turn Structure', slug: 'guide/turn-structure' },
-      { label: '02. Wands & Deduction', slug: 'guide/wands-and-deduction' },
-      { label: '03. Beams, Walls & Zones', slug: 'guide/beams-and-geometry' },
-      { label: '04. Economy & Secret Rooms', slug: 'guide/economy-and-rooms' },
-      { label: '05. Strategy & Streaks', slug: 'guide/strategy' },
-      { label: '06. Tactical Rules (30)', slug: 'playbook' },
-      { label: '07. Mathematical Proofs (7)', slug: 'theorems' },
-      { label: '08. Edge Cases & Myths (50)', slug: 'field-guide' },
+      { label: '02. Wands', slug: 'guide/wands-and-deduction' },
+      { label: '03. Beams', slug: 'guide/beams-and-geometry' },
+      { label: '04. Economy', slug: 'guide/economy-and-rooms' },
+      { label: '05. Strategy', slug: 'guide/strategy' },
+      { label: '06. Tactics (30)', slug: 'playbook' },
+      { label: '07. Theorems (7)', slug: 'theorems' },
+      { label: '08. Edge Cases (50)', slug: 'field-guide' },
     ],
   },
   {
-    label: 'Game Reference',
+    label: 'Reference',
     items: [
       { label: 'Wand Effects (50)', slug: 'effects' },
-      { label: 'Artifacts & Upgrades (10)', slug: 'artifacts' },
-      { label: 'Animals & Upgrades (27)', slug: 'animals' },
-      { label: 'Items & Modals (5)', slug: 'items' },
+      { label: 'Artifacts (10)', slug: 'artifacts' },
+      { label: 'Animals (27)', slug: 'animals' },
+      { label: 'Items (5)', slug: 'items' },
     ],
   },
 ];
@@ -82,9 +82,9 @@ export default defineConfig({
   },
   integrations: [
     starlight({
-      title: 'Cinco Paus Documentation',
+      title: 'Cinco Paus',
       description:
-        'Complete mechanics documentation, formal proofs, tactical rules, and full reference catalog for Cinco Paus v1.10.',
+        'Deterministic simulator, reinforcement learning bindings, heuristic solver, and complete game reference for Cinco Paus v1.10.',
       ...(logoSrc
         ? {
             logo: {

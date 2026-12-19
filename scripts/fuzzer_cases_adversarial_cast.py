@@ -6,7 +6,7 @@ mid-cast `Duplicate` spawns, lethal `Wizard` self-damage vs `EarthHeal`, `Energy
 last-charge ordering, `Instant` `animal_can_act` edge cases, and Phase-3 multi-kill cleanup
 in `crates/cinco-core/src/{beam.rs,step.rs,ai.rs}`.
 
-Zero GUI side effects; imports codec/builder exclusively from `scripts/diff_fuzzer.py`.
+Zero GUI side effects; imports codec/builder exclusively from `scripts/differential_fuzzer.py`.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from diff_fuzzer import (  # noqa: E402
+from differential_fuzzer import (  # noqa: E402
     FuzzCase,
     ItemSave,
     encode_save,

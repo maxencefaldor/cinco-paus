@@ -1,6 +1,6 @@
-import type { CreatureEntry, StreakUpgradeEntry } from './types';
+import type { AnimalEntry, StreakUpgradeEntry } from './types';
 
-export const CREATURES: readonly CreatureEntry[] = [
+export const ANIMALS: readonly AnimalEntry[] = [
   {
     slug: 'wizard',
     animalId: null,
@@ -8,7 +8,7 @@ export const CREATURES: readonly CreatureEntry[] = [
     namePt: 'O Bruxo',
     nameEn: 'The Wizard',
     role: 'Player',
-    maxHp: 5,
+    maxHealth: 5,
     textPt:
       'Tens cinco varinhas mágicas mas não sabes o que elas fazem. Tenta descobrir seus efeitos e atravessar todas as cinco zonas. Toma os tesouros também se podes!',
     textEn:
@@ -83,7 +83,7 @@ export const CREATURES: readonly CreatureEntry[] = [
     namePt: 'O Espantalho',
     nameEn: 'The Scarecrow',
     role: 'Ally Construct',
-    maxHp: 5,
+    maxHealth: 5,
     textPt: 'Cria um Bruxo falso.',
     textEn: 'Creates a fake Wizard.',
     summary:
@@ -146,7 +146,7 @@ on Scarecrow death:
     namePt: 'O Camarão',
     nameEn: 'The Shrimp',
     role: 'Animal Species',
-    maxHp: 1,
+    maxHealth: 1,
     textPt: 'Um crustáceo, delicioso para comer.',
     textEn: 'A crustacean, delicious to eat.',
     summary:
@@ -204,7 +204,7 @@ on Scarecrow death:
     namePt: 'A Fantasma',
     nameEn: 'The Ghost',
     role: 'Animal Species',
-    maxHp: 1,
+    maxHealth: 1,
     textPt: 'Uma alma maligna, foge quando ataca.',
     textEn: 'An evil soul; flees when attacked.',
     summary:
@@ -276,7 +276,7 @@ when Ghost attacks on its own turn:
     namePt: 'O Lagarto',
     nameEn: 'The Lizard',
     role: 'Animal Species',
-    maxHp: 2,
+    maxHealth: 2,
     textPt: 'Um réptil perigoso e feroz.',
     textEn: 'A dangerous and fierce reptile.',
     summary:
@@ -332,7 +332,7 @@ when Ghost attacks on its own turn:
     namePt: 'O Sapo',
     nameEn: 'The Frog',
     role: 'Animal Species',
-    maxHp: 3,
+    maxHealth: 3,
     textPt: 'Um anfíbio grande, segue você.',
     textEn: 'A large amphibian; follows you.',
     summary:
@@ -401,7 +401,7 @@ anti-stall reinforcement schedule (per Zone):
     namePt: 'O Galo',
     nameEn: 'The Rooster',
     role: 'Animal Species',
-    maxHp: 4,
+    maxHealth: 4,
     textPt: 'Um pássaro real, tem tesouro.',
     textEn: 'A royal bird; carries treasure.',
     summary:
@@ -561,7 +561,7 @@ each player Action (after Move or Cast):
   if Wizard.poisoned:
     if Wizard.toxic_counter == 9:
       Wizard.toxic_counter = 0
-      Wizard.hp -= 1
+      Wizard.health -= 1
     else:
       Wizard.toxic_counter += 1`,
     quirks: [
@@ -635,10 +635,10 @@ each player Action (after Move or Cast):
 at end of turn (resolve_wizard_sleep):
   repeat up to 5 times:
     if Game already over: break
-    hp_before = Wizard.hp
+    health_before = Wizard.health
     run_animal_phase()
     tick_action_counter()
-    if Wizard.hp < hp_before: break // wakes only on HP loss
+    if Wizard.health < health_before: break // wakes only on Health loss
   Wizard.asleep = false`,
     quirks: [
       'Unlike sleeping Animals, the Wizard does not wake from proximity. In live trace a3b_wand4_sleep_wake_on_hit, a Rooster stepped adjacent to the sleeping Wizard and the Wizard stayed asleep until the Rooster dealt damage on the next turn. When the Wizard wakes, open-adjacent sleeping Foes also wake.',
@@ -917,7 +917,7 @@ melee_edge_passable(pos, dir):
     ],
     pseudocode: `at start of Animal turn (step 2b, before adjacent melee check):
   if actor has Trait 12 and !trait_drained
-     and tile.blood > 0 and actor.hp < actor.max_hp:
+     and tile.blood > 0 and actor.health < actor.max_health:
     tile.blood = 0
     heal_actor(actor, 1) // +1 HP and cures Toxic
     return Done          // skips attack and movement (0 RNG)`,
@@ -1158,8 +1158,8 @@ melee_edge_passable(pos, dir):
   },
 ];
 
-export function getCreature(slug: string): CreatureEntry | undefined {
-  return CREATURES.find((c) => c.slug === slug);
+export function getAnimal(slug: string): AnimalEntry | undefined {
+  return ANIMALS.find((a) => a.slug === slug);
 }
 
 export function getStreakUpgrade(id: number): StreakUpgradeEntry | undefined {

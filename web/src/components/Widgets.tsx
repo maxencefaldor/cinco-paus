@@ -6,7 +6,7 @@ import {
   OFFICIAL_ASSETS,
   Sprite,
   ZONE_METAS,
-  getCreatureSprite,
+  getAnimalSprite,
   getEffectSprite,
   getItemSprite,
   type ZoneKey,
@@ -196,7 +196,7 @@ export function ParityExplorer() {
             className={`cp-widget-btn ${mode === 'foe' ? 'active' : ''}`}
             onClick={() => setMode('foe')}
           >
-            <Sprite src={getCreatureSprite('2')} alt="" size={22} />
+            <Sprite src={getAnimalSprite('2')} alt="" size={22} />
             <span>Place Foe</span>
           </button>
           <button type="button" className="cp-widget-btn" onClick={() => applyPreset('danger')}>
@@ -237,7 +237,7 @@ export function ParityExplorer() {
                       {isWiz ? (
                         <Sprite src={OFFICIAL_ASSETS.wizard} alt="Wizard" size={38} />
                       ) : isFoe ? (
-                        <Sprite src={getCreatureSprite('2')} alt="Foe" size={38} />
+                        <Sprite src={getAnimalSprite('2')} alt="Foe" size={38} />
                       ) : onPath ? (
                         <span className="cp-parity-step">{stepIdx}</span>
                       ) : null}
@@ -428,7 +428,7 @@ export function ZoneAtlas() {
     <div className="cp-widget not-content">
       <div className="cp-widget-head">
         <div>
-          <div className="cp-widget-title">Zone &amp; Secret Room Atlas (v1.10)</div>
+          <div className="cp-widget-title">Zone Atlas</div>
           <div className="cp-widget-subtitle">
             Official Wall densities, shortcut passes, Locks, and 50/50 Animal waves.
           </div>
@@ -517,7 +517,7 @@ export function ZoneAtlas() {
             </div>
 
             <div className="cp-metric-box">
-              <div className="cp-metric-label">Locks &amp; Shortcut Pass</div>
+              <div className="cp-metric-label">Shortcut Pass</div>
               <div style={{ fontSize: '0.85rem', color: 'var(--cp-ink-secondary)', marginTop: '0.2rem' }}>
                 {spec.locksNote}. <em>{spec.shortcutPass}.</em>
               </div>
@@ -553,7 +553,7 @@ export function ZoneAtlas() {
                       title={`${info.name} (${info.hp} HP)`}
                       className="sprite-well"
                     >
-                      <Sprite src={getCreatureSprite(String(info.id))} alt={info.name} size={36} />
+                      <Sprite src={getAnimalSprite(String(info.id))} alt={info.name} size={36} />
                     </span>
                   );
                 })}
@@ -1081,7 +1081,7 @@ export function WandDeduction() {
     effect.id === 29
       ? 'Never slot 0 (slots 1–4)'
       : effect.id === 39
-        ? 'Never slot 4 · needs slots[4] ∈ G'
+        ? 'Never slot 4; needs slots[4] ∈ G'
         : effect.id === 25
           ? 'Streak Game 5+ only'
           : 'Any slot (0–4)';
@@ -1126,7 +1126,7 @@ export function WandDeduction() {
     <div className="cp-widget not-content">
       <div className="cp-widget-head">
         <div>
-          <div className="cp-widget-title">Wand Deduction &amp; Ban Graph Explorer (v1.10)</div>
+          <div className="cp-widget-title">Wand Ban Graph Explorer</div>
           <div className="cp-widget-subtitle">
             Inspect cross-Wand caps, Golden slot-4 eligibility, HardBan (0%), and SoftBan (1/3×) edges for all 50 Effects.
           </div>
@@ -1202,7 +1202,7 @@ export function WandDeduction() {
           >
             {filteredEffects.map((e) => (
               <option key={e.id} value={e.id}>
-                #{String(e.id).padStart(2, '0')} · {e.nameEn} ({e.namePt})
+                #{String(e.id).padStart(2, '0')} - {e.nameEn} ({e.namePt})
               </option>
             ))}
           </select>
@@ -1335,10 +1335,10 @@ export function WandDeduction() {
         <div className="cp-metric-box" style={{ marginBottom: '0.85rem' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '0.4rem' }}>
             <span className="cp-metric-label" style={{ color: 'var(--cp-warn)' }}>
-              SoftBan Edges (1/3× survival weight · non-short-circuiting RNG)
+              SoftBan Edges (1/3× survival weight, non-short-circuiting RNG)
             </span>
             <span style={{ fontFamily: 'var(--sl-font-mono)', fontSize: '0.74rem', color: 'var(--cp-ink-muted)' }}>
-              {softAfter.length} below · {softBefore.length} above
+              {softAfter.length} below, {softBefore.length} above
             </span>
           </div>
           <div
@@ -1549,9 +1549,9 @@ export function ScoutingChart() {
     <div className="cp-widget not-content">
       <div className="cp-widget-head">
         <div>
-          <div className="cp-widget-title">Shannon EIG Scouting Benchmark (Exact Belief State)</div>
+          <div className="cp-widget-title">Scouting Benchmark</div>
           <div className="cp-widget-subtitle">
-            Compare Expected Information Gain (bits) and expected HP delta across operational regimes.
+            Bits of information gain are a proxy for choosing efficient, safe early-Zone test shots (ruling out more possible Effects per Charge), not an end goal of the game.
           </div>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
@@ -1588,7 +1588,7 @@ export function ScoutingChart() {
             className={`cp-widget-btn ${regime === 'r1' ? 'active' : ''}`}
             onClick={() => setRegime('r1')}
           >
-            R1: 5/5 HP · Full Charges
+            R1: 5/5 HP, Full Charges
           </button>
           <button
             type="button"
@@ -1638,7 +1638,7 @@ export function ScoutingChart() {
               <div
                 key={row.id}
                 className={`cp-scout-row ${rowClass}`.trim()}
-                title={`${row.note} (${m.pctOpt.toFixed(1)}% of optimal · Dud IG: ${m.dudIg.toFixed(2)} bits)`}
+                title={`${row.note} (${m.pctOpt.toFixed(1)}% of optimal; Dud IG: ${m.dudIg.toFixed(2)} bits)`}
               >
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.38rem' }}>
                   <span style={{ fontWeight: row.tag !== 'standard' ? 600 : 400, color: 'var(--cp-ink)' }}>
@@ -1959,7 +1959,7 @@ export function BlindFireMatrix() {
     <div className="cp-widget not-content">
       <div className="cp-widget-head">
         <div>
-          <div className="cp-widget-title">Blind-Fire vs. Melee Crossover Matrix (N = 50,000 / Species)</div>
+          <div className="cp-widget-title">Blind-Fire Crossover Matrix</div>
           <div className="cp-widget-subtitle">
             Select species, Wizard HP, and lane geometry to inspect kill, incapacitate, backfire, and polymorph odds.
           </div>
@@ -1977,7 +1977,7 @@ export function BlindFireMatrix() {
               className={`cp-widget-btn ${r.speciesId === speciesId ? 'active' : ''}`}
               onClick={() => setSpeciesId(r.speciesId)}
             >
-              <Sprite src={getCreatureSprite(String(r.speciesId))} alt="" size={24} />
+              <Sprite src={getAnimalSprite(String(r.speciesId))} alt="" size={24} />
               <span>
                 {r.species} ({r.hp} HP)
               </span>
@@ -2062,12 +2062,12 @@ export function BlindFireMatrix() {
           </div>
 
           <div className="cp-metric-box">
-            <div className="cp-metric-label">Backfire &amp; Poly+ Risk</div>
+            <div className="cp-metric-label">Backfire Risk</div>
             <div className="cp-metric-value" style={{ color: 'var(--cp-danger)' }}>
               {selected.backfire.toFixed(2)}% / {selected.polyUpRate.toFixed(2)}%
             </div>
             <div style={{ fontSize: '0.72rem', color: 'var(--cp-ink-muted)', marginTop: '0.15rem' }}>
-              Expl {selected.explRate.toFixed(1)}% · Dup {selected.dupRate.toFixed(1)}% · Shr {selected.newShrRate.toFixed(1)}%
+              Expl {selected.explRate.toFixed(1)}%, Dup {selected.dupRate.toFixed(1)}%, Shr {selected.newShrRate.toFixed(1)}%
             </div>
           </div>
         </div>
@@ -2107,7 +2107,7 @@ export function BlindFireMatrix() {
                   >
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                        <Sprite src={getCreatureSprite(String(r.speciesId))} alt={r.species} size={34} framed="sm" />
+                        <Sprite src={getAnimalSprite(String(r.speciesId))} alt={r.species} size={34} framed="sm" />
                         <strong style={{ color: 'var(--cp-ink)' }}>{r.species}</strong>
                         <span className="cp-cell-id">{r.hp} HP</span>
                       </div>

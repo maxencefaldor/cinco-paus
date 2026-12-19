@@ -13,9 +13,9 @@ use crate::beam::{self, edge_wall};
 use crate::effect::{
     Effect, hard_ban_after, hard_ban_before, soft_ban_after, soft_ban_before,
 };
-use crate::state::{ActorKind, GameState, MAX_EXTRA_TREASURES, WIZARD_MAX_HP};
+use crate::state::{ActorKind, GameState, MAX_EXTRA_TREASURES, WIZARD_MAX_HEALTH};
 use crate::zone::bfs_distances;
-use crate::{Action, Animal, BeamModifiers, Dir, Outcome, Pos, WallKind};
+use crate::{Action, Animal, BeamModifiers, Direction, Outcome, Position, WallKind};
 
 /// Per-slot sound negative-evidence tracker for the 5 active `Wand`s (`200` bytes, `Copy`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -70,7 +70,7 @@ impl WandBelief {
             }
         }
 
-        let Action::Cast { wand, dir } = action else {
+        let Action::Cast { wand, direction: dir } = action else {
             return;
         };
         let w = wand as usize;
@@ -93,9 +93,9 @@ impl WandBelief {
 
         // Detect `Forget` (47), including when `Forget` overwrites its own slot `(w, s)`
         // (leaving the newly sampled Effect revealed at `(wiz.x, wiz.y)`!).
-        let p0 = pre.wizard().pos;
-        let p1 = post.wizard().pos;
-        let self_slot_changed = |p: Pos| {
+        let p0 = pre.wizard().position;
+        let p1 = post.wizard().position;
+        let self_slot_changed = |p: Position| {
             let (wx, wy) = (p.x as usize, p.y as usize);
             let pre_s = pre.wands[wx].slots[wy];
             let post_s = post.wands[wx].slots[wy];
@@ -147,7 +147,7 @@ impl WandBelief {
             short_beam: has_rev(Effect::ShortBeam),
             stop_mask: pre.beam_stop_mask(),
         };
-        let wiz = pre.wizard().pos;
+        let wiz = pre.wizard().position;
         let obs_beam = beam::trace(
             &pre.h_walls,
             &pre.v_walls,
@@ -183,16 +183,16 @@ impl WandBelief {
                     }
                 } else {
                     let wrapped = match end_dir {
-                        Dir::West => Pos::new(4, end.y),
-                        Dir::East => Pos::new(0, end.y),
-                        Dir::North => Pos::new(end.x, 4),
-                        Dir::South => Pos::new(end.x, 0),
+                        Direction::West => Position::new(4, end.y),
+                        Direction::East => Position::new(0, end.y),
+                        Direction::North => Position::new(end.x, 4),
+                        Direction::South => Position::new(end.x, 0),
                     };
                     if (obs_visited & (1u32 << wrapped.index())) == 0 {
                         elim |= 1u64 << (Effect::Wrap as u8);
                     }
                 }
-                let [p1, p2] = end_dir.perp();
+                let [p1, p2] = end_dir.perpendicular();
                 let o1 = edge_wall(&pre.h_walls, &pre.v_walls, end, p1) == WallKind::Open
                     && end.step(p1).is_some();
                 let o2 = edge_wall(&pre.h_walls, &pre.v_walls, end, p2) == WallKind::Open
@@ -214,12 +214,12 @@ impl WandBelief {
 
         // 3. Outer-wall effects (checked against `obs_beam` when not preempted by `ShortBeam`).
         if !short_stopped_on_animal {
-            if obs_beam.hit_outer(Dir::East) {
+            if obs_beam.hit_outer(Direction::East) {
                 elim |= 1u64 << (Effect::StrongRightArm as u8);
             }
-            if obs_beam.hit_outer(Dir::South)
-                && pre.wizard().hp < WIZARD_MAX_HP
-                && post.wizard().hp < WIZARD_MAX_HP
+            if obs_beam.hit_outer(Direction::South)
+                && pre.wizard().health < WIZARD_MAX_HEALTH
+                && post.wizard().health < WIZARD_MAX_HEALTH
                 && !has_rev(Effect::Explosion)
                 && !has_rev(Effect::ShrimpCocktail)
                 && !has_rev(Effect::Collection)
@@ -237,7 +237,7 @@ impl WandBelief {
             {
                 elim |= 1u64 << (Effect::Energy as u8);
             }
-            if obs_beam.hit_outer(Dir::West) {
+            if obs_beam.hit_outer(Direction::West) {
                 // At least one active wand still had a charge AFTER decrementing wand `w`!
                 let any_charge_left = (0..5).any(|i| {
                     if i == w {
@@ -252,8 +252,8 @@ impl WandBelief {
             }
             if let Some((end, side)) = obs_beam.last_outer {
                 let slot = match side {
-                    Dir::West | Dir::East => end.y,
-                    Dir::North | Dir::South => end.x,
+                    Direction::West | Direction::East => end.y,
+                    Direction::North | Direction::South => end.x,
                 };
                 let new_exit = crate::Door::new(side, slot);
                 // `TheExit` never overwrites `pre.entrance` (`[VERIFIED: adv_eff_theexit_entrance_collision]`).
@@ -276,8 +276,8 @@ impl WandBelief {
                 ) && (a.entering
                     || a.poisoned
                     || (!a.asleep
-                        && Dir::ALL.iter().any(|&d| {
-                            edge_wall(&post.h_walls, &post.v_walls, a.pos, d) == WallKind::Open
+                        && Direction::ALL.iter().any(|&d| {
+                            edge_wall(&post.h_walls, &post.v_walls, a.position, d) == WallKind::Open
                         })))
             })
             && (post.action_counter != pre.action_counter
@@ -287,7 +287,7 @@ impl WandBelief {
         }
 
         // 5. `Protect` (45): if Wizard lost HP during `Animal` phase (with no self-damage effects).
-        if post.wizard().hp < pre.wizard().hp
+        if post.wizard().health < pre.wizard().health
             && !pre.wizard().poisoned
             && !has_rev(Effect::Explosion)
             && !has_rev(Effect::Teleport)
@@ -308,10 +308,10 @@ impl WandBelief {
                 let mut v_t = pre.v_walls;
                 let (x, y) = (wiz.x as usize, wiz.y as usize);
                 match dir {
-                    Dir::West => v_t[x * 5 + y] = WallKind::Wall,
-                    Dir::East => v_t[(x + 1) * 5 + y] = WallKind::Wall,
-                    Dir::North => h_t[x * 6 + y] = WallKind::Wall,
-                    Dir::South => h_t[x * 6 + (y + 1)] = WallKind::Wall,
+                    Direction::West => v_t[x * 5 + y] = WallKind::Wall,
+                    Direction::East => v_t[(x + 1) * 5 + y] = WallKind::Wall,
+                    Direction::North => h_t[x * 6 + y] = WallKind::Wall,
+                    Direction::South => h_t[x * 6 + (y + 1)] = WallKind::Wall,
                 }
                 let after = bfs_distances(&h_t, &v_t, wiz)
                     .iter()
@@ -344,7 +344,7 @@ impl WandBelief {
                 && obs_beam.tiles().iter().any(|&pos| {
                     !pre.tiles[pos.index()].has_thorns()
                         && pre.actor_at(pos).is_none()
-                        && Dir::ALL
+                        && Direction::ALL
                             .iter()
                             .all(|&d| edge_wall(&pre.h_walls, &pre.v_walls, pos, d) == WallKind::Open)
                 })
@@ -413,7 +413,7 @@ impl WandBelief {
                     if let ActorKind::Animal(kind) = a.kind {
                         match kind {
                             Animal::Shrimp
-                                if pre.wizard().hp < WIZARD_MAX_HP && !has_rev(Effect::EarthHeal) =>
+                                if pre.wizard().health < WIZARD_MAX_HEALTH && !has_rev(Effect::EarthHeal) =>
                             {
                                 elim |= 1u64 << (Effect::ShrimpCocktail as u8);
                             }
@@ -423,13 +423,13 @@ impl WandBelief {
                             Animal::Rooster => elim |= 1u64 << (Effect::RoosterDeath as u8),
                             Animal::Shrimp | Animal::Ghost => {}
                         }
-                        if a.hp < kind.max_hp() {
+                        if a.health < kind.max_health() {
                             elim |= 1u64 << (Effect::FinishOff as u8);
                         }
-                        if a.hp > pre.wizard().hp && !has_rev(Effect::EarthHeal) {
+                        if a.health > pre.wizard().health && !has_rev(Effect::EarthHeal) {
                             elim |= 1u64 << (Effect::Goliath as u8);
                         }
-                        if a.is_foe() && pre.gems > 0 && a.hp > 1 {
+                        if a.is_foe() && pre.gems > 0 && a.health > 1 {
                             elim |= 1u64 << (Effect::ExpensiveKill as u8);
                         }
                         if pre.tiles[pos.index()].blood > 0 {
@@ -475,19 +475,19 @@ impl WandBelief {
                 let any_thorns = (0..5u8).any(|x| {
                     x.abs_diff(end.x) <= 1
                         && (0..5u8).any(|y| {
-                            y.abs_diff(end.y) <= 1 && pre.tiles[Pos::new(x, y).index()].has_thorns()
+                            y.abs_diff(end.y) <= 1 && pre.tiles[Position::new(x, y).index()].has_thorns()
                         })
                 });
                 if any_thorns
                     || pre
                         .actors()
                         .iter()
-                        .any(|a| !a.entering && a.pos.x.abs_diff(end.x) <= 1 && a.pos.y.abs_diff(end.y) <= 1)
+                        .any(|a| !a.entering && a.position.x.abs_diff(end.x) <= 1 && a.position.y.abs_diff(end.y) <= 1)
                 {
                     elim |= 1u64 << (Effect::Explosion as u8);
                 }
             }
-            if obs_beam.tiles().contains(&Pos::new(2, 2))
+            if obs_beam.tiles().contains(&Position::new(2, 2))
                 && pre.actors().iter().skip(1).any(|a| !a.entering)
             {
                 elim |= 1u64 << (Effect::TheEarthquake as u8);
@@ -613,7 +613,7 @@ impl WandBelief {
 #[cfg(test)]
 mod tests {
     use super::WandBelief;
-    use crate::state::{GameState, NoopTrace};
+    use crate::state::{GameState, DiscardTrace};
     use crate::step::{legal_actions_mask, step};
     use crate::{Action, MonkeyRng, Outcome};
 
@@ -643,7 +643,7 @@ mod tests {
                 let pick = legal[policy_rng.next_index(n)];
                 let action = Action::from_index(usize::from(pick)).expect("legal action");
                 let pre = state;
-                assert!(step(&mut state, action, &mut NoopTrace));
+                assert!(step(&mut state, action, &mut DiscardTrace));
                 belief.observe_step(&pre, action, &state);
                 if matches!(action, Action::Cast { .. }) {
                     total_casts += 1;
@@ -660,7 +660,7 @@ mod tests {
                                 "UNSOUND elimination of {true_eff:?} on seed={seed} w={w} s={s} after action={action:?} pre_slots={:?} post_slots={:?} pre_wiz={:?}",
                                 pre.wands[w].slots,
                                 state.wands[w].slots,
-                                pre.wizard().pos,
+                                pre.wizard().position,
                             );
                         }
                         let dist = belief.slot_distribution(&state, w, s);

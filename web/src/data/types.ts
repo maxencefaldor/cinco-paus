@@ -80,17 +80,17 @@ export interface ArtifactEntry {
   readonly traceIds: readonly string[];
 }
 
-export type CreatureRole = 'Player' | 'Ally Construct' | 'Animal Species';
+export type AnimalRole = 'Player' | 'Ally Construct' | 'Animal Species';
 
-export interface CreatureEntry {
+export interface AnimalEntry {
   readonly slug: string;
   readonly animalId: number | null; // 0..4 for Animal species, null for Wizard / Scarecrow
   readonly spriteKey: string; // 'wizard' | 'scarecrow' | '0'..'4'
   readonly soundKey?: string;
   readonly namePt: string;
   readonly nameEn: string;
-  readonly role: CreatureRole;
-  readonly maxHp: number;
+  readonly role: AnimalRole;
+  readonly maxHealth: number;
   readonly textPt: string;
   readonly textEn: string;
   /** Simple, crystal-clear 1–2 sentence plain-English overview (ZERO code jargon or compressed ratios). */

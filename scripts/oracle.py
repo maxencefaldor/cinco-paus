@@ -133,17 +133,17 @@ def validate_trace(trace: dict[str, Any]) -> None:
     validate_monkeystate(trace["after"], "after")
 
 
-def format_action(a: dict[str, Any], wizard_pos: tuple[int, int] | None = None) -> str:
-    if a["kind"] == "move":
-        return f"move:{a['dir']}"
-    if a["kind"] == "cast":
-        if wizard_pos is not None:
-            return f"cast:{a['wand']}:{a['dir']}:{wizard_pos[0]}:{wizard_pos[1]}"
-        return f"cast:{a['wand']}:{a['dir']}"
-    raise ValueError(f"Unsupported action for format_action: {a}")
+def format_action(action: dict[str, Any], wizard_position: tuple[int, int] | None = None) -> str:
+    if action["kind"] == "move":
+        return f"move:{action['dir']}"
+    if action["kind"] == "cast":
+        if wizard_position is not None:
+            return f"cast:{action['wand']}:{action['dir']}:{wizard_position[0]}:{wizard_position[1]}"
+        return f"cast:{action['wand']}:{action['dir']}"
+    raise ValueError(f"Unsupported action for format_action: {action}")
 
 
-def extract_wizard_pos(state: str) -> tuple[int, int] | None:
+def extract_wizard_position(state: str) -> tuple[int, int] | None:
     sec1 = state.split(";")[1]
     if not sec1:
         return None
@@ -195,13 +195,16 @@ def run_oracle(
     subprocess.run(["open", "-a", "CincoPaus"], check=True)
     time.sleep(boot_wait)
 
-    wiz = extract_wizard_pos(before_clean)
+    wizard_position = extract_wizard_position(before_clean)
     cli_args: list[str] = []
-    for a in actions:
-        cli_args.append(format_action(a, wiz))
-        if a["kind"] == "move" and wiz is not None:
-            dx, dy = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}[a["dir"]]
-            wiz = (max(0, min(4, wiz[0] + dx)), max(0, min(4, wiz[1] + dy)))
+    for action in actions:
+        cli_args.append(format_action(action, wizard_position))
+        if action["kind"] == "move" and wizard_position is not None:
+            dx, dy = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}[action["dir"]]
+            wizard_position = (
+                max(0, min(4, wizard_position[0] + dx)),
+                max(0, min(4, wizard_position[1] + dy)),
+            )
     if screenshot:
         cli_args.append(f"shot:{screenshot}")
     subprocess.run([str(DRIVER_BIN), *cli_args], check=True)

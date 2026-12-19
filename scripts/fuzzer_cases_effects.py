@@ -14,7 +14,7 @@ divergences between `cinco-core` and official `CincoPaus.app` v1.10 (1.91) acros
   8. edge_combos (14) — Simultaneous lethality, Instant (44), Friend/Scarecrow filters, beam combos
 
 Usage:
-    /Users/mf1022/cinco-paus/.venv/bin/python scripts/fuzz_cases_effects.py --dry-run
+    /Users/mf1022/cinco-paus/.venv/bin/python scripts/fuzzer_cases_effects.py --dry-run
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ OPEN = 0
 WALL = 1
 LOCK = 2
 
-# Targeted MonkeyRng seeds verified for both warm SingleEnv (draw 0) and cold-load
+# Targeted MonkeyRng seeds verified for both warm Environment (draw 0) and cold-load
 # CincoPaus.app (draw k after k on-screen Item shimmer draws).
 SEED_1ITEM_KEY = 900103      # d[0]=0, d[1]=0 (Key)
 SEED_1ITEM_CHEST = 901986    # d[0]=4, d[1]=4 (Chest / Rooster)
@@ -1978,7 +1978,7 @@ def _action_to_index(action: dict[str, Any]) -> int:
         return DIR_TO_IDX[action["dir"]]
     if kind == "cast":
         return 4 + action["wand"] * 4 + DIR_TO_IDX[action["dir"]]
-    raise ValueError(f"Unsupported SingleEnv discrete action: {action!r}")
+    raise ValueError(f"Unsupported Environment discrete action: {action!r}")
 
 
 def dry_run_validate(cases: list[dict[str, Any]], *, verbose: bool = False) -> None:
@@ -2014,33 +2014,37 @@ def dry_run_validate(cases: list[dict[str, Any]], *, verbose: bool = False) -> N
         for a in actions:
             oracle.validate_action(a)
 
-        env = cinco_paus.SingleEnv.from_monkeystate(before)
+        environment = cinco_paus.Environment.from_monkeystate(before)
         all_events: list[dict[str, Any]] = []
-        for step_idx, a in enumerate(actions):
-            evs, executed = env.step_trace(_action_to_index(a))
+        for step_index, action in enumerate(actions):
+            events, executed = environment.step_with_trace(_action_to_index(action))
             if not executed:
-                raise RuntimeError(f"{cid}: step {step_idx} ({a}) returned executed=False")
-            all_events.extend(evs)
+                raise RuntimeError(f"{cid}: step {step_index} ({action}) returned executed=False")
+            all_events.extend(events)
 
         by_family[case["family"]] = by_family.get(case["family"], 0) + 1
         ok_count += 1
         if verbose:
-            effs = [f"{e['effect']}({e['effect_id']})" for e in all_events if e["type"] == "effect_triggered"]
-            summ = env.summary()
+            triggered_effects = [
+                f"{event['effect']}({event['effect_id']})"
+                for event in all_events
+                if event["type"] == "effect_triggered"
+            ]
+            summary = environment.summary()
             print(
-                f"  [OK] {cid:42s} | out={summ['outcome']:7s} hp={summ['hp']} sc={summ['score']} "
-                f"z={summ['zone']} trig={effs}"
+                f"  [OK] {cid:42s} | out={summary['outcome']:7s} health={summary['health']} "
+                f"score={summary['score']} zone={summary['zone']} triggered={triggered_effects}"
             )
 
     print(f"Dry-run validation passed: {ok_count} / {len(cases)} cases succeeded (unique IDs: {len(seen_ids)})")
-    for fam, cnt in by_family.items():
-        print(f"  - {fam:12s}: {cnt}")
+    for family, count in by_family.items():
+        print(f"  - {family:12s}: {count}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Adversarial Effects/Beams/Terrain case generator.")
-    parser.add_argument("--dry-run", action="store_true", help="Validate all cases in oracle + SingleEnv.")
-    parser.add_argument("--verbose", action="store_true", help="Print per-case SingleEnv trace summary.")
+    parser.add_argument("--dry-run", action="store_true", help="Validate all cases in oracle and Environment.")
+    parser.add_argument("--verbose", action="store_true", help="Print per-case Environment trace summary.")
     args = parser.parse_args()
 
     cases = build_cases()

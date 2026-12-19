@@ -5,7 +5,7 @@
 //! (`Oracle #007b, #039–#042`).
 
 use crate::rng::MonkeyRng;
-use crate::types::{Animal, BOARD_SIZE, Dir, Door, Pos, TILE_COUNT, WallKind};
+use crate::types::{Animal, BOARD_SIZE, Direction, Door, Position, TILE_COUNT, WallKind};
 
 const UNREACHABLE: u8 = u8::MAX;
 
@@ -131,13 +131,13 @@ pub struct Zone {
     /// Optional `SecretDoor` (present when `zone_idx == secret_zone`).
     pub secret: Option<Door>,
     /// Starting `Wizard` tile.
-    pub wizard: Pos,
+    pub wizard: Position,
     /// Placed `Key` position.
-    pub key: Pos,
+    pub key: Position,
     /// Placed `Treasure` position (surrounded by `Lock`s on all open inner edges).
-    pub treasure: Pos,
+    pub treasure: Position,
     /// The 5 spawned `Animal`s and their starting tiles in exact spawn order.
-    pub animals: [(Animal, Pos); 5],
+    pub animals: [(Animal, Position); 5],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,7 +148,7 @@ enum WallRef {
 
 impl WallRef {
     #[inline]
-    const fn touches(self, pos: Pos) -> bool {
+    const fn touches(self, pos: Position) -> bool {
         let (px, py) = (pos.x as usize, pos.y as usize);
         match self {
             Self::H(x, y) => x == px && (y == py || y == py + 1),
@@ -170,7 +170,7 @@ impl WallRef {
 pub fn bfs_distances(
     h_walls: &[WallKind; 30],
     v_walls: &[WallKind; 30],
-    src: Pos,
+    src: Position,
 ) -> [u8; TILE_COUNT] {
     let mut dist = [UNREACHABLE; TILE_COUNT];
     let mut queue = [src; TILE_COUNT];
@@ -185,7 +185,7 @@ pub fn bfs_distances(
         let (x, y) = (cur.x as usize, cur.y as usize);
 
         if y > 0 && h_walls[x * 6 + y] == WallKind::Open {
-            let n = Pos::new(cur.x, cur.y - 1);
+            let n = Position::new(cur.x, cur.y - 1);
             if dist[n.index()] == UNREACHABLE {
                 dist[n.index()] = next_d;
                 queue[tail] = n;
@@ -193,7 +193,7 @@ pub fn bfs_distances(
             }
         }
         if y + 1 < BOARD_SIZE && h_walls[x * 6 + y + 1] == WallKind::Open {
-            let n = Pos::new(cur.x, cur.y + 1);
+            let n = Position::new(cur.x, cur.y + 1);
             if dist[n.index()] == UNREACHABLE {
                 dist[n.index()] = next_d;
                 queue[tail] = n;
@@ -201,7 +201,7 @@ pub fn bfs_distances(
             }
         }
         if x > 0 && v_walls[x * 5 + y] == WallKind::Open {
-            let n = Pos::new(cur.x - 1, cur.y);
+            let n = Position::new(cur.x - 1, cur.y);
             if dist[n.index()] == UNREACHABLE {
                 dist[n.index()] = next_d;
                 queue[tail] = n;
@@ -209,7 +209,7 @@ pub fn bfs_distances(
             }
         }
         if x + 1 < BOARD_SIZE && v_walls[(x + 1) * 5 + y] == WallKind::Open {
-            let n = Pos::new(cur.x + 1, cur.y);
+            let n = Position::new(cur.x + 1, cur.y);
             if dist[n.index()] == UNREACHABLE {
                 dist[n.index()] = next_d;
                 queue[tail] = n;
@@ -221,7 +221,7 @@ pub fn bfs_distances(
 }
 
 #[inline]
-fn reachable_count(h_walls: &[WallKind; 30], v_walls: &[WallKind; 30], root: Pos) -> usize {
+fn reachable_count(h_walls: &[WallKind; 30], v_walls: &[WallKind; 30], root: Position) -> usize {
     bfs_distances(h_walls, v_walls, root)
         .iter()
         .filter(|&&d| d != UNREACHABLE)
@@ -230,12 +230,12 @@ fn reachable_count(h_walls: &[WallKind; 30], v_walls: &[WallKind; 30], root: Pos
 
 fn place_door(
     rng: &mut MonkeyRng,
-    forbidden_a: Dir,
-    forbidden_b: Option<Dir>,
-    wizard: Pos,
+    forbidden_a: Direction,
+    forbidden_b: Option<Direction>,
+    wizard: Position,
 ) -> Door {
     let side = loop {
-        let s = Dir::ALL[rng.next_index(4)];
+        let s = Direction::ALL[rng.next_index(4)];
         if s != forbidden_a && forbidden_b != Some(s) {
             break s;
         }
@@ -288,9 +288,9 @@ fn repair_connectivity(
     rng: &mut MonkeyRng,
     h_walls: &mut [WallKind; 30],
     v_walls: &mut [WallKind; 30],
-    root: Pos,
+    root: Position,
     target_reach: usize,
-    excluded: Option<Pos>,
+    excluded: Option<Position>,
 ) {
     let mut walls = [WallRef::H(0, 0); 60];
     while reachable_count(h_walls, v_walls, root) < target_reach {
@@ -337,9 +337,9 @@ fn repair_connectivity(
 fn spawn_animals(
     rng: &mut MonkeyRng,
     zone_idx: usize,
-    wizard: Pos,
+    wizard: Position,
     dist_wiz: &[u8; TILE_COUNT],
-) -> ([(Animal, Pos); 5], [bool; TILE_COUNT]) {
+) -> ([(Animal, Position); 5], [bool; TILE_COUNT]) {
     let wave = if rng.next_f32() < 0.5 {
         ZONE_WAVES[zone_idx].0
     } else {
@@ -347,10 +347,10 @@ fn spawn_animals(
     };
     let mut occupied = [false; TILE_COUNT];
     occupied[wizard.index()] = true;
-    let mut animals = [(Animal::Shrimp, Pos::new(0, 0)); 5];
+    let mut animals = [(Animal::Shrimp, Position::new(0, 0)); 5];
     for (slot, &animal) in animals.iter_mut().zip(&wave) {
         let pos = loop {
-            let p = Pos::new(rng.next_index(5) as u8, rng.next_index(5) as u8);
+            let p = Position::new(rng.next_index(5) as u8, rng.next_index(5) as u8);
             if !occupied[p.index()] && dist_wiz[p.index()] > 2 {
                 break p;
             }
@@ -366,15 +366,15 @@ fn place_key_and_treasure(
     h_walls: &mut [WallKind; 30],
     v_walls: &mut [WallKind; 30],
     occupied: &[bool; TILE_COUNT],
-    exit_tile: Pos,
+    exit_tile: Position,
     dist_wiz: &[u8; TILE_COUNT],
-) -> (Pos, Pos) {
+) -> (Position, Position) {
     // Key: random unoccupied non-exit tile via col-major shuffle.
-    let mut kpool = [Pos::new(0, 0); TILE_COUNT];
+    let mut kpool = [Position::new(0, 0); TILE_COUNT];
     let mut klen = 0usize;
     for x in 0..5u8 {
         for y in 0..5u8 {
-            let p = Pos::new(x, y);
+            let p = Position::new(x, y);
             if !occupied[p.index()] && p != exit_tile {
                 kpool[klen] = p;
                 klen += 1;
@@ -388,11 +388,11 @@ fn place_key_and_treasure(
     let dist_key = bfs_distances(h_walls, v_walls, key);
     let dist_exit = bfs_distances(h_walls, v_walls, exit_tile);
     let mut best_score = 0u16;
-    let mut tpool = [Pos::new(0, 0); TILE_COUNT];
+    let mut tpool = [Position::new(0, 0); TILE_COUNT];
     let mut tlen = 0usize;
     for x in 0..5u8 {
         for y in 0..5u8 {
-            let p = Pos::new(x, y);
+            let p = Position::new(x, y);
             if occupied[p.index()] || p == exit_tile || p == key {
                 continue;
             }
@@ -435,15 +435,15 @@ fn apply_zone_shortcuts(
     zone_idx: usize,
     h_walls: &mut [WallKind; 30],
     v_walls: &mut [WallKind; 30],
-    treasure: Pos,
+    treasure: Position,
 ) {
     if zone_idx == 2 {
         for x in 0..5 {
             for y in 1..5 {
                 let w = WallRef::H(x, y);
                 if h_walls[x * 6 + y] == WallKind::Wall && !w.touches(treasure) {
-                    let d = bfs_distances(h_walls, v_walls, Pos::new(x as u8, (y - 1) as u8))
-                        [Pos::new(x as u8, y as u8).index()];
+                    let d = bfs_distances(h_walls, v_walls, Position::new(x as u8, (y - 1) as u8))
+                        [Position::new(x as u8, y as u8).index()];
                     if d >= 5 && rng.next_f32() < 0.5 {
                         h_walls[x * 6 + y] = WallKind::Open;
                     }
@@ -454,8 +454,8 @@ fn apply_zone_shortcuts(
             for y in 0..5 {
                 let w = WallRef::V(x, y);
                 if v_walls[x * 5 + y] == WallKind::Wall && !w.touches(treasure) {
-                    let d = bfs_distances(h_walls, v_walls, Pos::new((x - 1) as u8, y as u8))
-                        [Pos::new(x as u8, y as u8).index()];
+                    let d = bfs_distances(h_walls, v_walls, Position::new((x - 1) as u8, y as u8))
+                        [Position::new(x as u8, y as u8).index()];
                     if d >= 5 && rng.next_f32() < 0.5 {
                         v_walls[x * 5 + y] = WallKind::Open;
                     }
@@ -468,8 +468,8 @@ fn apply_zone_shortcuts(
         for x in 0..5 {
             for y in 1..5 {
                 if h_walls[x * 6 + y] == WallKind::Wall {
-                    let d = bfs_distances(h_walls, v_walls, Pos::new(x as u8, (y - 1) as u8))
-                        [Pos::new(x as u8, y as u8).index()];
+                    let d = bfs_distances(h_walls, v_walls, Position::new(x as u8, (y - 1) as u8))
+                        [Position::new(x as u8, y as u8).index()];
                     if d >= 5 {
                         cands[clen] = WallRef::H(x, y);
                         clen += 1;
@@ -480,8 +480,8 @@ fn apply_zone_shortcuts(
         for x in 1..5 {
             for y in 0..5 {
                 if v_walls[x * 5 + y] == WallKind::Wall {
-                    let d = bfs_distances(h_walls, v_walls, Pos::new((x - 1) as u8, y as u8))
-                        [Pos::new(x as u8, y as u8).index()];
+                    let d = bfs_distances(h_walls, v_walls, Position::new((x - 1) as u8, y as u8))
+                        [Position::new(x as u8, y as u8).index()];
                     if d >= 5 {
                         cands[clen] = WallRef::V(x, y);
                         clen += 1;
@@ -515,8 +515,8 @@ fn apply_zone_shortcuts(
 pub fn generate(
     rng: &mut MonkeyRng,
     zone_idx: u8,
-    entrance_side: Dir,
-    wizard: Pos,
+    entrance_side: Direction,
+    wizard: Position,
     has_secret: bool,
 ) -> Zone {
     generate_inner(rng, usize::from(zone_idx.min(4)), entrance_side, wizard, has_secret)
@@ -525,15 +525,15 @@ pub fn generate(
 /// Generate a `SecretZone` layout bit-for-bit identically to *Cinco Paus* v1.10
 /// (`[VERIFIED: m2_oracle_batch b2_secret_enter_*]`).
 #[must_use]
-pub fn generate_secret(rng: &mut MonkeyRng, entrance_side: Dir, wizard: Pos) -> Zone {
+pub fn generate_secret(rng: &mut MonkeyRng, entrance_side: Direction, wizard: Position) -> Zone {
     generate_inner(rng, 5, entrance_side, wizard, false)
 }
 
 fn generate_inner(
     rng: &mut MonkeyRng,
     z: usize,
-    entrance_side: Dir,
-    wizard: Pos,
+    entrance_side: Direction,
+    wizard: Position,
     has_secret: bool,
 ) -> Zone {
 
@@ -545,7 +545,7 @@ fn generate_inner(
         rng,
         &mut h_walls,
         &mut v_walls,
-        Pos::new(0, 0),
+        Position::new(0, 0),
         TILE_COUNT,
         None,
     );

@@ -23,7 +23,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cinco-py"
+name = "cinco-python"
 version = "0.1.0"
 dependencies = [
  "cinco-core",

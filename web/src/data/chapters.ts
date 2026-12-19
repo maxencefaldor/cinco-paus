@@ -4,7 +4,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
   {
     slug: 'turn-structure',
     order: 1,
-    eyebrow: 'Chapter 1 · Core Rules',
+    eyebrow: 'Chapter 1 - Core Rules',
     title: 'Turn Structure',
     subtitle:
       'Turn sequence, player Actions, Animal AI, Sleep, and the 24-Action timer.',
@@ -14,7 +14,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
     sections: [
       {
         id: 'the-board-and-doors',
-        heading: 'The 5×5 Zone and Its Doors',
+        heading: 'The 5×5 Zone',
         blocks: [
           {
             type: 'paragraph',
@@ -44,7 +44,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
               '[[ui:exitDoor]] Exit Door on the South border (3, 4)',
               '[[item:0]] Key on an open floor tile',
               '[[item:4]] Locked Treasure sealed by [[ui:lock]] Locks at (4, 0)',
-              '[[creature:0]] [[creature:1]] [[creature:2]] Five Animals spawned beyond distance 2 from the Wizard',
+              '[[animal:0]] [[animal:1]] [[animal:2]] Five Animals spawned beyond distance 2 from the Wizard',
             ],
           },
           {
@@ -59,7 +59,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
       },
       {
         id: 'your-action',
-        heading: 'Player Actions: Move, Melee, Cast, and Artifacts',
+        heading: 'Player Actions',
         blocks: [
           {
             type: 'paragraph',
@@ -97,15 +97,15 @@ export const CHAPTERS: readonly GuideChapter[] = [
             ],
             legend: [
               '[[wizard]] Wizard at (3, 0) bumping East',
-              '[[creature:1]] Ghost trapped at (4, 0) with 0 escape tiles',
-              '[[creature:0]] Shrimp at (4, 1) blocking South',
+              '[[animal:1]] Ghost trapped at (4, 0) with 0 escape tiles',
+              '[[animal:0]] Shrimp at (4, 1) blocking South',
             ],
           },
         ],
       },
       {
         id: 'the-animal-phase',
-        heading: 'Animal Phase: Turn Order, Pathfinding, and Factions',
+        heading: 'Animal Phase',
         blocks: [
           {
             type: 'paragraph',
@@ -174,7 +174,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
       },
       {
         id: 'the-24-action-clock',
-        heading: 'The 24-Action Timer and Reinforcement Frogs',
+        heading: 'The 24-Action Timer',
         blocks: [
           {
             type: 'paragraph',
@@ -195,17 +195,17 @@ export const CHAPTERS: readonly GuideChapter[] = [
             caption: 'Reinforcement Frog arrival schedule in a single Zone',
             headers: ['Reinforcement', 'Gap', 'Total Actions', 'Spawn Doorway'],
             rows: [
-              ['[[creature:3]] 1st Frog', '24 Actions', 'Action 24', 'Entrance (or [[ui:exitDoor]] Exit if queued)'],
-              ['[[creature:3]] 2nd Frog', '20 Actions', 'Action 44', 'Entrance (or [[ui:exitDoor]] Exit if queued)'],
-              ['[[creature:3]] 3rd Frog', '15 Actions', 'Action 59', 'Entrance (or [[ui:exitDoor]] Exit if queued)'],
-              ['[[creature:3]] 4th Frog', '10 Actions', 'Action 69', 'Entrance (or [[ui:exitDoor]] Exit if queued)'],
-              ['[[creature:3]] 5th+ Frog', '5 Actions', 'Actions 74, 79, 84…', 'Entrance (or [[ui:exitDoor]] Exit if queued)'],
+              ['[[animal:3]] 1st Frog', '24 Actions', 'Action 24', 'Entrance (or [[ui:exitDoor]] Exit if queued)'],
+              ['[[animal:3]] 2nd Frog', '20 Actions', 'Action 44', 'Entrance (or [[ui:exitDoor]] Exit if queued)'],
+              ['[[animal:3]] 3rd Frog', '15 Actions', 'Action 59', 'Entrance (or [[ui:exitDoor]] Exit if queued)'],
+              ['[[animal:3]] 4th Frog', '10 Actions', 'Action 69', 'Entrance (or [[ui:exitDoor]] Exit if queued)'],
+              ['[[animal:3]] 5th+ Frog', '5 Actions', 'Actions 74, 79, 84…', 'Entrance (or [[ui:exitDoor]] Exit if queued)'],
             ],
           },
           {
             type: 'callout',
             tone: 'warning',
-            title: 'Instant and Wizard Sleep Timer Interactions',
+            title: 'Timer Edge Cases',
             paragraphs: [
               'Instant (#44) skips both the Animal phase and the 24-Action timer only when at least one non-Scarecrow Animal can actually act. It ignores skipped spawns such as a new New Shrimp, sleepers without an adjacent waker, and walled-off Animals with no open edge or blood heal. If no acting Animal remains, Instant does not reveal and the timer still ticks.',
               'Wizard Sleep from a hostile Wand with Sleep auto-runs up to 5 Animal phases and 5 timer ticks in a row, waking early only when the Wizard loses Health.',
@@ -219,8 +219,8 @@ export const CHAPTERS: readonly GuideChapter[] = [
   {
     slug: 'wands-and-deduction',
     order: 2,
-    eyebrow: 'Chapter 2 · Information',
-    title: 'Wands & Deduction',
+    eyebrow: 'Chapter 2 - Information',
+    title: 'Wands',
     subtitle:
       'Hidden Wand slots, reveal triggers, generation constraints, and safe scouting.',
     readingMinutes: 10,
@@ -229,7 +229,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
     sections: [
       {
         id: 'twenty-five-hidden-slots',
-        heading: 'Five Wands and Twenty-Five Hidden Slots',
+        heading: 'Five Wands',
         blocks: [
           {
             type: 'paragraph',
@@ -251,7 +251,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
       },
       {
         id: 'when-effects-reveal',
-        heading: 'Reveal Rule: Trigger, Not Presence',
+        heading: 'Reveal Rules',
         blocks: [
           {
             type: 'paragraph',
@@ -321,7 +321,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
       },
       {
         id: 'hidden-generation-rules',
-        heading: 'Structural Rules of Wand Generation',
+        heading: 'Wand Generation',
         blocks: [
           {
             type: 'paragraph',
@@ -373,11 +373,27 @@ export const CHAPTERS: readonly GuideChapter[] = [
       },
       {
         id: 'safe-scouting-in-practice',
-        heading: 'Safe Scouting and Probe Selection',
+        heading: 'Safe Scouting',
         blocks: [
           {
             type: 'paragraph',
-            text: 'Active Wands recharge when you exit a Zone, so leaving Zone 1 with unused Wands discards free scouting tests. Pick lanes that test many Effects while limiting self-damage.',
+            text: 'The goal of Cinco Paus is to survive all five Zones and maximize Score, not to identify all 25 Wand slots.',
+          },
+          {
+            type: 'paragraph',
+            text: 'Wand knowledge is strictly a means to an end: it prevents lethal backfires (Explosion, New Shrimp, Left Root, Polymorph) and gives you reliable answers against 3-Health Frogs and 4-Health Roosters in later Zones.',
+          },
+          {
+            type: 'paragraph',
+            text: 'Active Wands recharge when you exit a Zone, so leaving Zone 1 with unused Wands discards free tests. Stop scouting once you have enough known tools to clear the Zone safely.',
+          },
+          {
+            type: 'callout',
+            tone: 'insight',
+            title: 'What Expected Information Gain Measures',
+            paragraphs: [
+              'When you already plan to spend a safe early-Zone Charge testing an unknown Wand, Expected Information Gain (bits) is a proxy score for how many candidate Effects that shot rules out at once, finding dangers and kill tools in fewer wasted Charges.',
+            ],
           },
           {
             type: 'paragraph',
@@ -397,7 +413,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
             legend: [
               '[[wizard]] Wizard at (1, 2), 2 tiles from Frog and 3 tiles from ★',
               '→ Beam through Center (2, 2), testing The Earthquake',
-              '[[creature:3]] Frog at (3, 2), testing killers, status Effects, and Short Beam',
+              '[[animal:3]] Frog at (3, 2), testing killers, status Effects, and Short Beam',
               '★ Beam end at East border (4, 2), testing Strong Right Arm, Teleport, New Shrimp, Wrap',
               '× 3×3 Explosion area around ★ (columns 3–4 only)',
             ],
@@ -424,8 +440,8 @@ export const CHAPTERS: readonly GuideChapter[] = [
   {
     slug: 'beams-and-geometry',
     order: 3,
-    eyebrow: 'Chapter 3 · Space & Geometry',
-    title: 'Beams, Walls & Zones',
+    eyebrow: 'Chapter 3 - Board Geometry',
+    title: 'Board Geometry',
     subtitle:
       'Beam tracing, modifier precedence, geometric interactions, and Zone layouts.',
     readingMinutes: 9,
@@ -434,7 +450,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
     sections: [
       {
         id: 'baseline-beam-travel',
-        heading: 'Standard Beam Tracing',
+        heading: 'Beam Tracing',
         blocks: [
           {
             type: 'paragraph',
@@ -448,7 +464,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
       },
       {
         id: 'four-beam-modifiers',
-        heading: 'The Four Beam Modifiers and Precedence',
+        heading: 'Beam Modifiers',
         blocks: [
           {
             type: 'paragraph',
@@ -500,7 +516,7 @@ Short Beam (#43, v1.10):
               '→ Straight horizontal leg through (1, 1) and (2, 1)',
               '┐ L-corner at (3, 1): only South is open, turns 90° South',
               '★ Stops at (3, 2): South blocked, both West and East open',
-              '[[creature:2]] Lizard at (2, 2): adjacent to two empty legs (2, 1) and (3, 2), takes 2 Fire damage',
+              '[[animal:2]] Lizard at (2, 2): adjacent to two empty legs (2, 1) and (3, 2), takes 2 Fire damage',
             ],
           },
           {
@@ -527,7 +543,7 @@ Short Beam (#43, v1.10):
             paragraphs: [
               '1. **Outer borders and The Exit:** Bouncing off an outer border with Reflection or crossing it with Wrap counts as touching that border for Strong Right Arm (East), Earth Heal (South), Energy (North), and Left Root (West). The Exit (#32) uses `last_outer`, the final outer border contacted anywhere on the Beam.',
               '2. **Demolition and The Pillar on every struck wall:** Regardless of slot order, Demolition (#31) and The Pillar (#38) trigger on the stopping wall, every inner wall pierced by Penetration, and every inner wall bounced off by Reflection. Because Build (#30) runs before the live beam walk, a new entry wall in front of the Wizard also triggers Debris (#2) and The Pillar (#38).',
-              '3. **Perpendicular Fire and L-corner double hits:** Fire (#1) hits strictly along the two perpendicular edges (`step_dir.perp()`) from beam tiles empty of living Animals and fresh `killed_mask` corpses, and can hit Animals on another leg of a Reflection or Wrap Beam. Debris (#2) hits across all four blocked edges. An Animal at an inside Reflection corner touches two legs and takes 2 damage from one Fire or Debris slot.',
+              '3. **Perpendicular Fire and L-corner double hits:** Fire (#1) hits strictly along the two perpendicular edges (`step_direction.perpendicular()`) from beam tiles empty of living Animals and fresh `killed_mask` corpses, and can hit Animals on another leg of a Reflection or Wrap Beam. Debris (#2) hits across all four blocked edges. An Animal at an inside Reflection corner touches two legs and takes 2 damage from one Fire or Debris slot.',
               '4. **Self-intersection and rotated Duplicate:** Because visited state tracks tile-and-direction pairs, a Reflection Beam can cross its own earlier leg perpendicularly. Duplicate (#24) spawns copies perpendicular to each tile’s local `step_dir`, not the original cast direction.',
             ],
           },
@@ -535,7 +551,7 @@ Short Beam (#43, v1.10):
       },
       {
         id: 'the-five-zones-and-secret-room',
-        heading: 'The Five Zones and the Secret Room',
+        heading: 'The Five Zones',
         blocks: [
           {
             type: 'paragraph',
@@ -555,7 +571,7 @@ Short Beam (#43, v1.10):
           {
             type: 'table',
             caption:
-              'Structural and combat profile across 10,000 generated rooms each ([[creature:0]] S = Shrimp, [[creature:1]] G = Ghost, [[creature:2]] L = Lizard, [[creature:3]] F = Frog, [[creature:4]] R = Rooster)',
+              'Structural and combat profile across 10,000 generated rooms each ([[animal:0]] S = Shrimp, [[animal:1]] G = Ghost, [[animal:2]] L = Lizard, [[animal:3]] F = Frog, [[animal:4]] R = Rooster)',
             headers: [
               'Room',
               'Wall Bias (H, V)',
@@ -567,51 +583,51 @@ Short Beam (#43, v1.10):
               [
                 'Zone 1',
                 '(1/8, 1/8) Open',
-                '4.85 Walls · 1.83 [[ui:lock]]',
-                '16.16 (+7.84 margin · 0.87% > 24)',
-                'SSGLL or SSSLL (7.0 HP · 0 R)',
+                '4.85 Walls, 1.83 [[ui:lock]]',
+                '16.16 (+7.84 margin; 0.87% > 24)',
+                'SSGLL or SSSLL (7.0 HP, 0 R)',
               ],
               [
                 'Zone 2',
                 '(1/8, 3/8) Vertical',
-                '9.24 Walls (7.05 V) · 1.47 [[ui:lock]]',
-                '18.40 (+5.60 margin · 9.60% > 24)',
-                'SSLLF or SGLLL (8.5 HP · 0.5 F)',
+                '9.24 Walls (7.05 V), 1.47 [[ui:lock]]',
+                '18.40 (+5.60 margin; 9.60% > 24)',
+                'SSLLF or SGLLL (8.5 HP, 0.5 F)',
               ],
               [
                 'Zone 3',
                 '(3/8, 3/8) + Open',
-                '9.78 Walls · 1.30 [[ui:lock]]',
-                '17.36 (+6.64 margin · 4.27% > 24)',
-                'SGGFF or SGLLF (9.0 HP · G/F)',
+                '9.78 Walls, 1.30 [[ui:lock]]',
+                '17.36 (+6.64 margin; 4.27% > 24)',
+                'SGGFF or SGLLF (9.0 HP, G/F)',
               ],
               [
                 'Zone 4',
                 '(3/8, 3/8) + Locks',
-                '8.72 Walls · 3.98 [[ui:lock]]',
-                '15.95 (+8.05 margin · 2.50% > 24)',
-                'SSGLR or GLLFF (10.0 HP · 0.5 R)',
+                '8.72 Walls, 3.98 [[ui:lock]]',
+                '15.95 (+8.05 margin; 2.50% > 24)',
+                'SSGLR or GLLFF (10.0 HP, 0.5 R)',
               ],
               [
                 'Zone 5',
                 '(2/8, 2/8) Balanced',
-                '9.01 Walls · 1.47 [[ui:lock]]',
-                '18.25 (+5.75 margin · 7.63% > 24)',
-                'SLFFR or SSGRR (12.0 HP · 1.5 R)',
+                '9.01 Walls, 1.47 [[ui:lock]]',
+                '18.25 (+5.75 margin; 7.63% > 24)',
+                'SLFFR or SSGRR (12.0 HP, 1.5 R)',
               ],
               [
                 '[[ui:secretDoor]] Secret Room',
                 '(3/8, 2/8) Horizontal',
-                '10.52 Walls · 1.36 [[ui:lock]]',
-                '19.56 (+4.44 margin · 14.03% > 24)',
-                'GGGFR or GGLFR (10.5 HP · 2.5 G, 1 R)',
+                '10.52 Walls, 1.36 [[ui:lock]]',
+                '19.56 (+4.44 margin; 14.03% > 24)',
+                'GGGFR or GGLFR (10.5 HP; 2.5 G, 1 R)',
               ],
             ],
           },
           {
             type: 'callout',
             tone: 'insight',
-            title: 'Zone 4 Lock Collapse and Anti-Stall Rooms',
+            title: 'Room Topology Extremes',
             paragraphs: [
               'Zones 3 and 4 start from dense (3/8, 3/8) walls and inspect every inner wall whose two sides are at least 5 walking steps apart. Zone 3 opens each such wall with 50% probability, giving Zone 3 the highest Pillar rate (86.07% of rooms have an isolated wall).',
               'Zone 4 instead converts those detour walls into purple Locks (at least 1 shortcut Lock, averaging 3.98 Locks total). Before unlocking, Zone 4 averages 5.10 three-wall niches (99.89% have at least one).',
@@ -631,8 +647,8 @@ Short Beam (#43, v1.10):
   {
     slug: 'economy-and-rooms',
     order: 4,
-    eyebrow: 'Chapter 4 · Economy & Progression',
-    title: 'Economy & Secret Rooms',
+    eyebrow: 'Chapter 4 - Economy',
+    title: 'Economy',
     subtitle:
       'Floor Items, Keys and Locks, Treasure decks, the 10-Treasure cap, and Secret Rooms.',
     readingMinutes: 9,
@@ -641,7 +657,7 @@ Short Beam (#43, v1.10):
     sections: [
       {
         id: 'items-vs-treasures',
-        heading: 'Floor Items and Official Treasures',
+        heading: 'Floor Items',
         blocks: [
           {
             type: 'paragraph',
@@ -688,7 +704,7 @@ Short Beam (#43, v1.10):
       },
       {
         id: 'the-key-rule',
-        heading: 'Key Pickup and Auto-Unlock Rules',
+        heading: 'Key Rules',
         blocks: [
           {
             type: 'paragraph',
@@ -744,7 +760,7 @@ Auto-Unlock (checked after every Move and Wand slot):
       },
       {
         id: 'the-two-5-card-decks',
-        heading: 'The Two 5-Card Treasure Decks',
+        heading: 'Treasure Decks',
         blocks: [
           {
             type: 'paragraph',
@@ -789,7 +805,7 @@ Auto-Unlock (checked after every Move and Wand slot):
       },
       {
         id: 'ten-treasure-hard-cap',
-        heading: 'The 10-Treasure Per-Zone Cap',
+        heading: 'The 10-Treasure Cap',
         blocks: [
           {
             type: 'paragraph',
@@ -806,7 +822,7 @@ Auto-Unlock (checked after every Move and Wand slot):
           {
             type: 'callout',
             tone: 'warning',
-            title: 'Cap Priority and the Mushrooms +53 Overshoot',
+            title: 'Maximizing the 10-Treasure Cap',
             paragraphs: [
               'A random `extra_deck` spawn averages 2.00–2.25 points (20.0–22.5 points per capped Zone), whereas Duplicate (#24) on a Chest pays 5.00 deterministic points per slot (up to +50 points per Zone). Duplicate a Chest before filling cap slots with random drops.',
               'At 10/10, use Time Warp (#27) to move Roosters or Chests into the next Zone’s 0/10 cap. Mushrooms +53 (Treasure of Five) is the sole overshoot quirk: it checks the 10-Treasure limit once before spawning all 5 Treasures, allowing a Zone at 9/10 to reach 14/10.',
@@ -816,7 +832,7 @@ Auto-Unlock (checked after every Move and Wand slot):
       },
       {
         id: 'five-gem-artifacts-and-secret-rooms',
-        heading: '5-Gem Progression and Secret Rooms',
+        heading: 'Secret Rooms',
         blocks: [
           {
             type: 'paragraph',
@@ -837,7 +853,7 @@ Auto-Unlock (checked after every Move and Wand slot):
           {
             type: 'callout',
             tone: 'rule',
-            title: 'Secret Room Modal and Exit Timing',
+            title: 'Secret Room Entry Rules',
             paragraphs: [
               'Entering a Secret Room opens a modal: with at least 1 unmaxed Artifact it grants an Artifact Upgrade; with 0 Artifacts it offers Two Potions, Two Books, or Two Gems (+2 Gems, +2 Score); with all 5 Artifacts maxed it offers Two Potions, Two Books, or The Chest (+5 Score).',
               'Exiting a Secret Room advances directly to the next main Zone (or wins the Game if entered from Zone 5). Collect the current Zone’s Key and Treasure before entering its Secret Door.',
@@ -851,8 +867,8 @@ Auto-Unlock (checked after every Move and Wand slot):
   {
     slug: 'strategy',
     order: 5,
-    eyebrow: 'Chapter 5 · Strategy',
-    title: 'Strategy & Streaks',
+    eyebrow: 'Chapter 5 - Strategy',
+    title: 'Strategy',
     subtitle:
       'Resource trade-offs, blind-fire thresholds, checkerboard parity, and 50-Game Streak rules.',
     readingMinutes: 12,
@@ -861,7 +877,7 @@ Auto-Unlock (checked after every Move and Wand slot):
     sections: [
       {
         id: 'three-resources',
-        heading: 'Three Core Resources',
+        heading: 'Core Resources',
         blocks: [
           {
             type: 'paragraph',
@@ -883,7 +899,7 @@ Auto-Unlock (checked after every Move and Wand slot):
       },
       {
         id: 'opening-and-crossover',
-        heading: 'Zone Openings and the 3-HP Blind-Fire Crossover',
+        heading: 'Zone Openings',
         blocks: [
           {
             type: 'paragraph',
@@ -905,31 +921,31 @@ Auto-Unlock (checked after every Move and Wand slot):
             ],
             rows: [
               [
-                '[[creature:0]] Shrimp (1 HP)',
+                '[[animal:0]] Shrimp (1 HP)',
                 '0.00 HP',
                 '0.71 HP / 0.64 HP',
                 'Always melee. Blind-firing risks Duplicate, New Shrimp, Explosion, and upward Polymorph.',
               ],
               [
-                '[[creature:1]] Ghost (1 HP)',
+                '[[animal:1]] Ghost (1 HP)',
                 '0.00 HP',
                 '0.64 HP / 0.58 HP',
                 'Do not blind-fire point-blank. Corner it, or 1-hit with Strong Right Arm or Sleep.',
               ],
               [
-                '[[creature:2]] Lizard (2 HP)',
+                '[[animal:2]] Lizard (2 HP)',
                 '1.00 HP',
                 '1.26 HP / 1.17 HP',
                 'Melee at 2+ Health. Blind-fire in an open lane only at 1 Health (62.5% survival vs. 0% melee).',
               ],
               [
-                '[[creature:3]] Frog (3 HP)',
+                '[[animal:3]] Frog (3 HP)',
                 '2.00 HP',
                 '1.93 HP / 1.84 HP',
                 'Blind-fire. Saves 0.07–0.17 Health and yields ~14 bits of Wand information.',
               ],
               [
-                '[[creature:4]] Rooster (4 HP)',
+                '[[animal:4]] Rooster (4 HP)',
                 '3.00 HP',
                 '2.66 HP / 2.58 HP',
                 'Always blind-fire. Saves 0.34–0.42 Health with 0.00% upward-Polymorph risk.',
@@ -980,7 +996,7 @@ Auto-Unlock (checked after every Move and Wand slot):
             legend: [
               '0 / 1 Alternating tile colors (x + y) mod 2',
               '[[wizard]] Wizard on color 1 at (1, 2)',
-              '[[creature:2]] Lizard (2 HP) on color 1 at (3, 2), even distance 2 from Wizard',
+              '[[animal:2]] Lizard (2 HP) on color 1 at (3, 2), even distance 2 from Wizard',
             ],
           },
           {
@@ -1021,23 +1037,23 @@ Auto-Unlock (checked after every Move and Wand slot):
       },
       {
         id: 'fighting-each-animal',
-        heading: 'Species Combat Rules',
+        heading: 'Species Combat',
         blocks: [
           {
             type: 'bullets',
             items: [
-              '[[creature:0]] **Shrimp (1 HP):** Melee on odd parity (or flip even parity at distance 2) for 0 damage. Leave a Shrimp alive only to trigger Shrimp Cocktail while wounded, create blood for Blood (#14), or block a Ghost escape tile.',
-              '[[creature:1]] **Ghost (1 HP):** Do not chase in open space. Herd it into a corner, dead-end, or another Animal so 0 escape tiles remain, or kill directly with Strong Right Arm or Sleep.',
-              '[[creature:2]] **Lizard (2 HP):** Claim odd parity so melee costs 1 Health. Save offensive Wands for Frogs, Roosters, or multi-Lizard lanes unless at 1 Health.',
-              '[[creature:3]] **Frog (3 HP):** Odd-parity melee costs 2 Health (40% of max Health). Spend blind-fire casts, Sleep, Toxic, Time Warp, or Frog Statue on Frogs.',
-              '[[creature:4]] **Rooster (4 HP):** Spawns in Zones 4–5 (avg 2.0 per Game) and Secret Room (1.0). Use blind-fire or dedicated killers. At Stage 3, Expensive Kill (#48) on a Rooster nets +1.25 expected points (+2.25 drop minus 1.00 Gem cost) and saves up to 3 Health. At 10/10 extra Treasures, Time Warp Roosters to the next Zone.',
+              '[[animal:0]] **Shrimp (1 HP):** Melee on odd parity (or flip even parity at distance 2) for 0 damage. Leave a Shrimp alive only to trigger Shrimp Cocktail while wounded, create blood for Blood (#14), or block a Ghost escape tile.',
+              '[[animal:1]] **Ghost (1 HP):** Do not chase in open space. Herd it into a corner, dead-end, or another Animal so 0 escape tiles remain, or kill directly with Strong Right Arm or Sleep.',
+              '[[animal:2]] **Lizard (2 HP):** Claim odd parity so melee costs 1 Health. Save offensive Wands for Frogs, Roosters, or multi-Lizard lanes unless at 1 Health.',
+              '[[animal:3]] **Frog (3 HP):** Odd-parity melee costs 2 Health (40% of max Health). Spend blind-fire casts, Sleep, Toxic, Time Warp, or Frog Statue on Frogs.',
+              '[[animal:4]] **Rooster (4 HP):** Spawns in Zones 4–5 (avg 2.0 per Game) and Secret Room (1.0). Use blind-fire or dedicated killers. At Stage 3, Expensive Kill (#48) on a Rooster nets +1.25 expected points (+2.25 drop minus 1.00 Gem cost) and saves up to 3 Health. At 10/10 extra Treasures, Time Warp Roosters to the next Zone.',
             ],
           },
         ],
       },
       {
         id: 'lock-bypassing-and-scoring',
-        heading: 'Lock-Bypassing and Score Optimization',
+        heading: 'Score Optimization',
         blocks: [
           {
             type: 'paragraph',
@@ -1056,7 +1072,7 @@ Auto-Unlock (checked after every Move and Wand slot):
       },
       {
         id: 'thinking-in-50-game-streaks',
-        heading: '50-Game Streak Scaling',
+        heading: 'Streak Scaling',
         blocks: [
           {
             type: 'paragraph',
@@ -1081,11 +1097,11 @@ Auto-Unlock (checked after every Move and Wand slot):
             caption: 'Species spawn frequency across a 5-Zone Game',
             headers: ['Species', 'Avg Spawns / Game', 'Share of 25', 'Relative Frequency'],
             rows: [
-              ['[[creature:0]] Shrimp', '7.50', '30.0%', '3.75× (Zone 1 heavy)'],
-              ['[[creature:2]] Lizard', '7.50', '30.0%', '3.75× (Zones 1–2 heavy)'],
-              ['[[creature:3]] Frog', '4.00 (+ reinforcements)', '16.0%', '2.00×'],
-              ['[[creature:1]] Ghost', '4.00 (+ 2.5 Secret)', '16.0%', '2.00×'],
-              ['[[creature:4]] Rooster', '2.00 (+ 1.0 Secret)', '8.0%', '1.00× (Zones 4–5 only)'],
+              ['[[animal:0]] Shrimp', '7.50', '30.0%', '3.75× (Zone 1 heavy)'],
+              ['[[animal:2]] Lizard', '7.50', '30.0%', '3.75× (Zones 1–2 heavy)'],
+              ['[[animal:3]] Frog', '4.00 (+ reinforcements)', '16.0%', '2.00×'],
+              ['[[animal:1]] Ghost', '4.00 (+ 2.5 Secret)', '16.0%', '2.00×'],
+              ['[[animal:4]] Rooster', '2.00 (+ 1.0 Secret)', '8.0%', '1.00× (Zones 4–5 only)'],
             ],
           },
           {

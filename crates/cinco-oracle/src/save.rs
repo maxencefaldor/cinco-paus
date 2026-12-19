@@ -59,7 +59,7 @@ pub struct GameSave {
     pub entrance: (i32, i32),
     pub exit: (i32, i32),
     pub secret_door: (i32, i32),
-    pub treasure_pos: (i32, i32),
+    pub treasure_position: (i32, i32),
     pub header_13: i32,
     pub action_counter: i32,
     pub header_15_19: [i32; 5],
@@ -114,7 +114,7 @@ pub struct ActorSave {
     pub kind: i32,
     pub x: i32,
     pub y: i32,
-    pub hp: i32,
+    pub health: i32,
     pub extra: [i32; 7],
 }
 
@@ -136,7 +136,7 @@ pub struct ArtifactSlot {
 struct Cursor<'a> {
     section: usize,
     tokens: &'a [&'a str],
-    pos: usize,
+    position: usize,
 }
 
 impl<'a> Cursor<'a> {
@@ -144,20 +144,20 @@ impl<'a> Cursor<'a> {
         Self {
             section,
             tokens,
-            pos: 0,
+            position: 0,
         }
     }
 
     fn next_str(&mut self, field: &'static str) -> Result<&'a str, SaveError> {
         let s = self
             .tokens
-            .get(self.pos)
+            .get(self.position)
             .copied()
             .ok_or(SaveError::UnexpectedEof {
                 section: self.section,
                 field,
             })?;
-        self.pos += 1;
+        self.position += 1;
         Ok(s)
     }
 
@@ -178,17 +178,17 @@ impl<'a> Cursor<'a> {
         Ok(out)
     }
 
-    fn next_len_vec(&mut self, field: &'static str) -> Result<Vec<i32>, SaveError> {
-        let n = usize::try_from(self.next_i32(field)?).unwrap_or(0);
-        let mut out = Vec::with_capacity(n);
-        for _ in 0..n {
+    fn next_length_prefixed_vec(&mut self, field: &'static str) -> Result<Vec<i32>, SaveError> {
+        let count = usize::try_from(self.next_i32(field)?).unwrap_or(0);
+        let mut out = Vec::with_capacity(count);
+        for _ in 0..count {
             out.push(self.next_i32(field)?);
         }
         Ok(out)
     }
 
     fn finish(self) -> Result<(), SaveError> {
-        let remaining = self.tokens.len().saturating_sub(self.pos);
+        let remaining = self.tokens.len().saturating_sub(self.position);
         if remaining == 0 {
             Ok(())
         } else {
@@ -215,41 +215,41 @@ fn split_tokens(raw: &str, expect_trailing_comma: bool) -> Vec<&str> {
 
 fn parse_i32_vec(section: usize, raw: &str, trailing_comma: bool) -> Result<Vec<i32>, SaveError> {
     let tokens = split_tokens(raw, trailing_comma);
-    let mut c = Cursor::new(section, &tokens);
+    let mut cursor = Cursor::new(section, &tokens);
     let mut out = Vec::with_capacity(tokens.len());
-    while c.pos < tokens.len() {
-        out.push(c.next_i32("item")?);
+    while cursor.position < tokens.len() {
+        out.push(cursor.next_i32("item")?);
     }
     Ok(out)
 }
 
-fn decode_wand(c: &mut Cursor<'_>) -> Result<WandSave, SaveError> {
+fn decode_wand(cursor: &mut Cursor<'_>) -> Result<WandSave, SaveError> {
     let mut slots = [WandSlot {
         effect: 0,
         revealed: 0,
     }; 5];
     for slot in &mut slots {
-        slot.effect = c.next_i32("wand.effect")?;
-        slot.revealed = c.next_i32("wand.revealed")?;
+        slot.effect = cursor.next_i32("wand.effect")?;
+        slot.revealed = cursor.next_i32("wand.revealed")?;
     }
     Ok(WandSave {
         slots,
-        charges: c.next_i32("wand.charges")?,
-        sprite: c.next_i32("wand.sprite")?,
-        rgb: c.next_array::<6>("wand.rgb")?,
-        hue_raw: c.next_str("wand.hue")?.to_string(),
+        charges: cursor.next_i32("wand.charges")?,
+        sprite: cursor.next_i32("wand.sprite")?,
+        rgb: cursor.next_array::<6>("wand.rgb")?,
+        hue_raw: cursor.next_str("wand.hue")?.to_string(),
     })
 }
 
-fn decode_actors(c: &mut Cursor<'_>, n: usize) -> Result<Vec<ActorSave>, SaveError> {
-    let mut out = Vec::with_capacity(n);
-    for _ in 0..n {
+fn decode_actors(cursor: &mut Cursor<'_>, count: usize) -> Result<Vec<ActorSave>, SaveError> {
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
         out.push(ActorSave {
-            kind: c.next_i32("actor.kind")?,
-            x: c.next_i32("actor.x")?,
-            y: c.next_i32("actor.y")?,
-            hp: c.next_i32("actor.hp")?,
-            extra: c.next_array::<7>("actor.extra")?,
+            kind: cursor.next_i32("actor.kind")?,
+            x: cursor.next_i32("actor.x")?,
+            y: cursor.next_i32("actor.y")?,
+            health: cursor.next_i32("actor.health")?,
+            extra: cursor.next_array::<7>("actor.extra")?,
         });
     }
     Ok(out)
@@ -390,7 +390,7 @@ impl GameSave {
         let entrance = (c.next_i32("entrance.x")?, c.next_i32("entrance.y")?);
         let exit = (c.next_i32("exit.x")?, c.next_i32("exit.y")?);
         let secret_door = (c.next_i32("secret.x")?, c.next_i32("secret.y")?);
-        let treasure_pos = (c.next_i32("treasure.x")?, c.next_i32("treasure.y")?);
+        let treasure_position = (c.next_i32("treasure.x")?, c.next_i32("treasure.y")?);
         let header_13 = c.next_i32("header_13")?;
         let action_counter = c.next_i32("action_counter")?;
         let header_15_19 = c.next_array::<5>("header_15_19")?;
@@ -420,20 +420,20 @@ impl GameSave {
             decode_wand(&mut c)?,
         ];
 
-        let n_actors = usize::try_from(c.next_i32("n_actors")?).unwrap_or(0);
-        let n_warped_actors = usize::try_from(c.next_i32("n_warped_actors")?).unwrap_or(0);
-        let actors = decode_actors(&mut c, n_actors)?;
-        let warped_actors = decode_actors(&mut c, n_warped_actors)?;
+        let actor_count = usize::try_from(c.next_i32("actor_count")?).unwrap_or(0);
+        let warped_actor_count = usize::try_from(c.next_i32("warped_actor_count")?).unwrap_or(0);
+        let actors = decode_actors(&mut c, actor_count)?;
+        let warped_actors = decode_actors(&mut c, warped_actor_count)?;
 
-        let n_items = usize::try_from(c.next_i32("n_items")?).unwrap_or(0);
-        let n_warped_items = usize::try_from(c.next_i32("n_warped_items")?).unwrap_or(0);
-        let items = decode_items(&mut c, n_items)?;
-        let warped_items = decode_items(&mut c, n_warped_items)?;
+        let item_count = usize::try_from(c.next_i32("item_count")?).unwrap_or(0);
+        let warped_item_count = usize::try_from(c.next_i32("warped_item_count")?).unwrap_or(0);
+        let items = decode_items(&mut c, item_count)?;
+        let warped_items = decode_items(&mut c, warped_item_count)?;
 
-        let active_artifacts = c.next_len_vec("active_artifacts")?;
+        let active_artifacts = c.next_length_prefixed_vec("active_artifacts")?;
         let modal = c.next_array::<4>("modal")?;
-        let deck_a = c.next_len_vec("deck_a")?;
-        let remaining_themes = c.next_len_vec("remaining_themes")?;
+        let deck_a = c.next_length_prefixed_vec("deck_a")?;
+        let remaining_themes = c.next_length_prefixed_vec("remaining_themes")?;
         let tail = c.next_i32("tail")?;
         c.finish()?;
 
@@ -446,7 +446,7 @@ impl GameSave {
             entrance,
             exit,
             secret_door,
-            treasure_pos,
+            treasure_position,
             header_13,
             action_counter,
             header_15_19,
@@ -480,8 +480,8 @@ impl GameSave {
             self.exit.1,
             self.secret_door.0,
             self.secret_door.1,
-            self.treasure_pos.0,
-            self.treasure_pos.1,
+            self.treasure_position.0,
+            self.treasure_position.1,
             self.header_13,
             self.action_counter,
         ];
@@ -515,12 +515,12 @@ impl GameSave {
 
         push_i32(out, self.actors.len() as i32);
         push_i32(out, self.warped_actors.len() as i32);
-        for a in self.actors.iter().chain(&self.warped_actors) {
-            push_i32(out, a.kind);
-            push_i32(out, a.x);
-            push_i32(out, a.y);
-            push_i32(out, a.hp);
-            write_i32_slice(out, &a.extra, true);
+        for actor in self.actors.iter().chain(&self.warped_actors) {
+            push_i32(out, actor.kind);
+            push_i32(out, actor.x);
+            push_i32(out, actor.y);
+            push_i32(out, actor.health);
+            write_i32_slice(out, &actor.extra, true);
         }
 
         push_i32(out, self.items.len() as i32);

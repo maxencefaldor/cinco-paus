@@ -3,7 +3,7 @@ resolver = "3"
 members = [
     "crates/cinco-core",
     "crates/cinco-oracle",
-    "crates/cinco-py",
+    "crates/cinco-python",
 ]
 
 [workspace.package]

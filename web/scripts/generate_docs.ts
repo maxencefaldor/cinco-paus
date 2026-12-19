@@ -5,7 +5,7 @@ import { CHAPTERS } from '../src/data/chapters';
 import { CODE_DOCS } from '../src/data/codeDocs';
 import { EFFECTS } from '../src/data/effects';
 import { ARTIFACTS } from '../src/data/artifacts';
-import { CREATURES, STREAK_UPGRADES } from '../src/data/creatures';
+import { ANIMALS, STREAK_UPGRADES } from '../src/data/animals';
 import { ITEMS, MODALS } from '../src/data/items';
 import { MYTHS, WEIRD_SITUATIONS } from '../src/data/fieldGuide';
 import { PLAYBOOK_TACTICS } from '../src/data/playbook';
@@ -145,14 +145,14 @@ function writeSidebarJson(): void {
 
   const sidebar = [
     {
-      label: 'Getting Started',
+      label: 'Start',
       items: [
-        { label: 'Overview', slug: 'index' },
+        { label: 'Home', slug: 'index' },
         ...gettingStarted.map((d) => ({ label: d.sidebarLabel, slug: d.slug })),
       ],
     },
     {
-      label: 'Codebase & API',
+      label: 'API',
       items: codebaseApi.map((d) => ({ label: d.sidebarLabel, slug: d.slug })),
     },
     {
@@ -162,24 +162,24 @@ function writeSidebarJson(): void {
           label: `${String(ch.order).padStart(2, '0')}. ${ch.title}`,
           slug: `guide/${ch.slug}`,
         })),
-        { label: `06. Tactical Rules (${PLAYBOOK_TACTICS.length})`, slug: 'playbook' },
-        { label: `07. Mathematical Proofs (${THEOREMS.length})`, slug: 'theorems' },
+        { label: `06. Tactics (${PLAYBOOK_TACTICS.length})`, slug: 'playbook' },
+        { label: `07. Theorems (${THEOREMS.length})`, slug: 'theorems' },
         {
-          label: `08. Edge Cases & Myths (${MYTHS.length + WEIRD_SITUATIONS.length})`,
+          label: `08. Edge Cases (${MYTHS.length + WEIRD_SITUATIONS.length})`,
           slug: 'field-guide',
         },
       ],
     },
     {
-      label: 'Game Reference',
+      label: 'Reference',
       items: [
         { label: `Wand Effects (${EFFECTS.length})`, slug: 'effects' },
-        { label: `Artifacts & Upgrades (${ARTIFACTS.length})`, slug: 'artifacts' },
+        { label: `Artifacts (${ARTIFACTS.length})`, slug: 'artifacts' },
         {
-          label: `Animals & Upgrades (${CREATURES.length + STREAK_UPGRADES.length})`,
+          label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`,
           slug: 'animals',
         },
-        { label: `Items & Modals (${ITEMS.length})`, slug: 'items' },
+        { label: `Items (${ITEMS.length})`, slug: 'items' },
       ],
     },
   ];
@@ -235,7 +235,7 @@ function resolveSpriteToken(tokenBody: string): { src: string; alt: string } | n
   const kind = body.slice(0, sep);
   const arg = body.slice(sep + 1);
 
-  if (kind === 'creature') {
+  if (kind === 'animal') {
     const names = ['Shrimp', 'Ghost', 'Lizard', 'Frog', 'Rooster'];
     const idx = Number(arg);
     return { src: ASSETS.animals[arg] ?? ASSETS.ui.emblem, alt: names[idx] ?? 'Animal' };
@@ -644,9 +644,9 @@ function generateHomePage(): void {
   const totalArtifactUpgrades = ARTIFACTS.reduce((acc, a) => acc + a.upgrades.length, 0);
 
   const fm = buildFrontmatter({
-    title: 'Overview',
+    title: 'Home',
     description:
-      'Complete codebase documentation, Rust and Python/JAX API reference, Bayesian solver guide, oracle verification harness, and Cinco Paus v1.10 Game Guide and Reference.',
+      'Deterministic simulator, Python bindings, heuristic solver, and complete game reference for Cinco Paus v1.10.',
     prev: false,
     next: firstCodeDoc
       ? {
@@ -656,31 +656,40 @@ function generateHomePage(): void {
       : false,
   });
 
+  const homeCodeDescriptions: Readonly<Record<string, string>> = {
+    'project/quickstart': 'Install the toolchain, build the workspace, run tests, and preview the docs locally.',
+    'project/architecture': 'See how the Rust crates, Python package, and game glossary fit together.',
+    'api/rust-core': 'Inspect the pure Rust simulator, turn loop, beam geometry, and trace hooks.',
+    'api/python': 'Use single-game or vectorized environments with action masks and observation arrays.',
+    'api/solver': 'Use the Bayesian wand tracker, lookahead planner, and turn inspector CLI.',
+    'api/oracle': 'Verify simulator behavior against live game saves, recorded traces, and fuzzers.',
+  };
+
   const codeDocRows: string[][] = CODE_DOCS.map((doc) => [
-    `<span class="cp-badge">${doc.sectionGroup === 'getting-started' ? 'Guide' : 'API'}</span>`,
+    `<span class="cp-badge">${doc.sectionGroup === 'getting-started' ? 'Start' : 'API'}</span>`,
     `<span class="cp-nowrap">[${doc.sidebarLabel}](${withBase(`/${doc.slug}/`)})</span>`,
-    toMdxInline(doc.description, true),
+    toMdxInline(homeCodeDescriptions[doc.slug] ?? doc.description, true),
   ]);
 
   const ruleOfFiveRows = [
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.wands[0], 'Wand', 30)} **5 × 5 Wands & Effects**</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.wands[0], 'Wand', 30)} **5 × 5 Wands**</span>`,
       'Five Wands, each holding five hidden Effects drawn from a pool of 50 with exact slot and ban rules.',
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.ui.exitDoor, 'Exit Door', 30)} **5 Zones per Game**</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.ui.exitDoor, 'Exit Door', 30)} **5 Zones**</span>`,
       'Five 5×5 rooms with distinct Wall densities and Animal waves, plus an optional Secret Room.',
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['1'], 'Gem', 30)} **5 Gems → Artifact Offer**</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['1'], 'Gem', 30)} **5 Gems**</span>`,
       'Collect 5 Gems to claim a persistent Artifact, upgrade an existing one, or take a bonus reward.',
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['0'], 'Key', 30)} **5 Keys → Secret Door**</span>`,
-      'Carry 5 spare Keys into a Zone with a Secret Door to enter the Secret Room without advancing the Zone.',
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['0'], 'Key', 30)} **5 Keys**</span>`,
+      'Carry 5 spare Keys to a Secret Door to enter the Secret Room without advancing the Zone.',
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.wizard, 'Wizard', 30)} **5 Wizard Health**</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.wizard, 'Wizard', 30)} **5 Health**</span>`,
       'Maximum 5 Health carried across all five Zones — every point of first-hit tempo and healing matters.',
     ],
   ];
@@ -693,17 +702,17 @@ function generateHomePage(): void {
     ]),
     [
       '<span class="cp-mono-val">06</span>',
-      `<span class="cp-nowrap">[Tactical Rules](${withBase('/playbook/')})</span>`,
+      `<span class="cp-nowrap">[Tactics](${withBase('/playbook/')})</span>`,
       `All ${PLAYBOOK_TACTICS.length} verified tactical rules covering scouting, combat parity, Treasure counting, Artifacts, and 50-Game Streaks.`,
     ],
     [
       '<span class="cp-mono-val">07</span>',
-      `<span class="cp-nowrap">[Mathematical Proofs](${withBase('/theorems/')})</span>`,
-      `All ${THEOREMS.length} exact theorems derived from 60,000+ simulated Zones and verified live oracle traces, paired with interactive calculators.`,
+      `<span class="cp-nowrap">[Theorems](${withBase('/theorems/')})</span>`,
+      `All ${THEOREMS.length} exact theorems derived from 60,000+ simulated Zones, paired with interactive calculators.`,
     ],
     [
       '<span class="cp-mono-val">08</span>',
-      `<span class="cp-nowrap">[Edge Cases & Myths](${withBase('/field-guide/')})</span>`,
+      `<span class="cp-nowrap">[Edge Cases](${withBase('/field-guide/')})</span>`,
       `${MYTHS.length} common misconceptions corrected against v1.10 plus ${WEIRD_SITUATIONS.length} step-by-step board edge cases.`,
     ],
   ];
@@ -712,20 +721,20 @@ function generateHomePage(): void {
     [
       `<span class="cp-nowrap">${inlineImgTag(ASSETS.effects['0'], 'Attack', 30)} [Wand Effects](${withBase('/effects/')})</span>`,
       `<span class="cp-mono-val cp-nowrap">${EFFECTS.length}</span>`,
-      'Every Effect from #0 Attack to #49 The Earthquake — reveal conditions, sampling bans, target scopes, and pseudocode.',
+      'Every Effect from #0 Attack to #49 The Earthquake — reveal conditions, sampling bans, target scopes, and logic.',
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.artifacts['0'], 'Haruspex', 30)} [Artifacts & Upgrades](${withBase('/artifacts/')})</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.artifacts['0'], 'Haruspex', 30)} [Artifacts](${withBase('/artifacts/')})</span>`,
       `<span class="cp-mono-val cp-nowrap">${ARTIFACTS.length}</span>`,
-      `All ${ARTIFACTS.length} run-spanning Artifacts and all ${totalArtifactUpgrades} upgrades, including queue order and Gem rules.`,
+      `All ${ARTIFACTS.length} persistent Artifacts and all ${totalArtifactUpgrades} upgrades, including queue order and Gem rules.`,
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.animals['4'], 'Rooster', 30)} [Animals & Upgrades](${withBase('/animals/')})</span>`,
-      `<span class="cp-mono-val cp-nowrap">${CREATURES.length + STREAK_UPGRADES.length}</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.animals['4'], 'Rooster', 30)} [Animals](${withBase('/animals/')})</span>`,
+      `<span class="cp-mono-val cp-nowrap">${ANIMALS.length + STREAK_UPGRADES.length}</span>`,
       `The Wizard, Scarecrow, all 5 Animal species with official spawn waves, and all ${STREAK_UPGRADES.length} Streak Animal upgrades.`,
     ],
     [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['4'], 'Chest', 30)} [Items & Modals](${withBase('/items/')})</span>`,
+      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['4'], 'Chest', 30)} [Items](${withBase('/items/')})</span>`,
       `<span class="cp-mono-val cp-nowrap">${ITEMS.length}</span>`,
       `The Key, the 4 official Treasures, and all ${MODALS.length} choice modals triggered by 5 Gems or the Secret Room.`,
     ],
@@ -736,11 +745,17 @@ function generateHomePage(): void {
     '',
     `<div class="cp-hero-logo-wrap not-content"><img src="${escAttr(withBase(ASSETS.title))}" alt="Cinco Paus" class="cp-hero-logo pixel-art" /></div>`,
     '',
-    '`cinco-paus` is a bit-for-bit deterministic Rust simulator (`cinco-core`), PyO3/Rayon/JAX RL environment (`cinco-py` and `cinco_paus`), sound Bayesian belief tracker and determinized lookahead solver, lossless `.monkeystate` differential oracle harness (`cinco-oracle` and `scripts/`), and complete v1.10 (`1.91`) Game Guide and Reference for Michael Brough’s **Cinco Paus**.',
+    'Cinco Paus is a turn-based tactical roguelike by Michael Brough. You play as a Wizard exploring five 5×5 Zones with five unidentified Wands, each holding five hidden Effects.',
     '',
-    'Every Wall threshold, Wand sampling ban, Animal pathfinding tie-break, Treasure deck draw, Artifact upgrade, and 32-bit Monkey X LCG `Seed` transition is verified against live `CincoPaus.app` execution traces in `spec/traces/*.jsonl`.',
+    'This project provides a deterministic simulator for Cinco Paus v1.10 (1.91), Python bindings for reinforcement learning, a heuristic solver, and a complete game reference.',
     '',
-    '## Codebase Documentation',
+    '## The Rule of Five',
+    '',
+    '| Pillar | Rule |',
+    '| --- | --- |',
+    ...ruleOfFiveRows.map((r) => `| ${r[0]} | ${r[1]} |`),
+    '',
+    '## Codebase',
     '',
     '| Section | Page | Scope |',
     '| --- | --- | --- |',
@@ -752,17 +767,11 @@ function generateHomePage(): void {
     '| --- | --- | --- |',
     ...docRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
     '',
-    '## Game Reference',
+    '## Reference',
     '',
     '| Catalog | Entries | Contents |',
     '| --- | --- | --- |',
     ...refRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
-    '',
-    '## The Rule of Five',
-    '',
-    '| Pillar | Rule |',
-    '| --- | --- |',
-    ...ruleOfFiveRows.map((r) => `| ${r[0]} | ${r[1]} |`),
   ].join('\n');
 
   writeDoc('index.mdx', body);
@@ -779,7 +788,7 @@ function generateCodeDocs(): void {
             label: CODE_DOCS[idx - 1].sidebarLabel,
             link: `/${CODE_DOCS[idx - 1].slug}/`,
           }
-        : { label: 'Overview', link: '/' };
+        : { label: 'Home', link: '/' };
     const next =
       idx < CODE_DOCS.length - 1
         ? {
@@ -811,7 +820,6 @@ function generateCodeDocs(): void {
     const parts = [
       fm,
       ...(importLines ? ['', importLines] : []),
-      ...(doc.specBar && doc.specBar.length > 0 ? ['', renderSpecBar(doc.specBar)] : []),
       '',
       doc.intro.map((p) => toMdxInline(p)).join('\n\n'),
       '',
@@ -880,14 +888,14 @@ function generateChapters(): void {
           }
         : lastCodeDoc
           ? { label: lastCodeDoc.sidebarLabel, link: `/${lastCodeDoc.slug}/` }
-          : { label: 'Overview', link: '/' };
+          : { label: 'Home', link: '/' };
     const next =
       idx < ordered.length - 1
         ? {
             label: `${String(ordered[idx + 1].order).padStart(2, '0')}. ${ordered[idx + 1].title}`,
             link: `/guide/${ordered[idx + 1].slug}/`,
           }
-        : { label: `06. Tactical Rules (${PLAYBOOK_TACTICS.length})`, link: '/playbook/' };
+        : { label: `06. Tactics (${PLAYBOOK_TACTICS.length})`, link: '/playbook/' };
 
     const imports = { widgets: new Set<string>(), board: false };
     const sectionsMdx = chapter.sections
@@ -928,7 +936,7 @@ function generatePlaybookPages(): void {
   const lastChapter = orderedChapters[orderedChapters.length - 1];
 
   const overviewFm = buildFrontmatter({
-    title: `Tactical Rules (${PLAYBOOK_TACTICS.length})`,
+    title: `Tactics (${PLAYBOOK_TACTICS.length})`,
     description:
       'Thirty empirically verified tactical rules covering scouting, combat parity, Treasure counting, Artifact queues, and 50-Game Streaks.',
     prev: lastChapter
@@ -937,7 +945,7 @@ function generatePlaybookPages(): void {
           link: `/guide/${lastChapter.slug}/`,
         }
       : false,
-    next: { label: `07. Mathematical Proofs (${THEOREMS.length})`, link: '/theorems/' },
+    next: { label: `07. Theorems (${THEOREMS.length})`, link: '/theorems/' },
     tableOfContents: false,
   });
 
@@ -959,11 +967,11 @@ function generatePlaybookPages(): void {
     const prev =
       idx > 0
         ? { label: PLAYBOOK_TACTICS[idx - 1].title, link: `/playbook/${PLAYBOOK_TACTICS[idx - 1].slug}/` }
-        : { label: `Tactical Rules (${PLAYBOOK_TACTICS.length})`, link: '/playbook/' };
+        : { label: `Tactics (${PLAYBOOK_TACTICS.length})`, link: '/playbook/' };
     const next =
       idx < PLAYBOOK_TACTICS.length - 1
         ? { label: PLAYBOOK_TACTICS[idx + 1].title, link: `/playbook/${PLAYBOOK_TACTICS[idx + 1].slug}/` }
-        : { label: `07. Mathematical Proofs (${THEOREMS.length})`, link: '/theorems/' };
+        : { label: `07. Theorems (${THEOREMS.length})`, link: '/theorems/' };
 
     const imports = { widgets: new Set<string>(), board: false };
     const proofMdx = renderBlocks(tactic.proofBlocks, imports);
@@ -990,15 +998,15 @@ function generatePlaybookPages(): void {
       '',
       renderAside('note', 'Core Rule', [tactic.rule]),
       '',
-      '## Mechanical Explanation',
+      '## Explanation',
       '',
       tactic.whyItWorks.map((p) => toMdxInline(p)).join('\n\n'),
       '',
-      '## Proof & Exact Data',
+      '## Proof',
       '',
       proofMdx,
       '',
-      '## In-Game Checklist',
+      '## Checklist',
       '',
       tactic.inPractice.map((item) => `- ${toMdxInline(item)}`).join('\n'),
       ...(tactic.traceIds.length > 0 ? ['', renderTraces(tactic.traceIds)] : []),
@@ -1012,12 +1020,12 @@ function generateTheoremPages(): void {
   const ordered = [...THEOREMS].sort((a, b) => a.number - b.number);
 
   const overviewFm = buildFrontmatter({
-    title: `Mathematical Proofs (${ordered.length})`,
+    title: `Theorems (${ordered.length})`,
     description:
       'Seven exact mathematical theorems derived from Cinco Paus v1.10 mechanics, verified across live oracle traces and large-scale simulation.',
-    prev: { label: `06. Tactical Rules (${PLAYBOOK_TACTICS.length})`, link: '/playbook/' },
+    prev: { label: `06. Tactics (${PLAYBOOK_TACTICS.length})`, link: '/playbook/' },
     next: {
-      label: `08. Edge Cases & Myths (${MYTHS.length + WEIRD_SITUATIONS.length})`,
+      label: `08. Edge Cases (${MYTHS.length + WEIRD_SITUATIONS.length})`,
       link: '/field-guide/',
     },
     tableOfContents: false,
@@ -1047,12 +1055,12 @@ function generateTheoremPages(): void {
     const prev =
       idx > 0
         ? { label: `T${ordered[idx - 1].number}: ${ordered[idx - 1].title}`, link: `/theorems/${ordered[idx - 1].slug}/` }
-        : { label: `Mathematical Proofs (${ordered.length})`, link: '/theorems/' };
+        : { label: `Theorems (${ordered.length})`, link: '/theorems/' };
     const next =
       idx < ordered.length - 1
         ? { label: `T${ordered[idx + 1].number}: ${ordered[idx + 1].title}`, link: `/theorems/${ordered[idx + 1].slug}/` }
         : {
-            label: `08. Edge Cases & Myths (${MYTHS.length + WEIRD_SITUATIONS.length})`,
+            label: `08. Edge Cases (${MYTHS.length + WEIRD_SITUATIONS.length})`,
             link: '/field-guide/',
           };
 
@@ -1094,9 +1102,9 @@ function generateTheoremPages(): void {
 function generateFieldGuidePages(): void {
   const total = MYTHS.length + WEIRD_SITUATIONS.length;
   const overviewFm = buildFrontmatter({
-    title: `Edge Cases & Myths (${total})`,
+    title: `Edge Cases (${total})`,
     description: `${MYTHS.length} common misconceptions corrected against Cinco Paus v1.10 plus ${WEIRD_SITUATIONS.length} step-by-step edge-case walkthroughs.`,
-    prev: { label: `07. Mathematical Proofs (${THEOREMS.length})`, link: '/theorems/' },
+    prev: { label: `07. Theorems (${THEOREMS.length})`, link: '/theorems/' },
     next: { label: `Wand Effects (${EFFECTS.length})`, link: '/effects/' },
     tableOfContents: false,
   });
@@ -1119,7 +1127,7 @@ function generateFieldGuidePages(): void {
     const prev =
       idx > 0
         ? { label: MYTHS[idx - 1].title, link: `/field-guide/myths/${MYTHS[idx - 1].slug}/` }
-        : { label: `Edge Cases & Myths (${total})`, link: '/field-guide/' };
+        : { label: `Edge Cases (${total})`, link: '/field-guide/' };
     const next =
       idx < MYTHS.length - 1
         ? { label: MYTHS[idx + 1].title, link: `/field-guide/myths/${MYTHS[idx + 1].slug}/` }
@@ -1155,7 +1163,7 @@ function generateFieldGuidePages(): void {
         '',
         renderContrastGrid('Common Belief', myth.commonBelief, 'Actual Rule (v1.10)', myth.actualRule),
         '',
-        '## Background & Explanation',
+        '## Explanation',
         '',
         myth.background.map((p) => toMdxInline(p)).join('\n\n'),
         '',
@@ -1180,7 +1188,7 @@ function generateFieldGuidePages(): void {
               label: MYTHS[MYTHS.length - 1].title,
               link: `/field-guide/myths/${MYTHS[MYTHS.length - 1].slug}/`,
             }
-          : { label: `Edge Cases & Myths (${total})`, link: '/field-guide/' };
+          : { label: `Edge Cases (${total})`, link: '/field-guide/' };
     const next =
       idx < WEIRD_SITUATIONS.length - 1
         ? { label: WEIRD_SITUATIONS[idx + 1].title, link: `/field-guide/weird/${WEIRD_SITUATIONS[idx + 1].slug}/` }
@@ -1214,7 +1222,7 @@ function generateFieldGuidePages(): void {
         '',
         entry.setup.map((p) => toMdxInline(p)).join('\n\n'),
         '',
-        '## Expected vs. Actual',
+        '## Comparison',
         '',
         renderContrastGrid('Expected Outcome', entry.expected, 'Actual Outcome (v1.10)', entry.actual),
         '',
@@ -1237,10 +1245,10 @@ function generateEffectPages(): void {
     description:
       'Complete reference for all 50 Wand Effects in Cinco Paus v1.10, including reveal conditions, target scopes, sampling bans, and exact logic.',
     prev: {
-      label: `08. Edge Cases & Myths (${MYTHS.length + WEIRD_SITUATIONS.length})`,
+      label: `08. Edge Cases (${MYTHS.length + WEIRD_SITUATIONS.length})`,
       link: '/field-guide/',
     },
-    next: { label: `Artifacts & Upgrades (${ARTIFACTS.length})`, link: '/artifacts/' },
+    next: { label: `Artifacts (${ARTIFACTS.length})`, link: '/artifacts/' },
     tableOfContents: false,
   });
 
@@ -1266,7 +1274,7 @@ function generateEffectPages(): void {
     const next =
       idx < EFFECTS.length - 1
         ? { label: `#${EFFECTS[idx + 1].id} ${EFFECTS[idx + 1].nameEn}`, link: `/effects/${EFFECTS[idx + 1].id}/` }
-        : { label: `Artifacts & Upgrades (${ARTIFACTS.length})`, link: '/artifacts/' };
+        : { label: `Artifacts (${ARTIFACTS.length})`, link: '/artifacts/' };
 
     const fm = buildFrontmatter({
       title: `#${eff.id} ${eff.nameEn}`,
@@ -1311,7 +1319,7 @@ function generateEffectPages(): void {
         '',
         eff.explanation.map((p) => toMdxInline(p)).join('\n\n'),
         '',
-        '## Reveal Condition & Exact Logic',
+        '## Exact Logic',
         '',
         renderAside('note', 'Reveal Condition', [eff.revealCondition]),
         '',
@@ -1321,7 +1329,7 @@ function generateEffectPages(): void {
         '',
         toMdxInline(eff.samplingNotes),
         '',
-        '## Quirks & Edge Cases',
+        '## Edge Cases',
         '',
         eff.quirks.map((q) => `- ${toMdxInline(q)}`).join('\n'),
         '',
@@ -1338,11 +1346,11 @@ function generateArtifactPages(): void {
   const totalUpgrades = ARTIFACTS.reduce((acc, a) => acc + a.upgrades.length, 0);
 
   const overviewFm = buildFrontmatter({
-    title: `Artifacts & Upgrades (${ARTIFACTS.length})`,
+    title: `Artifacts (${ARTIFACTS.length})`,
     description: `All ${ARTIFACTS.length} run-spanning Artifacts and all ${totalUpgrades} official upgrades in Cinco Paus v1.10.`,
     prev: { label: `Wand Effects (${EFFECTS.length})`, link: '/effects/' },
     next: {
-      label: `Animals & Upgrades (${CREATURES.length + STREAK_UPGRADES.length})`,
+      label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`,
       link: '/animals/',
     },
     tableOfContents: false,
@@ -1384,12 +1392,12 @@ function generateArtifactPages(): void {
     const prev =
       idx > 0
         ? { label: `#${ARTIFACTS[idx - 1].id} ${ARTIFACTS[idx - 1].nameEn}`, link: `/artifacts/${ARTIFACTS[idx - 1].slug}/` }
-        : { label: `Artifacts & Upgrades (${ARTIFACTS.length})`, link: '/artifacts/' };
+        : { label: `Artifacts (${ARTIFACTS.length})`, link: '/artifacts/' };
     const next =
       idx < ARTIFACTS.length - 1
         ? { label: `#${ARTIFACTS[idx + 1].id} ${ARTIFACTS[idx + 1].nameEn}`, link: `/artifacts/${ARTIFACTS[idx + 1].slug}/` }
         : {
-            label: `Animals & Upgrades (${CREATURES.length + STREAK_UPGRADES.length})`,
+            label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`,
             link: '/animals/',
           };
 
@@ -1477,7 +1485,7 @@ function generateArtifactPages(): void {
         '',
         upgradesMdx,
         '',
-        '## Quirks & Edge Cases',
+        '## Edge Cases',
         '',
         art.quirks.map((q) => `- ${toMdxInline(q)}`).join('\n'),
         '',
@@ -1492,16 +1500,16 @@ function generateArtifactPages(): void {
 
 function generateAnimalPages(): void {
   const overviewFm = buildFrontmatter({
-    title: `Animals & Upgrades (${CREATURES.length + STREAK_UPGRADES.length})`,
+    title: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`,
     description:
       'The Wizard, the Scarecrow, all five Animal species with official spawn tables, and all twenty Streak Animal upgrades.',
-    prev: { label: `Artifacts & Upgrades (${ARTIFACTS.length})`, link: '/artifacts/' },
-    next: { label: `Items & Modals (${ITEMS.length})`, link: '/items/' },
+    prev: { label: `Artifacts (${ARTIFACTS.length})`, link: '/artifacts/' },
+    next: { label: `Items (${ITEMS.length})`, link: '/items/' },
   });
 
   const overviewImport = buildComponentImports(1, { catalogs: ['StreakUpgradesCatalog'] });
 
-  const actorRows = CREATURES.map((c) => {
+  const actorRows = ANIMALS.map((c) => {
     const spriteSrc =
       c.spriteKey === 'wizard'
         ? ASSETS.wizard
@@ -1515,7 +1523,7 @@ function generateAnimalPages(): void {
     return [
       `<span class="cp-nowrap">${sprite} [${c.nameEn}](${withBase(`/animals/${c.slug}/`)})</span>${ptLine}`,
       `<span class="cp-nowrap">${escHtmlText(c.role)}</span>`,
-      `<span class="cp-mono-val cp-nowrap">${c.maxHp} HP</span>`,
+      `<span class="cp-mono-val cp-nowrap">${c.maxHealth} HP</span>`,
       toMdxInline(c.summary, true),
     ];
   });
@@ -1527,67 +1535,67 @@ function generateAnimalPages(): void {
       '',
       overviewImport,
       '',
-      `All ${CREATURES.length} board actors — the Wizard, the Scarecrow, and the five Animal species — alongside all ${STREAK_UPGRADES.length} Streak Animal upgrades acquired across consecutive Game victories.`,
+      `All ${ANIMALS.length} board actors — the Wizard, the Scarecrow, and the five Animal species — alongside all ${STREAK_UPGRADES.length} Streak Animal upgrades acquired across consecutive Game victories.`,
       '',
-      '## Actors & Animal Species',
+      '## Actors',
       '',
       '| Actor | Role | Max Health | Behavior Summary |',
       '| --- | --- | --- | --- |',
       ...actorRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} |`),
       '',
-      `## Streak Animal Upgrades (${STREAK_UPGRADES.length})`,
+      `## Streak Upgrades (${STREAK_UPGRADES.length})`,
       '',
       '<StreakUpgradesCatalog client:load />',
     ].join('\n'),
   );
 
-  CREATURES.forEach((creature, idx) => {
+  ANIMALS.forEach((animal, idx) => {
     const prev =
       idx > 0
-        ? { label: CREATURES[idx - 1].nameEn, link: `/animals/${CREATURES[idx - 1].slug}/` }
-        : { label: `Animals & Upgrades (${CREATURES.length + STREAK_UPGRADES.length})`, link: '/animals/' };
+        ? { label: ANIMALS[idx - 1].nameEn, link: `/animals/${ANIMALS[idx - 1].slug}/` }
+        : { label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`, link: '/animals/' };
     const next =
-      idx < CREATURES.length - 1
-        ? { label: CREATURES[idx + 1].nameEn, link: `/animals/${CREATURES[idx + 1].slug}/` }
+      idx < ANIMALS.length - 1
+        ? { label: ANIMALS[idx + 1].nameEn, link: `/animals/${ANIMALS[idx + 1].slug}/` }
         : STREAK_UPGRADES[0]
           ? {
               label: `#${STREAK_UPGRADES[0].id} ${STREAK_UPGRADES[0].nameEn}`,
               link: `/animals/upgrades/${STREAK_UPGRADES[0].id}/`,
             }
-          : { label: `Items & Modals (${ITEMS.length})`, link: '/items/' };
+          : { label: `Items (${ITEMS.length})`, link: '/items/' };
 
     const hitSfx =
-      ASSETS.hasAudio && creature.animalId !== null
-        ? ASSETS.sounds.animals[String(creature.animalId)]
+      ASSETS.hasAudio && animal.animalId !== null
+        ? ASSETS.sounds.animals[String(animal.animalId)]
         : undefined;
     const dieSfx =
-      ASSETS.hasAudio && creature.animalId !== null
-        ? ASSETS.sounds.animalsDie[String(creature.animalId)]
+      ASSETS.hasAudio && animal.animalId !== null
+        ? ASSETS.sounds.animalsDie[String(animal.animalId)]
         : undefined;
     const importLines = hitSfx || dieSfx ? buildComponentImports(1, { sound: true }) : '';
 
     const fm = buildFrontmatter({
-      title: creature.nameEn,
-      description: creature.summary,
+      title: animal.nameEn,
+      description: animal.summary,
       prev,
       next,
     });
 
     const spriteSrc =
-      creature.spriteKey === 'wizard'
+      animal.spriteKey === 'wizard'
         ? ASSETS.wizard
-        : creature.spriteKey === 'scarecrow'
+        : animal.spriteKey === 'scarecrow'
           ? ASSETS.scarecrow
-          : ASSETS.animals[creature.spriteKey] ?? ASSETS.ui.emblem;
-    const ptHtml = !sameName(creature.nameEn, creature.namePt)
-      ? `<div class="cp-detail-pt">${escHtmlText(creature.namePt)}</div>`
+          : ASSETS.animals[animal.spriteKey] ?? ASSETS.ui.emblem;
+    const ptHtml = !sameName(animal.nameEn, animal.namePt)
+      ? `<div class="cp-detail-pt">${escHtmlText(animal.namePt)}</div>`
       : '';
 
     const specItems = [
-      { label: 'Role', value: creature.role },
-      { label: 'Max Health', value: `${creature.maxHp} HP`, mono: true },
-      ...(creature.animalId !== null
-        ? [{ label: 'Species ID', value: `#${creature.animalId}`, mono: true }]
+      { label: 'Role', value: animal.role },
+      { label: 'Max Health', value: `${animal.maxHealth} HP`, mono: true },
+      ...(animal.animalId !== null
+        ? [{ label: 'Species ID', value: `#${animal.animalId}`, mono: true }]
         : []),
     ];
 
@@ -1602,7 +1610,7 @@ function generateAnimalPages(): void {
 
     const banner = [
       '<div class="cp-detail-banner not-content">',
-      wellImgTag(spriteSrc, creature.nameEn, 64, true),
+      wellImgTag(spriteSrc, animal.nameEn, 64, true),
       '<div class="cp-detail-banner-body">',
       ptHtml,
       renderSpecBar(specItems),
@@ -1616,46 +1624,46 @@ function generateAnimalPages(): void {
       .join('\n');
 
     const spawnParts = [
-      creature.spawnProfile.prose.map((p) => toMdxInline(p)).join('\n\n'),
-      ...(creature.spawnProfile.byZone && creature.spawnProfile.byZone.length > 0
+      animal.spawnProfile.prose.map((p) => toMdxInline(p)).join('\n\n'),
+      ...(animal.spawnProfile.byZone && animal.spawnProfile.byZone.length > 0
         ? [
             renderMarkdownTable(
               ['Zone', 'Count per Wave'],
-              creature.spawnProfile.byZone.map((z) => [z.zone, z.count]),
+              animal.spawnProfile.byZone.map((z) => [z.zone, z.count]),
             ),
           ]
         : []),
     ].join('\n\n');
 
     writeDoc(
-      `animals/${creature.slug}.mdx`,
+      `animals/${animal.slug}.mdx`,
       [
         fm,
         ...(importLines ? ['', importLines] : []),
         '',
         banner,
-        ...(creature.textPt || creature.textEn ? ['', renderQuote(creature.textPt, creature.textEn)] : []),
+        ...(animal.textPt || animal.textEn ? ['', renderQuote(animal.textPt, animal.textEn)] : []),
         '',
         '## How It Behaves',
         '',
-        creature.explanation.map((p) => toMdxInline(p)).join('\n\n'),
+        animal.explanation.map((p) => toMdxInline(p)).join('\n\n'),
         '',
-        '## Movement & Combat Logic',
+        '## Behavior Logic',
         '',
-        renderCodeFence(creature.behaviorPseudocode, 'Exact v1.10 Engine Pseudocode'),
+        renderCodeFence(animal.behaviorPseudocode, 'Exact v1.10 Engine Pseudocode'),
         '',
         '## Spawn Rates',
         '',
         spawnParts,
         '',
-        '## Quirks & Interactions',
+        '## Edge Cases',
         '',
-        creature.quirks.map((q) => `- ${toMdxInline(q)}`).join('\n'),
+        animal.quirks.map((q) => `- ${toMdxInline(q)}`).join('\n'),
         '',
         '## Combat Strategy',
         '',
-        creature.strategy.map((s) => `- ${toMdxInline(s)}`).join('\n'),
-        ...(creature.traceIds.length > 0 ? ['', renderTraces(creature.traceIds)] : []),
+        animal.strategy.map((s) => `- ${toMdxInline(s)}`).join('\n'),
+        ...(animal.traceIds.length > 0 ? ['', renderTraces(animal.traceIds)] : []),
       ].join('\n'),
     );
   });
@@ -1667,14 +1675,14 @@ function generateAnimalPages(): void {
             label: `#${STREAK_UPGRADES[idx - 1].id} ${cleanName(STREAK_UPGRADES[idx - 1].nameEn)}`,
             link: `/animals/upgrades/${STREAK_UPGRADES[idx - 1].id}/`,
           }
-        : { label: `Animals & Upgrades (${CREATURES.length + STREAK_UPGRADES.length})`, link: '/animals/' };
+        : { label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`, link: '/animals/' };
     const next =
       idx < STREAK_UPGRADES.length - 1
         ? {
             label: `#${STREAK_UPGRADES[idx + 1].id} ${cleanName(STREAK_UPGRADES[idx + 1].nameEn)}`,
             link: `/animals/upgrades/${STREAK_UPGRADES[idx + 1].id}/`,
           }
-        : { label: `Items & Modals (${ITEMS.length})`, link: '/items/' };
+        : { label: `Items (${ITEMS.length})`, link: '/items/' };
 
     const fm = buildFrontmatter({
       title: `#${upg.id} ${cleanName(upg.nameEn)}`,
@@ -1718,11 +1726,11 @@ function generateAnimalPages(): void {
         '',
         upg.explanation.map((p) => toMdxInline(p)).join('\n\n'),
         '',
-        '## Exact Trigger & Logic',
+        '## Trigger Logic',
         '',
         renderCodeFence(upg.pseudocode, 'Exact v1.10 Engine Pseudocode'),
         '',
-        '## Edge Cases & Quirks',
+        '## Edge Cases',
         '',
         upg.quirks.map((q) => `- ${toMdxInline(q)}`).join('\n'),
         '',
@@ -1737,11 +1745,11 @@ function generateAnimalPages(): void {
 
 function generateItemPages(): void {
   const overviewFm = buildFrontmatter({
-    title: `Items & Modals (${ITEMS.length})`,
+    title: `Items (${ITEMS.length})`,
     description:
       'Floor pickup rules for the Key and the four official Treasures, plus all four 5-Gem and Secret Room choice modals.',
     prev: {
-      label: `Animals & Upgrades (${CREATURES.length + STREAK_UPGRADES.length})`,
+      label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`,
       link: '/animals/',
     },
     next: false,
@@ -1831,11 +1839,11 @@ function generateItemPages(): void {
       '| --- | --- | --- | --- | --- |',
       ...itemRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} | ${r[4]} |`),
       '',
-      renderAside('note', 'Key vs. Treasure Distinction', [
+      renderAside('note', 'Treasure Classification', [
         'Only **Gem**, **Potion**, **Book**, and **Chest** are official *Treasures* (*tesouros*). The **Key** is a floor Item, not a Treasure — it is never drawn from `zone_deck` or `extra_deck`, never counts against the 10-Treasure Zone cap, and is skipped by Wand Effect #35 (*Collection*).',
       ]),
       '',
-      `## Game Modals (${MODALS.length})`,
+      `## Modals (${MODALS.length})`,
       '',
       modalsMdx,
     ].join('\n'),
@@ -1845,7 +1853,7 @@ function generateItemPages(): void {
     const prev =
       idx > 0
         ? { label: ITEMS[idx - 1].nameEn, link: `/items/${ITEMS[idx - 1].slug}/` }
-        : { label: `Items & Modals (${ITEMS.length})`, link: '/items/' };
+        : { label: `Items (${ITEMS.length})`, link: '/items/' };
     const next =
       idx < ITEMS.length - 1
         ? { label: ITEMS[idx + 1].nameEn, link: `/items/${ITEMS[idx + 1].slug}/` }
@@ -1896,7 +1904,7 @@ function generateItemPages(): void {
         '',
         renderCodeFence(item.pseudocode, 'Exact v1.10 Pickup Pseudocode'),
         '',
-        '## Quirks & Edge Cases',
+        '## Edge Cases',
         '',
         item.quirks.map((q) => `- ${toMdxInline(q)}`).join('\n'),
         '',

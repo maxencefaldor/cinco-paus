@@ -533,7 +533,9 @@ def extract_all(contact_sheets_dir: Path | None = None) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Extract Cinco Paus v1.10 assets for wiki.")
+    parser = argparse.ArgumentParser(
+        description="Extract official Cinco Paus v1.10 sprites, tiles, and audio for the documentation site."
+    )
     parser.add_argument(
         "--contact-sheets",
         type=Path,

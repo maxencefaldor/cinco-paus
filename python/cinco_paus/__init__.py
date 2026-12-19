@@ -1,4 +1,4 @@
-"""Cinco Paus: 100% faithful, blazingly fast Rust + PyO3 RL environment & mastery toolkit."""
+"""Cinco Paus simulator and reinforcement learning environment."""
 
 from __future__ import annotations
 
@@ -6,10 +6,10 @@ from cinco_paus._core import (
     ACTION_COUNT,
     BOARD_CHANNELS,
     EFFECT_COUNT,
-    GLOBAL_DIM,
-    WAND_SLOT_DIM,
-    SingleEnv,
-    VecEnv,
+    GLOBAL_FEATURES,
+    WAND_SLOT_FEATURES,
+    Environment,
+    VectorizedEnvironment,
 )
 
 ACTION_NAMES: tuple[str, ...] = (
@@ -18,9 +18,9 @@ ACTION_NAMES: tuple[str, ...] = (
     "Move(East)",
     "Move(South)",
     *(
-        f"Cast(w{w}, {d})"
-        for w in range(5)
-        for d in ("West", "North", "East", "South")
+        f"Cast(w{wand}, {direction})"
+        for wand in range(5)
+        for direction in ("West", "North", "East", "South")
     ),
 )
 
@@ -29,8 +29,8 @@ __all__ = [
     "ACTION_NAMES",
     "BOARD_CHANNELS",
     "EFFECT_COUNT",
-    "GLOBAL_DIM",
-    "WAND_SLOT_DIM",
-    "SingleEnv",
-    "VecEnv",
+    "GLOBAL_FEATURES",
+    "WAND_SLOT_FEATURES",
+    "Environment",
+    "VectorizedEnvironment",
 ]

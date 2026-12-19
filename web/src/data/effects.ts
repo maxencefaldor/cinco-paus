@@ -57,7 +57,7 @@ export const EFFECTS: readonly EffectEntry[] = [
   for each perp_dir perpendicular to step_dir:
     if edge in perp_dir is Open:
       neighbor = step(tile, perp_dir)
-      if neighbor != wizard.pos and non-Wizard actor on neighbor:
+      if neighbor != wizard.position and non-Wizard actor on neighbor:
         deal 1 damage to actor (triggers Golden if lethal)
         mark Fire as triggered`,
     revealCondition:
@@ -99,7 +99,7 @@ for each tile in beam.tiles:
   for each cardinal direction:
     if edge in direction is Wall or Lock:
       neighbor = step(tile, direction)
-      if neighbor in bounds and neighbor != wizard.pos:
+      if neighbor in bounds and neighbor != wizard.position:
         if non-Wizard actor stands on neighbor:
           deal 1 damage to actor (triggers Golden if lethal)
           mark Debris as triggered`,
@@ -780,7 +780,7 @@ if end exists and end was empty before cast
       'Valid destinations exclude all Beam tiles, the Wizard’s tile, and all four tiles orthogonally adjacent to the Wizard (even across Walls). Teleport Other never drops a Foe into immediate melee range.',
       'Firing Teleport Other through a locked Treasure (via Penetration) relocates the Treasure outside its purple Locks and triggers auto-unlock for every Lock in the Zone.',
     ],
-    pseudocode: `forbidden = beam.tiles | {wizard.pos} | adj(wizard.pos)
+    pseudocode: `forbidden = beam.tiles | {wizard.position} | adj(wizard.position)
 for each non-Wizard actor along beam (in beam order):
   pool = tiles not in forbidden and with no non-Wizard actor
   if pool is non-empty:

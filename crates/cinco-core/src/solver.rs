@@ -9,11 +9,11 @@ use crate::beam::edge_wall;
 use crate::effect::{
     Effect, hard_ban_after, hard_ban_before, max_cross_wand_copies, soft_ban_after, soft_ban_before,
 };
-use crate::state::{ActorKind, GameState, NoopTrace, WIZARD_MAX_HP, WandSlot};
+use crate::state::{ActorKind, GameState, DiscardTrace, WIZARD_MAX_HEALTH, WandSlot};
 use crate::step::{legal_actions_mask, step};
 use crate::zone::bfs_distances;
 use crate::{
-    Action, Animal, AnimalUpgrade, Artifact, BOARD_SIZE, Dir, Item, MonkeyRng, Outcome, Pos,
+    Action, Animal, AnimalUpgrade, Artifact, BOARD_SIZE, Direction, Item, MonkeyRng, Outcome, Position,
     TILE_COUNT, WallKind, WandBelief,
 };
 
@@ -127,7 +127,7 @@ pub fn legal_actions(state: &GameState, out: &mut [Action; MAX_LEGAL_ACTIONS]) -
             for x in 0..5u8 {
                 for y in 0..5u8 {
                     if allow_rev || !state.wands[x as usize].slots[y as usize].revealed {
-                        push(Action::UseArtifactTile(Pos::new(x, y)));
+                        push(Action::UseArtifactTile(Position::new(x, y)));
                     }
                 }
             }
@@ -136,7 +136,7 @@ pub fn legal_actions(state: &GameState, out: &mut [Action; MAX_LEGAL_ACTIONS]) -
             let kill_rooster = owned.has_upgrade(8);
             for x in 0..5u8 {
                 for y in 0..5u8 {
-                    let pos = Pos::new(x, y);
+                    let pos = Position::new(x, y);
                     let has_rooster = kill_rooster
                         && state.actor_at(pos).is_some_and(|i| {
                             i > 0 && state.actors[i].kind == ActorKind::Animal(Animal::Rooster)
@@ -150,7 +150,7 @@ pub fn legal_actions(state: &GameState, out: &mut [Action; MAX_LEGAL_ACTIONS]) -
         Artifact::PermutationSphere => {
             for a in &state.actors()[1..] {
                 if !a.entering {
-                    push(Action::UseArtifactTile(a.pos));
+                    push(Action::UseArtifactTile(a.position));
                 }
             }
         }
@@ -167,14 +167,14 @@ pub fn legal_actions(state: &GameState, out: &mut [Action; MAX_LEGAL_ACTIONS]) -
                     _ => false,
                 };
                 if valid {
-                    push(Action::UseArtifactTile(a.pos));
+                    push(Action::UseArtifactTile(a.position));
                 }
             }
         }
         Artifact::Scarecrow => {
             for x in 0..5u8 {
                 for y in 0..5u8 {
-                    let pos = Pos::new(x, y);
+                    let pos = Position::new(x, y);
                     if state.actor_at(pos).is_none() {
                         push(Action::UseArtifactTile(pos));
                     }
@@ -184,18 +184,18 @@ pub fn legal_actions(state: &GameState, out: &mut [Action; MAX_LEGAL_ACTIONS]) -
         Artifact::Mushrooms => {
             let through_walls = owned.has_upgrade(48);
             let connect_gem = owned.has_upgrade(49) && state.gems > 0;
-            let is_animal = |p: Pos| {
+            let is_animal = |p: Position| {
                 state
                     .actor_at(p)
                     .is_some_and(|i| i > 0 && matches!(state.actors[i].kind, ActorKind::Animal(_)))
             };
             for x in 0..5u8 {
                 for y in 0..5u8 {
-                    let pos = Pos::new(x, y);
+                    let pos = Position::new(x, y);
                     if is_animal(pos) {
                         push(Action::UseArtifactTile(pos));
                     } else if connect_gem && state.actor_at(pos).is_none() {
-                        let adj = Dir::ALL
+                        let adj = Direction::ALL
                             .iter()
                             .filter(|&&d| {
                                 (through_walls
@@ -229,8 +229,8 @@ pub fn legal_actions(state: &GameState, out: &mut [Action; MAX_LEGAL_ACTIONS]) -
         }
         Artifact::PersonalWand => {
             if state.wands[5].charges > 0 {
-                let wiz_pos = state.wizard().pos;
-                for dir in Dir::ALL {
+                let wiz_pos = state.wizard().position;
+                for dir in Direction::ALL {
                     if edge_wall(&state.h_walls, &state.v_walls, wiz_pos, dir) == WallKind::Open
                         && wiz_pos.step(dir).is_some()
                     {
@@ -270,7 +270,7 @@ pub fn sample_world(state: &GameState, belief: &WandBelief, rng: &mut MonkeyRng)
     // Decouple stochastic state and hidden decks completely from true hidden fields.
     let _ = rng.next_f32();
     world.rng = MonkeyRng::new(rng.seed());
-    world.ai_dirs = Dir::ALL;
+    world.ai_dirs = Direction::ALL;
     world.rng.shuffle(&mut world.ai_dirs);
 
     let extra_t = Item::from_u8(1 + world.rng.next_index(4) as u8).unwrap_or(Item::Gem);
@@ -482,7 +482,7 @@ fn sample_weighted(
 }
 
 /// Zero-allocation BFS from `src` avoiding tiles in `blocked_mask` (except `src`).
-fn bfs_avoiding(state: &GameState, src: Pos, blocked_mask: u32) -> [u8; TILE_COUNT] {
+fn bfs_avoiding(state: &GameState, src: Position, blocked_mask: u32) -> [u8; TILE_COUNT] {
     let mut dist = [u8::MAX; TILE_COUNT];
     let mut queue = [src; TILE_COUNT];
     let mut head = 0usize;
@@ -497,13 +497,13 @@ fn bfs_avoiding(state: &GameState, src: Pos, blocked_mask: u32) -> [u8; TILE_COU
 
         let neighbors = [
             (y > 0 && state.h_walls[x * 6 + y] == WallKind::Open)
-                .then(|| Pos::new(cur.x, cur.y - 1)),
+                .then(|| Position::new(cur.x, cur.y - 1)),
             (y + 1 < BOARD_SIZE && state.h_walls[x * 6 + y + 1] == WallKind::Open)
-                .then(|| Pos::new(cur.x, cur.y + 1)),
+                .then(|| Position::new(cur.x, cur.y + 1)),
             (x > 0 && state.v_walls[x * 5 + y] == WallKind::Open)
-                .then(|| Pos::new(cur.x - 1, cur.y)),
+                .then(|| Position::new(cur.x - 1, cur.y)),
             (x + 1 < BOARD_SIZE && state.v_walls[(x + 1) * 5 + y] == WallKind::Open)
-                .then(|| Pos::new(cur.x + 1, cur.y)),
+                .then(|| Position::new(cur.x + 1, cur.y)),
         ];
         for n in neighbors.into_iter().flatten() {
             let bit = 1u32 << n.index();
@@ -528,7 +528,7 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
         Outcome::Won => {
             return 10_000.0
                 + f32::from(state.score) * 24.0
-                + f32::from(state.wizard().hp) * 12.0
+                + f32::from(state.wizard().health) * 12.0
                 + f32::from(state.gems) * 10.0;
         }
         Outcome::Lost => {
@@ -538,7 +538,7 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
     }
 
     let wiz = state.wizard();
-    let hp = usize::from(wiz.hp.min(WIZARD_MAX_HP));
+    let hp = usize::from(wiz.health.min(WIZARD_MAX_HEALTH));
     let mut score = HP_VALUE[hp]
         + ZONE_VALUE[usize::from(state.zone.min(4))]
         + f32::from(state.score) * 18.0
@@ -590,7 +590,7 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
     score -= f32::from(state.reinforcements_spawned) * 38.0;
 
     // Exact shortest-path distances from Wizard respecting Walls & Locks.
-    let dist_wiz = bfs_distances(&state.h_walls, &state.v_walls, wiz.pos);
+    let dist_wiz = bfs_distances(&state.h_walls, &state.v_walls, wiz.position);
 
     // Foe threat, Bipartite Parity (Theorem 4), mobility masks, and friendly actors.
     let mut adj_foes = 0u8;
@@ -609,11 +609,11 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
             continue;
         }
         if a.kind == ActorKind::Scarecrow {
-            score += 30.0 + f32::from(a.hp) * 6.0;
+            score += 30.0 + f32::from(a.health) * 6.0;
             continue;
         }
         if a.friendly {
-            score += 24.0 + f32::from(a.hp) * 5.0;
+            score += 24.0 + f32::from(a.health) * 5.0;
             continue;
         }
         let ActorKind::Animal(species) = a.kind else {
@@ -627,8 +627,8 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
             Animal::Frog => 28.0,
             Animal::Rooster => 34.0,
         };
-        let hp_eff = (f32::from(a.hp) - if a.poisoned { 0.45 } else { 0.0 }).max(0.25);
-        let hp_frac = hp_eff / f32::from(species.max_hp());
+        let hp_eff = (f32::from(a.health) - if a.poisoned { 0.45 } else { 0.0 }).max(0.25);
+        let hp_frac = hp_eff / f32::from(species.max_health());
         let sleep_mult = if a.asleep { 0.40 } else { 1.0 };
         score -= base_danger * (0.35 + 0.65 * hp_frac) * sleep_mult;
 
@@ -636,16 +636,16 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
             continue;
         }
 
-        let bit = 1u32 << a.pos.index();
+        let bit = 1u32 << a.position.index();
         awake_foe_mask |= bit;
-        if a.hp >= 2 {
+        if a.health >= 2 {
             heavy_foe_mask |= bit;
         }
 
         let d = if state.actor_has_trait(a, AnimalUpgrade::PhaseWalls) {
-            a.pos.x.abs_diff(wiz.pos.x) + a.pos.y.abs_diff(wiz.pos.y)
+            a.position.x.abs_diff(wiz.position.x) + a.position.y.abs_diff(wiz.position.y)
         } else {
-            dist_wiz[a.pos.index()]
+            dist_wiz[a.position.index()]
         };
 
         if d <= 2 {
@@ -654,17 +654,17 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
 
         if d == 1 {
             adj_foes += 1;
-            if a.hp == 1 || strong_arm {
-                if species == Animal::Ghost && !strong_arm && !ghost_cornered(state, a.pos, wiz.pos)
+            if a.health == 1 || strong_arm {
+                if species == Animal::Ghost && !strong_arm && !ghost_cornered(state, a.position, wiz.position)
                 {
                     score -= 10.0;
                 } else {
                     score -= 4.0;
                 }
             } else {
-                let melee_cost = f32::from(a.hp - 1);
+                let melee_cost = f32::from(a.health - 1);
                 score -= 28.0 * melee_cost;
-                if wiz.hp <= 1 {
+                if wiz.health <= 1 {
                     score -= 70.0;
                 }
             }
@@ -672,21 +672,21 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
             // Even parity at distance 2 concedes first strike (Theorem 4).
             if strong_arm {
                 score -= 5.0;
-            } else if a.hp >= 2 {
-                score -= 30.0 + 8.0 * f32::from(a.hp - 2);
+            } else if a.health >= 2 {
+                score -= 30.0 + 8.0 * f32::from(a.health - 2);
             } else {
                 score -= 11.0;
             }
         } else if d == 3 {
-            score -= 4.5 * f32::from(a.hp);
+            score -= 4.5 * f32::from(a.health);
         } else if d < u8::MAX {
-            score -= 1.2 * f32::from(a.hp);
+            score -= 1.2 * f32::from(a.health);
         }
 
         // Streak Animal Wand LOS hazard.
         if !a.wand_drained
             && state.species_wand_upgrade(species).is_some()
-            && (a.pos.x == wiz.pos.x || a.pos.y == wiz.pos.y)
+            && (a.position.x == wiz.position.x || a.position.y == wiz.position.y)
         {
             score -= 18.0;
         }
@@ -694,7 +694,7 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
 
     if adj_foes >= 2 && state.protect_wand < 0 && !has_cloak {
         score -= 75.0 * f32::from(adj_foes - 1);
-        if wiz.hp <= adj_foes {
+        if wiz.health <= adj_foes {
             score -= 120.0;
         }
     }
@@ -702,20 +702,20 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
     // Spatial mobility & corner-trap avoidance (strictly monotonic: killing foes never lowers score).
     let mut open_deg = 0u8;
     let mut safe_escapes = 0u8;
-    for dir in Dir::ALL {
-        if wiz.pos == state.exit.tile() && dir == state.exit.side {
+    for dir in Direction::ALL {
+        if wiz.position == state.exit.tile() && dir == state.exit.side {
             open_deg += 1;
             safe_escapes += 1;
             continue;
         }
-        if edge_wall(&state.h_walls, &state.v_walls, wiz.pos, dir) == WallKind::Open
-            && let Some(n) = wiz.pos.step(dir)
+        if edge_wall(&state.h_walls, &state.v_walls, wiz.position, dir) == WallKind::Open
+            && let Some(n) = wiz.position.step(dir)
         {
             open_deg += 1;
             if (awake_foe_mask & (1u32 << n.index())) == 0
                 && !state.tiles[n.index()].has_thorns()
             {
-                let adj_at_n = Dir::ALL.iter().any(|&d2| {
+                let adj_at_n = Direction::ALL.iter().any(|&d2| {
                     edge_wall(&state.h_walls, &state.v_walls, n, d2) == WallKind::Open
                         && n.step(d2)
                             .is_some_and(|nn| (awake_foe_mask & (1u32 << nn.index())) != 0)
@@ -773,7 +773,7 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
 
     // Spatial navigation: Exit pull (blending wall-BFS & heavy-foe-avoiding BFS) + Items + SecretDoor.
     let dist_safe = if heavy_foe_mask != 0 {
-        bfs_avoiding(state, wiz.pos, heavy_foe_mask)
+        bfs_avoiding(state, wiz.position, heavy_foe_mask)
     } else {
         dist_wiz
     };
@@ -782,18 +782,18 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
 
     let mut best_item_pull = 0.0f32;
     for it in state.items() {
-        let d = dist_wiz[it.pos.index()];
+        let d = dist_wiz[it.position.index()];
         if d == u8::MAX {
             continue;
         }
-        let d_s = dist_safe[it.pos.index()];
+        let d_s = dist_safe[it.position.index()];
         let eff_d = if d_s < u8::MAX {
             0.5 * f32::from(d) + 0.5 * f32::from(d_s)
         } else {
             f32::from(d) + 2.0
         };
         let mut worth = item_worth(state, it.kind, info_scale);
-        if wiz.hp <= 2 && it.kind != Item::Potion {
+        if wiz.health <= 2 && it.kind != Item::Potion {
             worth *= 0.20;
         }
         let pull = worth / (1.0 + 0.38 * eff_d);
@@ -805,7 +805,7 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
 
     let exit_weight = if state.zone >= 4 {
         15.0
-    } else if wiz.hp <= 2 || state.action_counter <= 7 {
+    } else if wiz.health <= 2 || state.action_counter <= 7 {
         13.0
     } else {
         7.5
@@ -822,7 +822,7 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
     }
 
     if state.keys >= 5
-        && wiz.hp >= 3
+        && wiz.health >= 3
         && let Some(sd) = state.secret_door
     {
         let d_sd = dist_wiz[sd.tile().index()];
@@ -835,8 +835,8 @@ pub fn evaluate(state: &GameState, belief: &WandBelief) -> f32 {
 }
 
 #[inline]
-fn ghost_cornered(state: &GameState, gpos: Pos, wiz_pos: Pos) -> bool {
-    for dir in Dir::ALL {
+fn ghost_cornered(state: &GameState, gpos: Position, wiz_pos: Position) -> bool {
+    for dir in Direction::ALL {
         if edge_wall(&state.h_walls, &state.v_walls, gpos, dir) == WallKind::Open
             && let Some(next) = gpos.step(dir)
             && next != wiz_pos
@@ -891,8 +891,8 @@ fn item_worth(state: &GameState, kind: Item, info_scale: f32) -> f32 {
     let wiz = state.wizard();
     match kind {
         Item::Potion => {
-            if wiz.hp < WIZARD_MAX_HP {
-                let gain = HP_VALUE[usize::from(wiz.hp + 1)] - HP_VALUE[usize::from(wiz.hp)];
+            if wiz.health < WIZARD_MAX_HEALTH {
+                let gain = HP_VALUE[usize::from(wiz.health + 1)] - HP_VALUE[usize::from(wiz.health)];
                 gain + 18.0 + if wiz.poisoned { 50.0 } else { 0.0 }
             } else if wiz.poisoned {
                 68.0
@@ -946,7 +946,7 @@ pub fn choose_action(
     belief: &WandBelief,
     cfg: SolverConfig,
 ) -> Option<SolverResult> {
-    let mut all = [Action::Move(Dir::West); MAX_LEGAL_ACTIONS];
+    let mut all = [Action::Move(Direction::West); MAX_LEGAL_ACTIONS];
     let legal_count = legal_actions(state, &mut all);
     if legal_count == 0 {
         return None;
@@ -965,7 +965,7 @@ pub fn choose_action(
     let mut rng = MonkeyRng::new(observable_seed(state, cfg.seed));
 
     // Deduplicate symmetrically identical active Wands & pre-filter large action sets cleanly.
-    let mut cands = [Action::Move(Dir::West); MAX_LEGAL_ACTIONS];
+    let mut cands = [Action::Move(Direction::West); MAX_LEGAL_ACTIONS];
     let cand_len = select_root_candidates(
         state,
         belief,
@@ -983,7 +983,7 @@ pub fn choose_action(
         let world = sample_world(state, belief, &mut rng);
         for (i, &act) in cands[..cand_len].iter().enumerate() {
             let mut next = world;
-            if !step(&mut next, act, &mut NoopTrace) {
+            if !step(&mut next, act, &mut DiscardTrace) {
                 continue;
             }
             let mut next_belief = *belief;
@@ -1034,8 +1034,8 @@ fn observable_seed(state: &GameState, base: i32) -> i32 {
     let mix = (i32::from(state.zone) << 24)
         ^ (i32::from(state.score) << 12)
         ^ (i32::from(state.action_counter) << 6)
-        ^ (wiz.pos.index() as i32)
-        ^ (i32::from(wiz.hp) << 18)
+        ^ (wiz.position.index() as i32)
+        ^ (i32::from(wiz.health) << 18)
         ^ (i32::from(state.actor_len) << 20);
     h = h
         .wrapping_add(mix)
@@ -1065,7 +1065,7 @@ fn select_root_candidates(
 ) -> usize {
     let rep = wand_representatives(state, belief);
 
-    let mut dedup = [Action::Move(Dir::West); MAX_LEGAL_ACTIONS];
+    let mut dedup = [Action::Move(Direction::West); MAX_LEGAL_ACTIONS];
     let mut dlen = 0usize;
     for &act in all {
         if let Action::Cast { wand, .. } = act
@@ -1086,13 +1086,13 @@ fn select_root_candidates(
 
     let w0 = sample_world(state, belief, rng);
     let w1 = sample_world(state, belief, rng);
-    let mut scored = [(Action::Move(Dir::West), f32::NEG_INFINITY); MAX_LEGAL_ACTIONS];
+    let mut scored = [(Action::Move(Direction::West), f32::NEG_INFINITY); MAX_LEGAL_ACTIONS];
     for (i, &act) in dedup[..dlen].iter().enumerate() {
         let must_keep = matches!(act, Action::Move(_) | Action::ChooseModal(_));
         let mut s = 0.0f32;
         for w in [&w0, &w1] {
             let mut next = *w;
-            if step(&mut next, act, &mut NoopTrace) {
+            if step(&mut next, act, &mut DiscardTrace) {
                 let mut nb = *belief;
                 nb.observe_step(w, act, &next);
                 s += evaluate(&next, &nb);
@@ -1137,7 +1137,7 @@ fn wand_representatives(state: &GameState, belief: &WandBelief) -> [usize; 5] {
 /// Restricts follow-up `Cast`s to wands with `>= 1` revealed slot (unless no `Move`s exist)
 /// to limit branching while preserving multi-turn known-wand combos.
 fn search_ply(state: &GameState, belief: &WandBelief, rem_depth: usize, beam_width: usize) -> f32 {
-    let mut all = [Action::Move(Dir::West); MAX_LEGAL_ACTIONS];
+    let mut all = [Action::Move(Direction::West); MAX_LEGAL_ACTIONS];
     let len = legal_actions(state, &mut all);
     if len == 0 {
         return terminal_adjusted_eval(state, belief, rem_depth);
@@ -1145,7 +1145,7 @@ fn search_ply(state: &GameState, belief: &WandBelief, rem_depth: usize, beam_wid
 
     let has_moves = all[..len].iter().any(|a| matches!(a, Action::Move(_)));
     let rep = wand_representatives(state, belief);
-    let mut cands = [(Action::Move(Dir::West), f32::NEG_INFINITY); MAX_LEGAL_ACTIONS];
+    let mut cands = [(Action::Move(Direction::West), f32::NEG_INFINITY); MAX_LEGAL_ACTIONS];
     let mut clen = 0usize;
 
     for &act in &all[..len] {
@@ -1161,7 +1161,7 @@ fn search_ply(state: &GameState, belief: &WandBelief, rem_depth: usize, beam_wid
             }
         }
         let mut next = *state;
-        if !step(&mut next, act, &mut NoopTrace) {
+        if !step(&mut next, act, &mut DiscardTrace) {
             continue;
         }
         let val = if matches!(act, Action::Cast { .. }) {
@@ -1194,7 +1194,7 @@ fn search_ply(state: &GameState, belief: &WandBelief, rem_depth: usize, beam_wid
     let mut best = f32::NEG_INFINITY;
     for &(act, immediate) in &cands[..expand] {
         let mut next = *state;
-        if !step(&mut next, act, &mut NoopTrace) {
+        if !step(&mut next, act, &mut DiscardTrace) {
             continue;
         }
         let v = if next.outcome != Outcome::Playing {

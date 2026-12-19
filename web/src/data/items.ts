@@ -107,12 +107,12 @@ at end of turn (if gems >= 5 and no modal is open):
     ],
     pseudocode: `on collect Potion:
   score += 1
-  Wizard.hp = min(Wizard.hp + 1, 5)
+  Wizard.health = min(Wizard.health + 1, 5)
   Wizard.poisoned = false
   Wizard.toxic_counter = 0
 
 // With Long Hand Upgrade 9 (Drunkenness):
-//   Wizard.hp = 5 (full heal + cure Toxic; heals 0 Animals)`,
+//   Wizard.health = 5 (full heal + cure Toxic; heals 0 Animals)`,
     quirks: [
       'Always cures Wizard Toxic even at 5 Health.',
       'Long Hand Upgrade 9 (Drunkenness, "Poção cura todos") sets Wizard Health to 5 and cures Toxic. It heals 0 Animals and 0 Scarecrows.',

@@ -7,7 +7,7 @@ use crate::beam::edge_wall;
 use crate::effect::sample_slot;
 use crate::state::{
     Actor, ActorKind, FloorItem, GameState, MAX_ACTORS, MAX_EXTRA_TREASURES, OwnedArtifact, Tile,
-    Trace, TraceEvent, WIZARD_MAX_HP, WandSlot,
+    Trace, TraceEvent, WIZARD_MAX_HEALTH, WandSlot,
 };
 use crate::step::{
     MAX_SAVINGS_CHARGES, animal_can_act, apply_collected_item, apply_wizard_thorns,
@@ -17,7 +17,7 @@ use crate::step::{
     tick_action_counter, tick_wizard_toxic, unlock_all_locks,
 };
 use crate::zone;
-use crate::{Animal, Artifact, Dir, Door, Item, Outcome, Pos, TILE_COUNT, WallKind};
+use crate::{Animal, Artifact, Direction, Door, Item, Outcome, Position, TILE_COUNT, WallKind};
 
 /// Source index written to `strong_right_arm_wand` (`header_15_19[1]`) or `poison_wand` (`extra[1]`)
 /// for an `Artifact` in owned `slot` (`0..5` -> `6..=10`, outside `wands[0..6]`,
@@ -29,7 +29,7 @@ const fn artifact_source_sentinel(slot: u8) -> i8 {
 
 /// Execute [`crate::Action::UseArtifactTile`] targeting board tile `pos`.
 #[allow(clippy::too_many_lines)]
-pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut T) -> bool {
+pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: &mut T) -> bool {
     let Some((slot, owned)) = state.artifacts.front() else {
         return false;
     };
@@ -76,7 +76,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
             }
             // Upgrade `1` (*Tesouro Escondido*): 3 walls around `pos` -> spawn treasure.
             if owned.has_upgrade(1) {
-                let walls = Dir::ALL
+                let walls = Direction::ALL
                     .iter()
                     .filter(|&&d| {
                         edge_wall(&state.h_walls, &state.v_walls, pos, d) != WallKind::Open
@@ -91,8 +91,8 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
             // the target animal (`[VERIFIED: art_23, art_24, rt_art_04]`).
             let has_quake_target = state.actors[1..state.actor_len as usize]
                 .iter()
-                .any(|a| !a.entering && a.hp > 0);
-            let trigger_quake = owned.has_upgrade(6) && pos == Pos::new(2, 2) && has_quake_target;
+                .any(|a| !a.entering && a.health > 0);
+            let trigger_quake = owned.has_upgrade(6) && pos == Position::new(2, 2) && has_quake_target;
             if trigger_quake {
                 for _ in 0..18 {
                     let _ = state.rng.next_f32();
@@ -177,23 +177,23 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
             if idx == 0 {
                 return false;
             }
-            let wiz_pos = state.actors[0].pos;
-            let anim_pos = state.actors[idx].pos;
+            let wiz_pos = state.actors[0].position;
+            let anim_pos = state.actors[idx].position;
             let anim_kind = state.actors[idx].kind;
 
             // Swap Wizard and Animal positions (clearing LeftRoot and re-appending BOTH swapped
             // Animal and Wizard to the back of Monkey X's actor list) and relocate any floor Item.
             state.actors[0].rooted_wand = -1;
             let mut swapped = state.remove_actor(idx);
-            swapped.pos = wiz_pos;
-            state.actors[0].pos = anim_pos;
+            swapped.position = wiz_pos;
+            state.actors[0].position = anim_pos;
             let _ = state.push_actor(swapped);
             state.reappend_wizard();
             let mut swapped_idx = state.actor_len as usize - 1;
             if let Some(it_idx) = state.item_at(anim_pos)
                 && state.item_at(wiz_pos).is_none()
             {
-                state.items[it_idx].pos = wiz_pos;
+                state.items[it_idx].position = wiz_pos;
             }
             trace.on_event(TraceEvent::WizardMoved {
                 from: wiz_pos,
@@ -220,7 +220,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
             if owned.has_upgrade(29) {
                 let mut behinds = [anim_pos; 4];
                 let mut blen = 0usize;
-                for dir in Dir::ALL {
+                for dir in Direction::ALL {
                     if is_isolated_wall(&state.h_walls, &state.v_walls, anim_pos, dir)
                         && let Some(behind) = anim_pos.step(dir)
                         && state.item_at(behind).is_none()
@@ -241,7 +241,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
                     let _ = state.rng.next_f32();
                     state.push_item(FloorItem {
                         kind: kinds[k],
-                        pos: behinds[k],
+                        position: behinds[k],
                     });
                     state.extra_treasures_spawned += 1;
                 }
@@ -293,9 +293,9 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
             }
             // Upgrade `37` (*Duplicar*) -> `39` (*A Energia*) -> `36` (*O Espelho*) -> cloned
             // Animal `Thorns` -> `38` (*Distorção do Tempo*) (`[VERIFIED: art_07/09/10, rt_art_14]`).
-            let mut cloned_pos: Option<Pos> = None;
+            let mut cloned_pos: Option<Position> = None;
             if owned.has_upgrade(37) {
-                let mut dirs = Dir::ALL;
+                let mut dirs = Direction::ALL;
                 state.rng.shuffle(&mut dirs);
                 for d in dirs {
                     if edge_wall(&state.h_walls, &state.v_walls, pos, d) == WallKind::Open
@@ -303,7 +303,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
                         && state.actor_at(n).is_none()
                     {
                         let mut copy = state.actors[idx];
-                        copy.pos = n;
+                        copy.position = n;
                         if state.push_actor(copy) {
                             cloned_pos = Some(n);
                         }
@@ -320,9 +320,9 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
                             && state.item_at(n).is_none()
                         {
                             let _ = state.rng.next_f32();
-                            if state.push_item(FloorItem { kind, pos: n }) {
+                            if state.push_item(FloorItem { kind, position: n }) {
                                 state.extra_treasures_spawned += 1;
-                                if n == state.actors[0].pos {
+                                if n == state.actors[0].position {
                                     let _ = collect_item_at(state, n, false, trace);
                                 }
                             }
@@ -392,13 +392,13 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
             // (`[VERIFIED: d_art6_core_scarecrow_bridge]`). With `54`, BOTH `Wizard` and `Scarecrow`
             // are traversable, count toward `49`'s `>= 2` adjacent targets, and are healed +1 HP
             // (`[VERIFIED: art_12, art_13]`).
-            let is_animal_at = |s: &GameState, p: Pos| {
+            let is_animal_at = |s: &GameState, p: Position| {
                 s.actor_at(p)
                     .is_some_and(|i| i > 0 && matches!(s.actors[i].kind, ActorKind::Animal(_)))
             };
             let through_walls = owned.has_upgrade(48);
             let heal_friends = owned.has_upgrade(54);
-            let is_valid_node = |s: &GameState, p: Pos| {
+            let is_valid_node = |s: &GameState, p: Position| {
                 is_animal_at(s, p)
                     || (heal_friends
                         && s.actor_at(p)
@@ -412,7 +412,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
                 if !owned.has_upgrade(49) || state.gems == 0 || state.actor_at(pos).is_some() {
                     return false;
                 }
-                let direct_adj = Dir::ALL
+                let direct_adj = Direction::ALL
                     .iter()
                     .filter(|&&d| {
                         (through_walls
@@ -425,7 +425,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
                 }
             }
 
-            // Flood-fill connected component in `Dir::ALL` (`W, N, E, S`) order.
+            // Flood-fill connected component in `Direction::ALL` (`W, N, E, S`) order.
             let mut visited = 1u32 << pos.index();
             let mut queue = [pos; TILE_COUNT];
             let mut head = 0usize;
@@ -450,7 +450,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
                         scarecrow_len += 1;
                     }
                 }
-                for dir in Dir::ALL {
+                for dir in Direction::ALL {
                     if !through_walls
                         && edge_wall(&state.h_walls, &state.v_walls, cur, dir) != WallKind::Open
                     {
@@ -477,8 +477,8 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
             }
             for &spos in &scarecrow_tiles[..scarecrow_len] {
                 if let Some(idx) = state.actor_at(spos) {
-                    state.actors[idx].hp =
-                        (state.actors[idx].hp + 1).min(state.actors[idx].kind.max_hp());
+                    state.actors[idx].health =
+                        (state.actors[idx].health + 1).min(state.actors[idx].kind.max_health());
                 }
             }
 
@@ -517,7 +517,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
                         let _ = state.rng.next_f32();
                         state.push_item(FloorItem {
                             kind: kinds[k],
-                            pos: free[k],
+                            position: free[k],
                         });
                         state.extra_treasures_spawned += 1;
                     }
@@ -537,7 +537,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
                     // Animals unless still wounded after `+54` heal (`[VERIFIED: rt_art_18, r3_mush_friends]`).
                     // Already-poisoned Foes update `poison_wand` without resetting `toxic_counter`.
                     let survived = if heal_friends && state.actors[idx].friendly {
-                        if state.actors[idx].hp < state.actors[idx].kind.max_hp() {
+                        if state.actors[idx].health < state.actors[idx].kind.max_health() {
                             state.heal_actor(idx, 1);
                         } else if apply_toxic {
                             if !state.actors[idx].poisoned {
@@ -563,7 +563,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
                         && apply_sleep
                         && !(heal_friends
                             && state.actors[idx].friendly
-                            && state.actors[idx].hp < state.actors[idx].kind.max_hp())
+                            && state.actors[idx].health < state.actors[idx].kind.max_health())
                     {
                         state.actors[idx].asleep = true;
                         just_slept_mask |= 1u32 << idx;
@@ -585,7 +585,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Pos, trace: &mut 
         let _ = state.artifacts.pop_front();
         reveal_personal_wand_if_front(state);
     }
-    if state.actors[0].hp == 0 {
+    if state.actors[0].health == 0 {
         state.outcome = Outcome::Lost;
     }
     trace.on_event(TraceEvent::ArtifactUsed { artifact: kind });
@@ -739,7 +739,7 @@ pub fn use_artifact_slot<T: Trace>(state: &mut GameState, target_slot: u8, trace
             state.heal_wizard(1);
         }
         if owned.has_upgrade(73) {
-            let wiz = state.actors[0].pos;
+            let wiz = state.actors[0].position;
             let (wx, wy) = (wiz.x as usize, wiz.y as usize);
             if state.wands[wx].slots[wy].revealed {
                 let cur_slots = state.wands[wx].slots.map(|s| s.effect);
@@ -789,7 +789,7 @@ pub fn use_artifact_slot<T: Trace>(state: &mut GameState, target_slot: u8, trace
 }
 
 /// Execute [`crate::Action::CastPersonalWand`] (`wands[5]`).
-pub fn cast_personal_wand<T: Trace>(state: &mut GameState, dir: Dir, trace: &mut T) -> bool {
+pub fn cast_personal_wand<T: Trace>(state: &mut GameState, dir: Direction, trace: &mut T) -> bool {
     let Some((_, owned)) = state.artifacts.front() else {
         return false;
     };
@@ -803,7 +803,7 @@ pub fn cast_personal_wand<T: Trace>(state: &mut GameState, dir: Dir, trace: &mut
 ///
 /// Returns `(cloak_active, cloak_golden)` when `EscapeCloak` is at `active[0]` and
 /// either `>= 2` active (awake, non-entering, non-skipped) foe `Animal`s are open-adjacent to the
-/// `Wizard`, OR upgrade `56` (*Amuleto*) is owned and `wizard.hp == 1` with `>= 1` such foe
+/// `Wizard`, OR upgrade `56` (*Amuleto*) is owned and `wizard.health == 1` with `>= 1` such foe
 /// (`[VERIFIED: oracle #057b, #067, live Streak-50 g1 Turn 9]`).
 #[must_use]
 pub fn escape_cloak_check(
@@ -817,29 +817,29 @@ pub fn escape_cloak_check(
     if owned.kind != Some(Artifact::EscapeCloak) {
         return (false, false);
     }
-    let wiz = state.actors[0].pos;
+    let wiz = state.actors[0].position;
     let mut adj_foes = 0usize;
     for idx in 1..state.actor_len as usize {
         let a = state.actors[idx];
         let aid = id_of_slot[idx];
         if a.entering
-            || a.hp == 0
+            || a.health == 0
             || !a.is_foe()
             || a.asleep
             || (aid < 32 && (skip_mask & (1u32 << aid)) != 0)
         {
             continue;
         }
-        let adj = Dir::ALL.iter().any(|&d| {
-            edge_wall(&state.h_walls, &state.v_walls, a.pos, d) == WallKind::Open
-                && a.pos.step(d) == Some(wiz)
+        let adj = Direction::ALL.iter().any(|&d| {
+            edge_wall(&state.h_walls, &state.v_walls, a.position, d) == WallKind::Open
+                && a.position.step(d) == Some(wiz)
         });
         if adj {
             adj_foes += 1;
         }
     }
     let trigger =
-        adj_foes >= 2 || (owned.has_upgrade(56) && state.actors[0].hp == 1 && adj_foes >= 1);
+        adj_foes >= 2 || (owned.has_upgrade(56) && state.actors[0].health == 1 && adj_foes >= 1);
     (trigger, trigger && owned.has_upgrade(61))
 }
 
@@ -890,7 +890,7 @@ pub fn enter_secret_door<T: Trace>(state: &mut GameState, trace: &mut T) {
     state.in_secret_room = true;
 
     let entrance_side = secret.side.opposite();
-    let entrance = Door::new(entrance_side, secret.pos);
+    let entrance = Door::new(entrance_side, secret.position);
     let new_wiz_pos = entrance.tile();
     let generated = zone::generate_secret(&mut state.rng, entrance_side, new_wiz_pos);
 
@@ -910,7 +910,7 @@ pub fn enter_secret_door<T: Trace>(state: &mut GameState, trace: &mut T) {
     }
 
     let prev_wiz = state.actors[0];
-    let mut next_wiz = Actor::wizard(new_wiz_pos, prev_wiz.hp);
+    let mut next_wiz = Actor::wizard(new_wiz_pos, prev_wiz.health);
     next_wiz.poisoned = prev_wiz.poisoned;
     next_wiz.poison_wand = prev_wiz.poison_wand;
     next_wiz.toxic_counter = prev_wiz.toxic_counter;
@@ -923,12 +923,12 @@ pub fn enter_secret_door<T: Trace>(state: &mut GameState, trace: &mut T) {
     state.item_len = 0;
     state.push_item(FloorItem {
         kind: Item::Key,
-        pos: generated.key,
+        position: generated.key,
     });
     let locked_kind = state.pop_extra_treasure();
     state.push_item(FloorItem {
         kind: locked_kind,
-        pos: generated.treasure,
+        position: generated.treasure,
     });
     // Materialize carried `FollowNextZone` & `TimeWarp` actors/items BEFORE opening the
     // Secret Room modal and BEFORE the 2 item shimmer draws (`[VERIFIED: b2_secret_enter_*, rt_art_28]`).
@@ -1115,7 +1115,7 @@ pub fn start_next_streak_game(state: &mut GameState) {
     let warped_actor_len = state.warped_actor_len as usize;
     let warped_items = state.warped_items;
     let warped_item_len = state.warped_item_len as usize;
-    let next_entrance = Door::new(state.exit.side.opposite(), state.exit.pos);
+    let next_entrance = Door::new(state.exit.side.opposite(), state.exit.position);
     let has_upgraded = ((next_streak as usize + 1) / 5) > 0;
 
     let seed = state.rng.seed();
@@ -1136,20 +1136,20 @@ pub fn start_next_streak_game(state: &mut GameState) {
         let mut carried = *a;
         let mut occ = 0u32;
         for existing in next.actors() {
-            occ |= 1u32 << existing.pos.index();
+            occ |= 1u32 << existing.position.index();
         }
-        carried.pos = nearest_free_tile(&mut next.rng, carried.pos, occ);
+        carried.position = nearest_free_tile(&mut next.rng, carried.position, occ);
         next.push_actor(carried);
     }
     for it in warped_items.iter().take(warped_item_len) {
         let mut carried = *it;
         let mut occ = 0u32;
         for existing in next.items() {
-            occ |= 1u32 << existing.pos.index();
+            occ |= 1u32 << existing.position.index();
         }
-        carried.pos = nearest_free_tile(&mut next.rng, carried.pos, occ);
-        if carried.pos == next.actors[0].pos {
-            apply_collected_item(&mut next, carried, false, &mut crate::state::NoopTrace);
+        carried.position = nearest_free_tile(&mut next.rng, carried.position, occ);
+        if carried.position == next.actors[0].position {
+            apply_collected_item(&mut next, carried, false, &mut crate::state::DiscardTrace);
         } else {
             next.push_item(carried);
         }
@@ -1457,7 +1457,7 @@ fn apply_long_hand_item<T: Trace>(
     // Upgrade `9` (*Embriaguez*): Potion full-heals the Wizard to max HP (5, curing Toxic)
     // and does NOT heal animals (`[VERIFIED: artifact_upgrades d_art1_upg9_potion_all]`).
     if owned.has_upgrade(9) && item.kind == Item::Potion {
-        state.heal_wizard(WIZARD_MAX_HP);
+        state.heal_wizard(WIZARD_MAX_HEALTH);
     }
     // Upgrade `10` (*Estudo Profundo*): replaces normal Book 1-slot reveal with a single 1-draw
     // full-wand reveal across `wands[0..5]` (`[VERIFIED: artifact_upgrades d_art1_upg10_book_s1/s2]`).
@@ -1543,7 +1543,7 @@ fn kill_mirror_species<T: Trace>(
     }
 }
 
-fn spawn_n_treasures_near(state: &mut GameState, origin: Pos, count: usize) {
+fn spawn_n_treasures_near(state: &mut GameState, origin: Position, count: usize) {
     let count = count.min(usize::from(
         MAX_EXTRA_TREASURES.saturating_sub(state.extra_treasures_spawned),
     ));
@@ -1554,9 +1554,9 @@ fn spawn_n_treasures_near(state: &mut GameState, origin: Pos, count: usize) {
     // artifact_upgrades d_art6_upg54_55_wiz_count, d_art6_upg54_55_friendly_solo]`).
     // Tile 0 is `origin` if free (0 shuffle draws); additional tiles search nearest free distances
     // excluding existing items AND the `Wizard`'s tile via row-major `shuffle`.
-    let mut occ = 1u32 << state.actors[0].pos.index();
+    let mut occ = 1u32 << state.actors[0].position.index();
     for it in state.items() {
-        occ |= 1u32 << it.pos.index();
+        occ |= 1u32 << it.position.index();
     }
     let mut chosen = [origin; TILE_COUNT];
     let mut clen = 0usize;
@@ -1571,7 +1571,7 @@ fn spawn_n_treasures_near(state: &mut GameState, origin: Pos, count: usize) {
         for dist in 1..=8u8 {
             let mut len = 0usize;
             if dist == 1 {
-                for dir in Dir::ALL {
+                for dir in Direction::ALL {
                     if let Some(p) = origin.step(dir)
                         && (occ & (1u32 << p.index())) == 0
                     {
@@ -1582,7 +1582,7 @@ fn spawn_n_treasures_near(state: &mut GameState, origin: Pos, count: usize) {
             } else {
                 for y in 0..5u8 {
                     for x in 0..5u8 {
-                        let p = Pos::new(x, y);
+                        let p = Position::new(x, y);
                         let d = x.abs_diff(origin.x) + y.abs_diff(origin.y);
                         if d == dist && (occ & (1u32 << p.index())) == 0 {
                             pool[len] = p;
@@ -1614,7 +1614,7 @@ fn spawn_n_treasures_near(state: &mut GameState, origin: Pos, count: usize) {
         let _ = state.rng.next_f32();
         state.push_item(FloorItem {
             kind: kinds[k],
-            pos: chosen[k],
+            position: chosen[k],
         });
         state.extra_treasures_spawned += 1;
     }
@@ -1623,12 +1623,12 @@ fn spawn_n_treasures_near(state: &mut GameState, origin: Pos, count: usize) {
 fn move_exit_to_wizard(state: &mut GameState) {
     // Nearest outer border (`W=x, E=4-x, N=y, S=4-y`), skipping `state.entrance`, tie-breaking
     // `W > E > N > S` (0 RNG draws, `[VERIFIED: d_art7_upg59_interior, d_art9_upg74_*, rt_art_26]`).
-    let wiz = state.actors[0].pos;
+    let wiz = state.actors[0].position;
     let cands = [
-        (wiz.x, Door::new(Dir::West, wiz.y)),
-        (4 - wiz.x, Door::new(Dir::East, wiz.y)),
-        (wiz.y, Door::new(Dir::North, wiz.x)),
-        (4 - wiz.y, Door::new(Dir::South, wiz.x)),
+        (wiz.x, Door::new(Direction::West, wiz.y)),
+        (4 - wiz.x, Door::new(Direction::East, wiz.y)),
+        (wiz.y, Door::new(Direction::North, wiz.x)),
+        (4 - wiz.y, Door::new(Direction::South, wiz.x)),
     ];
     let mut best_dist = u8::MAX;
     let mut best_door = state.exit;

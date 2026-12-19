@@ -8,12 +8,12 @@ export const THEOREMS: readonly TheoremEntry[] = [
     id: 'theorem-1',
     number: 1,
     slug: 'effect-sampling-skew',
-    title: 'Effect Sampling Laws, the K₆ Clique & the Golden Terminal-Slot Law',
+    title: 'Effect Sampling Skew',
     subtitle:
       'Directed HardBan and SoftBan graphs skew Effect placement by slot, enforce a six-Effect economy clique, and restrict Golden re-rolls to slot-4 killers.',
     headline:
       'Directed HardBan (207 edges) and SoftBan (44 edges) graphs make conditional killers up to 3.34× top-heavy, lock six economy Effects into a mutual K6 clique, and limit Golden re-rolls to the 31.11% of Wands with a qualifying bottom slot.',
-    keyResult: '207 HardBans · K6 Clique · 31.11% Golden Slot Law',
+    keyResult: '207 HardBans, K6 Clique, 31.11% Golden Slot Law',
     readingMinutes: 10,
     sections: [
       {
@@ -36,7 +36,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
       },
       {
         id: 't1-formal',
-        heading: 'Statement & Exact Numbers',
+        heading: 'Statement',
         blocks: [
           {
             type: 'paragraph',
@@ -250,12 +250,12 @@ export const THEOREMS: readonly TheoremEntry[] = [
     id: 'theorem-2',
     number: 2,
     slug: 'shannon-eig-scouting',
-    title: 'Optimal Shannon Information-Gain Scouting & the L-Corner Theorem',
+    title: 'Shannon Scouting Optimality',
     subtitle:
       'Exact Shannon information gain per scouting cast across 500 procedural Zones, and geometric refutation of the 1-tile East 3-wall niche.',
     headline:
       'Safe-range Animal blind-fire yields 13.49–14.40 bits (91.5%–92.3% of board-optimal) at -0.092 mean HP delta, while a 1-tile East 3-wall niche loses 1.27–1.30 bits versus an East L-corner.',
-    keyResult: '13.49–14.40 bits · -1.30 b Niche Refuted · +0.985 b South Pivot',
+    keyResult: '13.49–14.40 bits; -1.30 b Niche Refuted; +0.985 b South Pivot',
     readingMinutes: 9,
     sections: [
       {
@@ -264,7 +264,11 @@ export const THEOREMS: readonly TheoremEntry[] = [
         blocks: [
           {
             type: 'paragraph',
-            text: 'At Turn 1 of every Game, all 25 active Wand slots are hidden. Every scouting cast spends one Charge and gives every living Animal a turn, so each cast should maximize expected slot identification per Health spent.',
+            text: 'The goal of Cinco Paus is to survive all five Zones and maximize Score, not to reveal all 25 Wand slots. Discovering Wand Effects is strictly a means to avoid lethal backfires and secure reliable answers for Frogs and Roosters.',
+          },
+          {
+            type: 'paragraph',
+            text: 'Expected Information Gain (EIG, in bits) is used here strictly as an analytical proxy to compare candidate early-Zone test shots. It measures how efficiently a single Charge narrows down hidden dangers and kill tools per point of Health risked.',
           },
           {
             type: 'paragraph',
@@ -272,13 +276,13 @@ export const THEOREMS: readonly TheoremEntry[] = [
           },
           {
             type: 'paragraph',
-            text: 'Each cast reduces Bayesian belief entropy in two ways: positive reveals (plus HardBan and copy-cap cascades) and negative evidence from duds. Measuring exact Expected Information Gain (EIG) across 500 procedural Zones establishes a three-tier scouting hierarchy and refutes the 1-tile East 3-wall niche.',
+            text: 'Each cast reduces belief entropy through positive reveals (plus HardBan and copy-cap cascades) and dud elimination. Measuring exact EIG across 500 procedural Zones ranks these test patterns objectively and refutes the 1-tile East 3-wall niche.',
           },
         ],
       },
       {
         id: 't2-formal',
-        heading: 'Statement & Exact Numbers',
+        heading: 'Statement',
         blocks: [
           {
             type: 'paragraph',
@@ -365,12 +369,12 @@ export const THEOREMS: readonly TheoremEntry[] = [
     id: 'theorem-3',
     number: 3,
     slug: 'blind-fire-crossover',
-    title: 'The Exact 3-HP Blind-Fire vs. Melee Phase Transition',
+    title: 'The 3-Health Blind-Fire Crossover',
     subtitle:
       'Monte Carlo evaluation across 50,000 fresh-prior casts per species defining the Health threshold between melee and blind-firing.',
     headline:
       'Across 50,000 casts per species, blind-firing loses Health against 1–2 HP Animals (Shrimp, Ghost, Lizard) and turns positive at 3+ HP (Frog +0.072/+0.165 HP, Rooster +0.336/+0.419 HP with 0.00% upward-Polymorph risk).',
-    keyResult: '3-HP Crossover · 62.49% vs. 0% at 1 HP · 0.00% Rooster Poly+',
+    keyResult: '3-HP Crossover; 62.49% vs. 0% at 1 HP; 0.00% Rooster Poly+',
     readingMinutes: 8,
     sections: [
       {
@@ -393,7 +397,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
       },
       {
         id: 't3-formal',
-        heading: 'Statement & Exact Numbers',
+        heading: 'Statement',
         blocks: [
           {
             type: 'paragraph',
@@ -426,7 +430,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
             ],
             rows: [
               [
-                '[[creature:0]] **Shrimp (1)**',
+                '[[animal:0]] **Shrimp (1)**',
                 '19.82%',
                 '62.58%',
                 '**-0.712 HP**',
@@ -436,7 +440,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
                 '**ALWAYS MELEE**',
               ],
               [
-                '[[creature:1]] **Ghost (1)**',
+                '[[animal:1]] **Ghost (1)**',
                 '19.13%',
                 '67.64%',
                 '**-0.639 HP**',
@@ -446,7 +450,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
                 '**MELEE / CORNER**',
               ],
               [
-                '[[creature:2]] **Lizard (2)**',
+                '[[animal:2]] **Lizard (2)**',
                 '11.69%',
                 '62.49%',
                 '**-0.255 HP**',
@@ -456,7 +460,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
                 '**MELEE (HP ≥ 2); OPEN CAST AT 1 HP**',
               ],
               [
-                '[[creature:3]] **Frog (3)**',
+                '[[animal:3]] **Frog (3)**',
                 '11.33%',
                 '62.67%',
                 '**+0.072 HP**',
@@ -466,7 +470,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
                 '**BLIND-FIRE**',
               ],
               [
-                '[[creature:4]] **Rooster (4)**',
+                '[[animal:4]] **Rooster (4)**',
                 '10.10%',
                 '62.04%',
                 '**+0.336 HP**',
@@ -525,12 +529,12 @@ export const THEOREMS: readonly TheoremEntry[] = [
     id: 'theorem-4',
     number: 4,
     slug: 'bipartite-parity-conservation',
-    title: 'Bipartite Parity Conservation on the 5×5 Grid',
+    title: 'Bipartite Grid Parity',
     subtitle:
       'Proof that pure walking conserves checkerboard parity across any Wall topology, and that stalling once at distance 2 saves 1.00 HP in 100.00% of even-parity duels.',
     headline:
       'Every 5×5 Zone is strictly bipartite under (x + y) mod 2. Exactly 46.49% of Lizards and Frogs spawn on unfavorable even parity; stalling once at graph distance 2 saves 1.00 HP in 1,258 / 1,258 (100.00%) duels.',
-    keyResult: '46.49% Even Spawns · 1,258 / 1,258 (100.00%) Save 1.00 HP',
+    keyResult: '46.49% Even Spawns; 1,258 / 1,258 (100.00%) Save 1.00 HP',
     readingMinutes: 7,
     sections: [
       {
@@ -553,7 +557,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
       },
       {
         id: 't4-formal',
-        heading: 'Statement & Exact Numbers',
+        heading: 'Statement',
         blocks: [
           {
             type: 'paragraph',
@@ -583,22 +587,22 @@ export const THEOREMS: readonly TheoremEntry[] = [
             headers: ['Metric', 'Exact Measured Value', 'Geometric & Combat Meaning'],
             rows: [
               [
-                '[[creature:2]] Even-parity ($p_0 = 0$) Lizard spawns',
+                '[[animal:2]] Even-parity ($p_0 = 0$) Lizard spawns',
                 '**46.47%** (6,979 / 15,019)',
                 'Below 50% because `dist_wiz > 2` excludes more even tiles (d = 0, 2) than odd tiles (d = 1).',
               ],
               [
-                '[[creature:3]] Even-parity ($p_0 = 0$) Frog spawns',
+                '[[animal:3]] Even-parity ($p_0 = 0$) Frog spawns',
                 '**46.52%** (3,707 / 7,968)',
                 'Combined Lizard + Frog unfavorable spawn rate = **46.49%** across Zones 1–5.',
               ],
               [
-                '[[creature:2]] Even-parity Lizard duels ($n = 848$)',
+                '[[animal:2]] Even-parity Lizard duels ($n = 848$)',
                 '**2.0000 → 1.0000 HP**',
                 '**848 / 848 (100.00%)** save 1.00 HP (-50% damage) via 1 stall at d = 2.',
               ],
               [
-                '[[creature:3]] Even-parity Frog duels ($n = 410$)',
+                '[[animal:3]] Even-parity Frog duels ($n = 410$)',
                 '**3.0000 → 2.0000 HP**',
                 '**410 / 410 (100.00%)** save 1.00 HP (-33% damage) via 1 stall at d = 2.',
               ],
@@ -646,12 +650,12 @@ export const THEOREMS: readonly TheoremEntry[] = [
     id: 'theorem-5',
     number: 5,
     slug: 'economy-five-bag-variance',
-    title: 'The 10-Treasure Cap, 5-Bag Variance Collapse & Stage-3 Gem Floor',
+    title: 'Five-Bag Treasure Variance',
     subtitle:
       'Probability analysis of the two 5-item Treasure bags, exact Chest counting inside 5-drop cycles, and cap-slot efficiency of Duplicate on a Chest.',
     headline:
       'Shuffled 5-bags cut 5-draw score variance by 5× (80%). At Stage 3, the asymptotic Gem floor is 2.00 pts (extra-deck mean 2.25 pts) versus 5.00 pts per cap slot for Duplicate on a Chest (2.22×–2.50×).',
-    keyResult: '5× Variance Collapse · 2.00 Gem Floor · 5.00 vs. 2.25 Cap EV',
+    keyResult: '5× Variance Collapse; 2.00 Gem Floor; 5.00 vs. 2.25 Cap EV',
     readingMinutes: 9,
     sections: [
       {
@@ -674,7 +678,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
       },
       {
         id: 't5-formal',
-        heading: 'Statement & Exact Numbers',
+        heading: 'Statement',
         blocks: [
           {
             type: 'paragraph',
@@ -726,7 +730,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
           {
             type: 'callout',
             tone: 'insight',
-            title: 'Theorem 5.2 — Cap-Slot Dominance & Gem Shadow Price',
+            title: 'Theorem 5.2 — Cap-Slot Dominance',
             paragraphs: [
               '**2.22×–2.50× Cap-Slot Multiplier:** A random `extra_deck` drop yields 2.00 pts (Stages 1–2) or 2.25 pts (Stage 3). Spending that cap slot on **Duplicate (24) on a Chest** pays **+5.00 deterministic points** (2.22×–2.50×; single-Zone ceiling **+50 pts**).',
               '**Stage-3 Gem Shadow Price (1.00 pt):** Collecting a Gem banks +1 pt immediately, so spending 1 stored Gem forfeits only **1.00 pt** of amortized O Cofre equity.',
@@ -772,12 +776,12 @@ export const THEOREMS: readonly TheoremEntry[] = [
     id: 'theorem-6',
     number: 6,
     slug: 'procedural-zone-atlas',
-    title: 'Procedural 6-Room Atlas & the Zone 4 Lock-Collapse Paradox',
+    title: 'Procedural Zone Topology',
     subtitle:
       'Structural and tour-length statistics across 60,000 generated rooms identifying Zone 4 as the shortest loot tour and Zone 2 and the Secret Room as the tightest clocks.',
     headline:
       'Across 60,000 procedural rooms, Zone 4 has the shortest optimal tour (15.95 actions, +8.05 Frog margin) as 3.98 Locks vanish (-48.8% niches), while Zone 2 (9.60% > 24) and the Secret Room (14.03% > 24) are the main reinforcement traps.',
-    keyResult: 'Zone 4 Tour 15.95 (-48.8% Niches) · Zone 2 9.60% & Secret 14.03% > 24',
+    keyResult: 'Zone 4 Tour 15.95 (-48.8% Niches); Zone 2 9.60%, Secret 14.03% > 24',
     readingMinutes: 8,
     sections: [
       {
@@ -800,7 +804,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
       },
       {
         id: 't6-formal',
-        heading: 'Statement & Exact Numbers',
+        heading: 'Statement',
         blocks: [
           {
             type: 'paragraph',
@@ -967,12 +971,12 @@ export const THEOREMS: readonly TheoremEntry[] = [
     id: 'theorem-7',
     number: 7,
     slug: 'streak-combinatorics-and-artifacts',
-    title: '50-Game Streak Combinatorics, Pass-0 Laws & Post-v1.10 Artifact Engines',
+    title: 'Streak Scaling Laws',
     subtitle:
       'Exact Animal upgrade schedules, species spawn multipliers, Pass-0 and Phase Walls rules, queue-order invariants, and verified v1.10 Artifact engines.',
     headline:
       'Streak Animal upgrades scale as U(s) = min(floor((s+1)/5), 10) with 40.951% presence per upgrade and a 3.75× Shrimp/Lizard spawn multiplier, paired with Pass-0 2-pass/1-pass laws, open-only Phase Walls melee, and 80/80 verified Artifact upgrades.',
-    keyResult: 'U(s) ≤ 10 · 3.75× Spawn Multiplier · 40.951% Presence · 80/80 Upgrades',
+    keyResult: 'U(s) ≤ 10; 3.75× Spawn Multiplier; 40.951% Presence; 80/80 Upgrades',
     readingMinutes: 11,
     sections: [
       {
@@ -995,7 +999,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
       },
       {
         id: 't7-formal',
-        heading: 'Statement & Exact Numbers',
+        heading: 'Statement',
         blocks: [
           {
             type: 'math',
@@ -1019,17 +1023,17 @@ export const THEOREMS: readonly TheoremEntry[] = [
               'Threat Multiplier vs. Rooster',
             ],
             rows: [
-              ['[[creature:0]] **Shrimp**', '2.5', '1.5', '1.0', '1.0', '1.5', '**7.50** (30%)', '**3.75×**'],
-              ['[[creature:2]] **Lizard**', '2.0', '2.5', '1.0', '1.5', '0.5', '**7.50** (30%)', '**3.75×**'],
-              ['[[creature:3]] **Frog**', '0.0', '0.5', '1.5', '1.0', '1.0', '**4.00** *(+reinf.)*', '**2.00×**'],
-              ['[[creature:1]] **Ghost**', '0.5', '0.5', '1.5', '1.0', '0.5', '**4.00** *(+2.5 Sec.)*', '**2.00×**'],
-              ['[[creature:4]] **Rooster**', '0.0', '0.0', '0.0', '0.5', '1.5', '**2.00** *(+1.0 Sec.)*', '**1.00×**'],
+              ['[[animal:0]] **Shrimp**', '2.5', '1.5', '1.0', '1.0', '1.5', '**7.50** (30%)', '**3.75×**'],
+              ['[[animal:2]] **Lizard**', '2.0', '2.5', '1.0', '1.5', '0.5', '**7.50** (30%)', '**3.75×**'],
+              ['[[animal:3]] **Frog**', '0.0', '0.5', '1.5', '1.0', '1.0', '**4.00** *(+reinf.)*', '**2.00×**'],
+              ['[[animal:1]] **Ghost**', '0.5', '0.5', '1.5', '1.0', '0.5', '**4.00** *(+2.5 Sec.)*', '**2.00×**'],
+              ['[[animal:4]] **Rooster**', '0.0', '0.0', '0.0', '0.5', '1.5', '**2.00** *(+1.0 Sec.)*', '**1.00×**'],
             ],
           },
           {
             type: 'callout',
             tone: 'rule',
-            title: 'Pass-0, Phase Walls, Two-Flag Drain & Queue-Order Laws (v1.10 Verified)',
+            title: 'Streak Execution Laws',
             paragraphs: [
               '**1. Pass 0 Animal Wands:** Before movement, Hostiles run 2 cast passes, then Friendlies run 1 pass. Open-adjacent melee suppresses casting (0 draws). Wand Heal (1), Wand Shrimp (3), and Wand Collection (8) fire off-LOS.',
               '**2. Two-Flag Drain Law:** Spending an Animal Wand flips only `wand_drained` and keeps passive Traits (Follow Next Zone, Phase Walls, etc.) active. Casting Drain (25) flips both `wand_drained` and `trait_drained`.',
@@ -1046,7 +1050,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
             rows: [
               [
                 '[[artifact:6]] **Mushrooms (6)**',
-                '+53 Five · +54 Heal · +55 One',
+                '+53 Five, +54 Heal, +55 One',
                 '+55 drops **2 Treasures** on a 1-Animal hit (+4.0–4.5 EV). +53 checks `extra_treasures_spawned < 10` once and drops **all 5 Treasures** (overshooting 7 → 12 up to **9 → 14**, +11.25 Stage-3 EV). +54 bridges and heals Wizard (+1) and Scarecrow without incrementing `hit_len`, enabling +54 + 55 on one adjacent Animal. Without +54, Scarecrow is excluded.',
               ],
               [
@@ -1056,17 +1060,17 @@ export const THEOREMS: readonly TheoremEntry[] = [
               ],
               [
                 '[[artifact:1]] **Long Hand (1)**',
-                '+8 Rooster · +9 Drunk · +10 Study · +12 Riches',
+                '+8 Rooster, +9 Drunk, +10 Study, +12 Riches',
                 '+9 **full-heals Wizard to 5/5 HP** (never Animals). +10 replaces a Book’s 1-slot reveal with a full 5-slot Wand reveal. +8 lifts any Item under a Rooster, kills the Rooster, and collects **both** Items (doubled by +12, paying +10 pts per Chest).',
               ],
               [
                 '[[artifact:8]] **Personal Wand (8)**',
-                '+64..+67 Identify · +68..+71 Savings',
+                '+64..+67 Identify, +68..+71 Savings',
                 'Independent 6th Wand (`wands[5]`, ignores `cross_counts`, up to 6 Charges and 5 revealed slots upon entering `active[0]`). Does not recharge on Zone exit; upgrading a discarded Personal Wand with +68..+71 adds +1 Charge and revives it to `active[0]`.',
               ],
               [
                 '[[artifact:7]] **Escape Cloak (7)**',
-                '+56 Amulet · +60 Cover · +61 Golden · +62 Heal',
+                '+56 Amulet, +60 Cover, +61 Golden, +62 Heal',
                 'Checked **after Foe Pass 0**, counting only awake non-entering non-skipped open-adjacent Foes and reflecting in actor order (0 `ai_dirs` shuffles). Together, +56/+60/+61/+62 sustain a 1 HP survival and Golden farming loop.',
               ],
             ],

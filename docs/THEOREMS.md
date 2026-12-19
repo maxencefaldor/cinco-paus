@@ -1,18 +1,18 @@
-# Formal Mathematical Theorems & Quantitative Mastery Atlas for *Cinco Paus* v1.10 (`1.91`)
+# Formal Mathematical Theorems for *Cinco Paus* v1.10 (`1.91`)
 
-> **Reproducibility & Epistemic Standard:** Every constant, probability, information-gain measurement, and mechanical rule in this document is derived directly from the bit-for-bit Rust + PyO3 v1.10 (`1.91`) simulator (`cinco-core`, verified 100% against live `CincoPaus.app` v1.10 traces in `spec/traces/*.jsonl`) and computed reproducibly by [`scripts/analyze_theorems.py`](../scripts/analyze_theorems.py):
+> **Reproducibility Standard:** Every constant, probability, information-gain measurement, and mechanical rule in this document is derived directly from the bit-for-bit Rust and PyO3 v1.10 (`1.91`) simulator (`cinco-core`, verified 100% against live `CincoPaus.app` v1.10 traces in `spec/traces/*.jsonl`) and computed reproducibly by [`scripts/verify_theorems.py`](../scripts/verify_theorems.py):
 >
 > ```bash
-> .venv/bin/python scripts/analyze_theorems.py
+> .venv/bin/python scripts/verify_theorems.py
 > ```
 >
 > All terminology follows the strict v1.10 ontology (`Game`, `Zone`, `Wizard`, `Animal`, `Friend`/`Foe`, `Wand`, `Effect`, `Charge`, `Beam`, `Wall`/`Lock`, `Door`, `Item`, `Treasure`, `Artifact`, `Health`, `Action`, `Score`, `Streak`).
 
 ---
 
-## Executive Summary of Headline Theorems
+## Executive Summary
 
-| # | Theorem | Key Quantitative Result (v1.10 Exact) | Practical Mastery Imperative |
+| # | Theorem | Key Quantitative Result (v1.10 Exact) | Practical Takeaway |
 |---:|---|---|---|
 | **1** | **Effect Sampling & Positional Skew** | `HARDBAN` has **207** directed edges (`165` asymmetric); `SOFTBAN` has **44** (`22` asymmetric); `{18,24,36,37,38,39}` form a complete mutual $K_6$ clique. `ShrimpCocktail (5)` is **3.34×** more likely in `slot 0` (`2.17%`) than `slot 4` (`0.65%`); `LeftRoot (19)` is the single commonest effect (`13.61%`/wand, `3.38%` in `slot 4`). Under `Forget`/`sample_slot`, `Golden (39)` is possible **iff** `slot < 4` and `slots[4] ∈ GOLDEN_UNLOCK` (**31.11%** of wands; **0.00%** on the other 68.89%). | Expect conditional killers at the **top** of a `Wand` and utility/beam-modifiers at the **bottom**; revealing any 1 of the $K_6$ economy effects eliminates all 5 others on that `Wand`; never `Forget`-fish for `Golden` unless `slots[4]` is one of the 19 unlock effects (not `RoosterDeath`). |
 | **2** | **Optimal Shannon EIG Scouting** | Safe-distance `Animal` blind-fire achieves **13.49 bits** (`92.3%` of board-optimal) at Turn 1 and **14.40 bits** (`91.5%`) mid-`Zone` with only `-0.092` mean HP delta. Among empty lanes, `Center (2,2)` (**10.82–11.17 bits**) and `Right-Wall L-Corner` (**10.61–10.78 bits**) strictly dominate a `Right-Wall 3-Wall Niche` (**9.31–9.51 bits**). | Refutes the fan-guide "always scout East 3-wall niches" heuristic: a 3-wall U-niche kills `Reflection`, `Build`, and `Thorns`, losing **1.27–1.30 bits** vs. an East L-corner. Shoot through `(2,2)` or down an East L-corner at full HP, and shoot South (`EarthHeal`) once wounded (`10.79 bits`, `-0.185` HP delta). |
@@ -177,7 +177,7 @@ Across the 5 active `Wand`s (`wands[0..5]`), `max_cross_wand_copies(e)` (`effect
 
 ## Theorem 2 — Information-Theoretic Optimal Scouting (Shannon EIG vs. Fan Heuristics)
 
-Let $\mathcal{B}$ be the exact Bayesian belief state over all 25 active `Wand` slots (`SingleEnv.slot_beliefs()`, `belief.rs`), with total Shannon entropy:
+Let $\mathcal{B}$ be the exact Bayesian belief state over all 25 active `Wand` slots (`Environment.slot_beliefs()`, `belief.rs`), with total Shannon entropy:
 $$H(\mathcal{B}) = -\sum_{w=0}^{4}\sum_{s=0}^{4}\sum_{e=0}^{49} p_{w,s}(e)\log_2 p_{w,s}(e) \quad (\text{initial } H_0 = 140.070\text{ bits}).$$
 The **Expected Information Gain (EIG)** of a legal `Cast` action $a$ on board $B$ is:
 $$\text{EIG}(a \mid B) = H(\mathcal{B}) - \mathbb{E}_{W \sim \text{Prior}}\!\left[H\!\left(\mathcal{B}'(B, a, W)\right)\right] = \underbrace{\mathbb{E}[\Delta H \mid \text{rev} \ge 1]\,\mathbb{P}(\text{rev} \ge 1)}_{\text{positive reveal + HardBan cascade}} + \underbrace{\mathbb{E}[\Delta H \mid \text{rev} = 0]\,\mathbb{P}(\text{rev} = 0)}_{\text{pure negative-evidence dud gain}}.$$
@@ -222,7 +222,7 @@ Across **$N = 500$ freshly generated `Zone`s** (`100` each across `Zone 1..=5`, 
 
 ## Theorem 3 — Exact Blind-Fire vs. Melee Risk-Reward Theorem
 
-Using compiled Rust `SingleEnv`, we simulate **$N = 50{,}000$ independent fresh-prior `Wand` casts** point-blank (distance 1, off-center row `y = 1` so `TheEarthquake` does not artificially distort generic corridors) against each of the 5 `Animal` species in two canonical geometries:
+Using compiled Rust `Environment`, we simulate **$N = 50{,}000$ independent fresh-prior `Wand` casts** point-blank (distance 1, off-center row `y = 1` so `TheEarthquake` does not artificially distort generic corridors) against each of the 5 `Animal` species in two canonical geometries:
 - **Open Point-Blank (East):** `Wizard (1, 1)` fires East at `Animal (2, 1)` with empty tiles `(3, 1), (4, 1)` behind it (`HP = 5`, plus `HP = 4` sensitivity check over `N = 25,000` casts).
 - **Wall-Backed Point-Blank:** `Wizard (1, 1)` fires East at `Animal (2, 1)` with a solid `Wall` immediately behind the `Animal` (`v_walls[3][1] = 1`), so unmodified beams terminate **on** `(2, 1)` — activating both `ExactTarget (13)` and point-blank `Explosion (3)` self-damage!
 
@@ -286,7 +286,7 @@ Using compiled Rust `SingleEnv`, we simulate **$N = 50{,}000$ independent fresh-
 
 ### 4.2 Empirical Verification Across 10,000 Procedurally Generated `Zone`s
 
-Generated `10,000` exact Rust `Zone`s (`2,000` each across `Zone 1..=5`) and simulated isolated 1-on-1 Rust `SingleEnv` duels on exact generated wall layouts comparing **Pure-Move Shortest-Path Chase** vs. **1-Dud-Charge Parity Flip at $d_G = 2$**:
+Generated `10,000` exact Rust `Zone`s (`2,000` each across `Zone 1..=5`) and simulated isolated 1-on-1 Rust `Environment` duels on exact generated wall layouts comparing **Pure-Move Shortest-Path Chase** vs. **1-Dud-Charge Parity Flip at $d_G = 2$**:
 
 | Metric | Value | Notes |
 |---|---:|---|
@@ -443,7 +443,7 @@ An early-unlocked lethal upgrade (`FirstStrikeDouble`, `WandAttack`, `WandSleep`
 
 ## Section 8 — The v1.10 Myth-Busting Table (Online Guides vs. Oracle-Proven Truth)
 
-Every entry below corrects a widespread misconception in online community guides (such as vivafringe and early-version wikis) and cites its exact live `CincoPaus.app` v1.10 existence-proof trace ID(s) in `spec/traces/*.jsonl` (**`80/80`** cited trace IDs verified verbatim by `scripts/analyze_theorems.py` across **`2,003`** total traces / **`1,927 / 1,927`** live parity suite).
+Every entry below corrects a widespread misconception in online community guides (such as vivafringe and early-version community pages) and cites its exact live `CincoPaus.app` v1.10 existence-proof trace ID(s) in `spec/traces/*.jsonl` (**`80/80`** cited trace IDs verified verbatim by `scripts/verify_theorems.py` across **`2,003`** total traces / **`1,927 / 1,927`** live parity suite).
 
 | # | Common Guide / Community Claim | Oracle-Proven v1.10 Truth | Live Oracle Trace Proof (`spec/traces/*.jsonl`) |
 |---:|---|---|---|

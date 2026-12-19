@@ -16,7 +16,7 @@ Targets the sharpest untested branches, static-analysis suspects, and subtle edg
     and deferred `Melee` overkill bug (`ai.rs:1110 & 729`).
   - Multi-target melee priority (Foe & Friend) and `splatter_blood` Lock overflow + ring `d=2`.
 
-Zero GUI side effects; imports codec/builder exclusively from `scripts/diff_fuzzer.py`.
+Zero GUI side effects; imports codec/builder exclusively from `scripts/differential_fuzzer.py`.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from diff_fuzzer import (  # noqa: E402
+from differential_fuzzer import (  # noqa: E402
     FuzzCase,
     ItemSave,
     encode_save,

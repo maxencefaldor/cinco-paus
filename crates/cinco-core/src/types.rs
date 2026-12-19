@@ -11,7 +11,7 @@ pub const TILE_COUNT: usize = BOARD_SIZE * BOARD_SIZE;
 /// Cardinal direction matching Cinco Paus's official `Door` side encoding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
-pub enum Dir {
+pub enum Direction {
     /// Left border (`x = -1`).
     West = 0,
     /// Top border (`y = -1`).
@@ -22,11 +22,11 @@ pub enum Dir {
     South = 3,
 }
 
-impl Dir {
+impl Direction {
     /// All four cardinal directions in canonical order (`0..=3`).
     pub const ALL: [Self; 4] = [Self::West, Self::North, Self::East, Self::South];
 
-    /// Convert a numeric side ID (`0..=3`) into a [`Dir`].
+    /// Convert a numeric side ID (`0..=3`) into a [`Direction`].
     #[must_use]
     #[inline]
     pub const fn from_u8(id: u8) -> Option<Self> {
@@ -54,7 +54,7 @@ impl Dir {
     /// Return the two cardinal directions perpendicular to `self`.
     #[must_use]
     #[inline]
-    pub const fn perp(self) -> [Self; 2] {
+    pub const fn perpendicular(self) -> [Self; 2] {
         match self {
             Self::West | Self::East => [Self::North, Self::South],
             Self::North | Self::South => [Self::West, Self::East],
@@ -76,14 +76,14 @@ impl Dir {
 
 /// In-bounds tile coordinate on the `5x5` board (`(0, 0)` is top-left).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Pos {
+pub struct Position {
     /// Column (`0..5`).
     pub x: u8,
     /// Row (`0..5`).
     pub y: u8,
 }
 
-impl Pos {
+impl Position {
     /// Construct a board position.
     #[must_use]
     #[inline]
@@ -99,17 +99,17 @@ impl Pos {
         (self.x as usize) * BOARD_SIZE + (self.y as usize)
     }
 
-    /// Step one tile in `dir`, returning `None` if off-board.
+    /// Step one tile in `direction`, returning `None` if off-board.
     #[must_use]
     #[inline]
-    pub const fn step(self, dir: Dir) -> Option<Self> {
-        let (dx, dy) = dir.delta();
-        let nx = self.x as i8 + dx;
-        let ny = self.y as i8 + dy;
-        if nx >= 0 && nx < BOARD_SIZE as i8 && ny >= 0 && ny < BOARD_SIZE as i8 {
+    pub const fn step(self, direction: Direction) -> Option<Self> {
+        let (dx, dy) = direction.delta();
+        let next_x = self.x as i8 + dx;
+        let next_y = self.y as i8 + dy;
+        if next_x >= 0 && next_x < BOARD_SIZE as i8 && next_y >= 0 && next_y < BOARD_SIZE as i8 {
             Some(Self {
-                x: nx as u8,
-                y: ny as u8,
+                x: next_x as u8,
+                y: next_y as u8,
             })
         } else {
             None
@@ -121,32 +121,32 @@ impl Pos {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Door {
     /// Outer wall side carrying this `Door`.
-    pub side: Dir,
+    pub side: Direction,
     /// Slot along that side (`0..5`).
-    pub pos: u8,
+    pub position: u8,
 }
 
 impl Door {
     /// Construct a `Door` from its side and slot (`0..5`).
     #[must_use]
     #[inline]
-    pub const fn new(side: Dir, pos: u8) -> Self {
-        debug_assert!((pos as usize) < BOARD_SIZE);
-        Self { side, pos }
+    pub const fn new(side: Direction, position: u8) -> Self {
+        debug_assert!((position as usize) < BOARD_SIZE);
+        Self { side, position }
     }
 
     /// Parse a `.monkeystate` border coordinate (`(-1, p)`, `(p, -1)`, `(5, p)`, `(p, 5)`).
     #[must_use]
     #[inline]
-    pub const fn from_coord(x: i32, y: i32) -> Option<Self> {
+    pub const fn from_border_coordinates(x: i32, y: i32) -> Option<Self> {
         if x == -1 && y >= 0 && y < 5 {
-            Some(Self::new(Dir::West, y as u8))
+            Some(Self::new(Direction::West, y as u8))
         } else if y == -1 && x >= 0 && x < 5 {
-            Some(Self::new(Dir::North, x as u8))
+            Some(Self::new(Direction::North, x as u8))
         } else if x == 5 && y >= 0 && y < 5 {
-            Some(Self::new(Dir::East, y as u8))
+            Some(Self::new(Direction::East, y as u8))
         } else if y == 5 && x >= 0 && x < 5 {
-            Some(Self::new(Dir::South, x as u8))
+            Some(Self::new(Direction::South, x as u8))
         } else {
             None
         }
@@ -155,25 +155,25 @@ impl Door {
     /// Return the in-bounds tile immediately adjacent to this `Door`.
     #[must_use]
     #[inline]
-    pub const fn tile(self) -> Pos {
+    pub const fn tile(self) -> Position {
         match self.side {
-            Dir::West => Pos::new(0, self.pos),
-            Dir::North => Pos::new(self.pos, 0),
-            Dir::East => Pos::new(4, self.pos),
-            Dir::South => Pos::new(self.pos, 4),
+            Direction::West => Position::new(0, self.position),
+            Direction::North => Position::new(self.position, 0),
+            Direction::East => Position::new(4, self.position),
+            Direction::South => Position::new(self.position, 4),
         }
     }
 
     /// Return the `.monkeystate` outer-border coordinate `(x, y)`.
     #[must_use]
     #[inline]
-    pub const fn coord(self) -> (i32, i32) {
-        let p = self.pos as i32;
+    pub const fn border_coordinates(self) -> (i32, i32) {
+        let p = self.position as i32;
         match self.side {
-            Dir::West => (-1, p),
-            Dir::North => (p, -1),
-            Dir::East => (5, p),
-            Dir::South => (p, 5),
+            Direction::West => (-1, p),
+            Direction::North => (p, -1),
+            Direction::East => (5, p),
+            Direction::South => (p, 5),
         }
     }
 }
@@ -208,15 +208,15 @@ impl WallKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Animal {
-    /// `0` — *O Camarão* (`1` HP).
+    /// `0` — *O Camarão* (`1` Health).
     Shrimp = 0,
-    /// `1` — *A Fantasma* (`1` HP).
+    /// `1` — *A Fantasma* (`1` Health).
     Ghost = 1,
-    /// `2` — *O Lagarto* (`2` HP).
+    /// `2` — *O Lagarto* (`2` Health).
     Lizard = 2,
-    /// `3` — *O Sapo* (`3` HP).
+    /// `3` — *O Sapo* (`3` Health).
     Frog = 3,
-    /// `4` — *O Galo* (`4` HP).
+    /// `4` — *O Galo* (`4` Health).
     Rooster = 4,
 }
 
@@ -238,7 +238,7 @@ impl Animal {
     /// Return base maximum `Health` for this `Animal`.
     #[must_use]
     #[inline]
-    pub const fn max_hp(self) -> u8 {
+    pub const fn max_health(self) -> u8 {
         match self {
             Self::Shrimp | Self::Ghost => 1,
             Self::Lizard => 2,
@@ -331,23 +331,23 @@ impl Artifact {
 }
 
 /// Canonical `Action` space:
-/// - Single-`Game` RL indices `0..24` (`4` `Move`s + `5 x 4` `Cast`s, unchanged for Milestone 1).
+/// - Single-`Game` indices `0..24` (`4` `Move`s + `5 x 4` `Cast`s, unchanged for Milestone 1).
 /// - Milestone-2 `Artifact` & modal actions (`UseArtifact*`, `CastPersonalWand`, `ChooseModal`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
     /// Move the `Wizard` one tile (or melee-bump an adjacent `Animal` / step through `Door`).
-    Move(Dir),
-    /// Cast `Wand` `wand` (`0..=4`, or `5` with *Varinha Pessoal*) in direction `dir`.
-    Cast { wand: u8, dir: Dir },
-    /// Target board tile `pos` with the active front `Artifact`
+    Move(Direction),
+    /// Cast `Wand` `wand` (`0..=4`, or `5` with *Varinha Pessoal*) in direction `direction`.
+    Cast { wand: u8, direction: Direction },
+    /// Target board tile `position` with the active front `Artifact`
     /// (`Haruspex`, `LongHand`, `PermutationSphere`, `FrogStatue`, `Scarecrow`, `Mushrooms`).
-    UseArtifactTile(Pos),
+    UseArtifactTile(Position),
     /// Target `Wand` `0..5` with `RechargeLantern`.
     UseArtifactWand(u8),
     /// Target owned `Artifact` slot `0..5` with `TrashRod` (restore used) or `Trocar` (swap active).
     UseArtifactSlot(u8),
-    /// Cast `PersonalWand` (`wands[5]`) in direction `dir`.
-    CastPersonalWand(Dir),
+    /// Cast `PersonalWand` (`wands[5]`) in direction `direction`.
+    CastPersonalWand(Direction),
     /// Select option `choice` (`0..=2`) in an open modal (`Escolha um artefato`, `Melhora um artefato`, `Escolha tesouro`).
     ChooseModal(u8),
 }
@@ -359,17 +359,17 @@ impl Action {
     /// Convert a flat action index (`0..24`) into an [`Action`].
     #[must_use]
     #[inline]
-    pub const fn from_index(idx: usize) -> Option<Self> {
-        if idx < 4 {
-            match Dir::from_u8(idx as u8) {
-                Some(dir) => Some(Self::Move(dir)),
+    pub const fn from_index(index: usize) -> Option<Self> {
+        if index < 4 {
+            match Direction::from_u8(index as u8) {
+                Some(direction) => Some(Self::Move(direction)),
                 None => None,
             }
-        } else if idx < Self::COUNT {
-            let rem = idx - 4;
-            let wand = (rem / 4) as u8;
-            match Dir::from_u8((rem % 4) as u8) {
-                Some(dir) => Some(Self::Cast { wand, dir }),
+        } else if index < Self::COUNT {
+            let remainder = index - 4;
+            let wand = (remainder / 4) as u8;
+            match Direction::from_u8((remainder % 4) as u8) {
+                Some(direction) => Some(Self::Cast { wand, direction }),
                 None => None,
             }
         } else {
@@ -382,8 +382,10 @@ impl Action {
     #[inline]
     pub const fn to_index(self) -> Option<usize> {
         match self {
-            Self::Move(dir) => Some(dir as usize),
-            Self::Cast { wand, dir } if wand < 5 => Some(4 + (wand as usize) * 4 + (dir as usize)),
+            Self::Move(direction) => Some(direction as usize),
+            Self::Cast { wand, direction } if wand < 5 => {
+                Some(4 + (wand as usize) * 4 + (direction as usize))
+            }
             Self::Cast { .. }
             | Self::UseArtifactTile(_)
             | Self::UseArtifactWand(_)

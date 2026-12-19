@@ -9,4 +9,4 @@ pub use convert::save_to_game_state;
 pub use save::{
     ActorSave, ArtifactSlot, GameSave, ItemSave, SaveError, SaveState, WandSave, WandSlot,
 };
-pub use trace::{Action, Dir, Trace, TraceError, load_traces};
+pub use trace::{Action, Direction, Trace, TraceError, load_traces};

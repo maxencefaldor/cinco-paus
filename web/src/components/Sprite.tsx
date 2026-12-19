@@ -31,7 +31,7 @@ export function getArtifactUpgradeSprite(id: number): string {
   return GENERATED_ASSETS.artifactUpgrades[String(id)] ?? GENERATED_ASSETS.ui.emblem ?? '';
 }
 
-export function getCreatureSprite(spriteKey: string): string {
+export function getAnimalSprite(spriteKey: string): string {
   if (spriteKey === 'wizard') return GENERATED_ASSETS.wizard;
   if (spriteKey === 'scarecrow') return GENERATED_ASSETS.scarecrow;
   return GENERATED_ASSETS.animals[spriteKey] ?? GENERATED_ASSETS.ui.emblem ?? '';
@@ -77,10 +77,10 @@ export function resolveSpriteToken(tokenBody: string): { src: string; alt: strin
   const kind = body.slice(0, sep);
   const arg = body.slice(sep + 1);
 
-  if (kind === 'creature') {
+  if (kind === 'animal') {
     const names = ['Shrimp', 'Ghost', 'Lizard', 'Frog', 'Rooster'];
     const idx = Number(arg);
-    return { src: getCreatureSprite(arg), alt: names[idx] ?? 'Animal' };
+    return { src: getAnimalSprite(arg), alt: names[idx] ?? 'Animal' };
   }
   if (kind === 'item') {
     const names = ['Key', 'Gem', 'Potion', 'Book', 'Chest'];

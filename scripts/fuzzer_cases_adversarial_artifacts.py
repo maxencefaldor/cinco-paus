@@ -11,7 +11,7 @@ Targets the highest-risk untested assumptions in `crates/cinco-core/src/artifact
     `gems == 5` post-modal chaining, `PersonalWand [64, 68]` upgrade ID & reveal) and
     `SecretZone` exits from Zone 1 and Zone 5.
 
-Zero GUI side effects; imports codec/builder exclusively from `scripts/diff_fuzzer.py`.
+Zero GUI side effects; imports codec/builder exclusively from `scripts/differential_fuzzer.py`.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from diff_fuzzer import (  # noqa: E402
+from differential_fuzzer import (  # noqa: E402
     FuzzCase,
     ItemSave,
     encode_save,

@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import { EFFECTS } from '../data/effects';
 import { PLAYBOOK_PHASES, PLAYBOOK_TACTICS } from '../data/playbook';
 import { MYTHS, WEIRD_SITUATIONS } from '../data/fieldGuide';
-import { STREAK_UPGRADES } from '../data/creatures';
+import { STREAK_UPGRADES } from '../data/animals';
 import type { EffectCategory, PlaybookPhase, StreakUpgradeEntry } from '../data/types';
 import { withBase } from '../lib/base';
 import { InlineText } from './InlineText';
@@ -150,7 +150,7 @@ export function EffectsCatalog() {
 }
 
 /* ==========================================================================
-   2. PlaybookCatalog — Filterable table of all 30 Tactical Rules
+   2. PlaybookCatalog — Filterable table of all 30 Tactics
    ========================================================================== */
 
 export function PlaybookCatalog() {
@@ -173,7 +173,7 @@ export function PlaybookCatalog() {
   return (
     <div className="cp-catalog not-content">
       <div className="cp-filter-bar">
-        <div className="cp-filter-tabs" role="tablist" aria-label="Filter tactical rules by phase">
+        <div className="cp-filter-tabs" role="tablist" aria-label="Filter tactics by phase">
           <button
             type="button"
             role="tab"
@@ -208,14 +208,14 @@ export function PlaybookCatalog() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter tactics..."
-            aria-label="Filter Tactical Rules"
+            aria-label="Filter Tactics"
           />
         </div>
       </div>
 
       {filtered.length === 0 ? (
         <p style={{ color: 'var(--cp-ink-muted)', padding: '1rem 0', fontSize: '0.9rem' }}>
-          No tactical rules match your current filter.
+          No tactics match your current filter.
         </p>
       ) : (
         <div className="cp-table-scroll">
@@ -254,7 +254,7 @@ export function PlaybookCatalog() {
 }
 
 /* ==========================================================================
-   3. FieldGuideCatalog — Filterable table of Misconceptions & Edge Cases
+   3. FieldGuideCatalog — Filterable table of Edge Cases
    ========================================================================== */
 
 interface FieldRow {
@@ -311,7 +311,7 @@ export function FieldGuideCatalog() {
   return (
     <div className="cp-catalog not-content">
       <div className="cp-filter-bar">
-        <div className="cp-filter-tabs" role="tablist" aria-label="Filter Edge Cases and Misconceptions">
+        <div className="cp-filter-tabs" role="tablist" aria-label="Filter Edge Cases by type">
           <button
             type="button"
             role="tab"
@@ -381,7 +381,7 @@ export function FieldGuideCatalog() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter entries..."
-              aria-label="Filter Misconceptions and Edge Cases"
+              aria-label="Filter Edge Cases"
             />
           </div>
         </div>
