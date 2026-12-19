@@ -96,7 +96,7 @@ pub fn legal_actions(state: &GameState, out: &mut [Action; MAX_LEGAL_ACTIONS]) -
     // An open modal must be resolved before board actions.
     if state.artifacts.modal_open() {
         let m = state.artifacts.modal;
-        let choices = if m[3] == 0 && m[0] == 25 { 3u8 } else { 2u8 };
+        let choices = if m[0] == 25 { 3u8 } else { 2u8 };
         for c in 0..choices {
             push(Action::ChooseModal(c));
         }

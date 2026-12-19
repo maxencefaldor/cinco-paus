@@ -2,7 +2,10 @@
 //! `SecretDoor` / Secret Room modals, and multi-`Game` `Streak` transitions
 //! for *Cinco Paus* v1.10 (`1.91`).
 
-use crate::ai::{apply_animal_thorns, damage_animal};
+use crate::ai::{
+    apply_animal_thorns_skipping_spawn, damage_animal_skipping_spawn, finalize_death_with_blast,
+    for_each_scarecrow_blast_victim,
+};
 use crate::beam::edge_wall;
 use crate::effect::sample_slot;
 use crate::state::{
@@ -104,23 +107,95 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
                 && let Some(idx) = state.actor_at(pos)
                 && idx > 0
             {
-                let _ = damage_animal(state, idx, u8::MAX, false, false, trace);
+                let _ = damage_animal_skipping_spawn(
+                    state,
+                    idx,
+                    u8::MAX,
+                    false,
+                    false,
+                    &mut skip_mask,
+                    &mut just_slept_mask,
+                    trace,
+                );
             }
             // Upgrade `5` (*Abrir*): open all locks.
             if owned.has_upgrade(5) {
                 unlock_all_locks(state, trace);
             }
-            // Upgrade `6` (*O Terremoto*) damage sweep: hits all remaining non-Wizard actors
-            // (including Friendly & Scarecrow) for 1 dmg (`[VERIFIED: d_art0_upg6_quake_center, art_23, art_24]`).
+            // Upgrade `6` (*O Terremoto*) damage sweep: hits all pre-existing non-Wizard actors
+            // (including Friendly & Scarecrow) for 1 dmg in forward order, finalizing deaths in a
+            // breadth-first queue so `GhostOnDeath` Ghosts survive and skip their spawn turn
+            // (`[VERIFIED: d_art0_upg6_quake_center, art_23, art_24, w2_art_10]`).
             if trigger_quake {
-                let mut i = 1usize;
-                while i < state.actor_len as usize {
-                    if !state.actors[i].entering
-                        && damage_animal(state, i, 1, false, false, trace)
-                    {
+                let mut dying = [pos; MAX_ACTORS];
+                let mut dlen = 0usize;
+                for i in 1..state.actor_len as usize {
+                    if state.actors[i].entering || state.actors[i].health == 0 {
                         continue;
                     }
-                    i += 1;
+                    if state.actors[i].health > 1 {
+                        state.actors[i].health -= 1;
+                        trace.on_event(TraceEvent::AnimalDamaged {
+                            position: state.actors[i].position,
+                            damage: 1,
+                            killed: false,
+                        });
+                    } else {
+                        state.actors[i].health = 0;
+                        if dlen < MAX_ACTORS {
+                            dying[dlen] = state.actors[i].position;
+                            dlen += 1;
+                        }
+                    }
+                }
+                let mut head = 0usize;
+                while head < dlen {
+                    let dpos = dying[head];
+                    head += 1;
+                    if let Some(idx) = (1..state.actor_len as usize).find(|&j| {
+                        !state.actors[j].entering
+                            && state.actors[j].health == 0
+                            && state.actors[j].position == dpos
+                    }) {
+                        let actors_before = state.actor_len;
+                        let mut blast_pos: Option<Position> = None;
+                        let killed = finalize_death_with_blast(
+                            state,
+                            idx,
+                            u8::MAX,
+                            false,
+                            false,
+                            None,
+                            |_, bpos| blast_pos = Some(bpos),
+                            trace,
+                        );
+                        if killed {
+                            let low = skip_mask & ((1u32 << idx) - 1);
+                            let high = (skip_mask >> (idx + 1)) << idx;
+                            skip_mask = low | high;
+                            if state.actor_len >= actors_before {
+                                skip_mask |= 1u32 << (state.actor_len as usize - 1);
+                            }
+                        }
+                        if let Some(bpos) = blast_pos {
+                            for_each_scarecrow_blast_victim(state, bpos, |state, victim_idx| {
+                                if state.actors[victim_idx].health > 1 {
+                                    state.actors[victim_idx].health -= 1;
+                                    trace.on_event(TraceEvent::AnimalDamaged {
+                                        position: state.actors[victim_idx].position,
+                                        damage: 1,
+                                        killed: false,
+                                    });
+                                } else {
+                                    state.actors[victim_idx].health = 0;
+                                    if dlen < MAX_ACTORS {
+                                        dying[dlen] = state.actors[victim_idx].position;
+                                        dlen += 1;
+                                    }
+                                }
+                            });
+                        }
+                    }
                 }
             }
             // Upgrade `7` (*Curar*): heal Wizard +1 HP (curing Wizard Toxic).
@@ -149,7 +224,16 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
             if rooster_target
                 && let Some(idx) = state.actor_at(pos)
             {
-                let _ = damage_animal(state, idx, u8::MAX, false, false, trace);
+                let _ = damage_animal_skipping_spawn(
+                    state,
+                    idx,
+                    u8::MAX,
+                    false,
+                    false,
+                    &mut skip_mask,
+                    &mut just_slept_mask,
+                    trace,
+                );
             }
             if let Some(i) = state.item_at(pos) {
                 let item = state.remove_item(i);
@@ -248,13 +332,27 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
                 }
             }
             if owned.has_upgrade(27) {
-                kill_mirror_species(state, Some(swapped_idx), anim_kind, trace);
+                kill_mirror_species(
+                    state,
+                    Some(swapped_idx),
+                    anim_kind,
+                    &mut skip_mask,
+                    &mut just_slept_mask,
+                    trace,
+                );
                 let _ = &mut swapped_idx;
             }
             if let Some(cur_swapped) = state.actor_at(wiz_pos)
                 && cur_swapped > 0
             {
-                let _ = apply_animal_thorns(state, cur_swapped, wiz_pos, trace);
+                let _ = apply_animal_thorns_skipping_spawn(
+                    state,
+                    cur_swapped,
+                    wiz_pos,
+                    &mut skip_mask,
+                    &mut just_slept_mask,
+                    trace,
+                );
             }
             if owned.has_upgrade(30) {
                 state.strong_right_arm_wand = artifact_source_sentinel(slot);
@@ -323,9 +421,6 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
                             let _ = state.rng.next_f32();
                             if state.push_item(FloorItem { kind, position: n }) {
                                 state.extra_treasures_spawned += 1;
-                                if n == state.actors[0].position {
-                                    let _ = collect_item_at(state, n, false, trace);
-                                }
                             }
                             break;
                         }
@@ -336,12 +431,26 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
                 recharge_random_wand(state);
             }
             if owned.has_upgrade(36) {
-                kill_mirror_species(state, Some(idx), anim_kind, trace);
+                kill_mirror_species(
+                    state,
+                    Some(idx),
+                    anim_kind,
+                    &mut skip_mask,
+                    &mut just_slept_mask,
+                    trace,
+                );
             }
             if let Some(cp) = cloned_pos
                 && let Some(c_idx) = state.actor_at(cp)
                 && c_idx > 0
-                && apply_animal_thorns(state, c_idx, cp, trace)
+                && apply_animal_thorns_skipping_spawn(
+                    state,
+                    c_idx,
+                    cp,
+                    &mut skip_mask,
+                    &mut just_slept_mask,
+                    trace,
+                )
             {
                 cloned_pos = None;
             }
@@ -476,10 +585,16 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
             if reached_wizard {
                 state.heal_wizard(1);
             }
+            let apply_toxic = owned.has_upgrade(50);
+            let apply_sleep = owned.has_upgrade(51);
             for &spos in &scarecrow_tiles[..scarecrow_len] {
                 if let Some(idx) = state.actor_at(spos) {
-                    state.actors[idx].health =
-                        (state.actors[idx].health + 1).min(state.actors[idx].kind.max_health());
+                    let hp_before = state.actors[idx].health;
+                    state.heal_actor(idx, 1);
+                    if apply_sleep && hp_before > 1 {
+                        state.actors[idx].asleep = true;
+                        just_slept_mask |= 1u32 << idx;
+                    }
                 }
             }
 
@@ -525,18 +640,16 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
                 }
             }
 
-            let apply_toxic = owned.has_upgrade(50);
-            let apply_sleep = owned.has_upgrade(51);
-
             for &tpos in &hit_tiles[..hit_len] {
                 if let Some(idx) = state.actor_at(tpos)
                     && idx > 0
                     && matches!(state.actors[idx].kind, ActorKind::Animal(_))
                 {
                     // With `+54` (*Curar*), injured Friends heal +1 & cure Toxic (sparing `+50`);
-                    // full-HP Friends still receive `+50` Toxic; and `+51` Sleep hits all surviving
-                    // Animals unless still wounded after `+54` heal (`[VERIFIED: rt_art_18, r3_mush_friends]`).
+                    // full-HP Friends still receive `+50` Toxic; and `+51` Sleep checks `hp_before > 1`
+                    // (would survive base 1-dmg) BEFORE `+54` Heal (`[VERIFIED: rt_art_18, w2_art_09, ctrl_02]`).
                     // Already-poisoned Foes update `poison_wand` without resetting `toxic_counter`.
+                    let hp_before = state.actors[idx].health;
                     let survived = if heal_friends && state.actors[idx].friendly {
                         if state.actors[idx].health < state.actors[idx].kind.max_health() {
                             state.heal_actor(idx, 1);
@@ -548,7 +661,16 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
                             state.actors[idx].poison_wand = artifact_source_sentinel(slot);
                         }
                         true
-                    } else if !damage_animal(state, idx, 1, false, false, trace) {
+                    } else if !damage_animal_skipping_spawn(
+                        state,
+                        idx,
+                        1,
+                        false,
+                        false,
+                        &mut skip_mask,
+                        &mut just_slept_mask,
+                        trace,
+                    ) {
                         if apply_toxic {
                             if !state.actors[idx].poisoned {
                                 state.actors[idx].toxic_counter = 0;
@@ -560,12 +682,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
                     } else {
                         false
                     };
-                    if survived
-                        && apply_sleep
-                        && !(heal_friends
-                            && state.actors[idx].friendly
-                            && state.actors[idx].health < state.actors[idx].kind.max_health())
-                    {
+                    if survived && apply_sleep && hp_before > 1 {
                         state.actors[idx].asleep = true;
                         just_slept_mask |= 1u32 << idx;
                     }
@@ -586,12 +703,17 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
         let _ = state.artifacts.pop_front();
         reveal_personal_wand_if_front(state);
     }
+    // Unified end-of-artifact Wizard pickup (auto-collects items spawned onto `wiz_pos` by
+    // `Haruspex +1`, `FrogStatue +37`, etc., deferring `Book` reveal until after `Shuffle(order)`,
+    // `[VERIFIED: w2_art_13, w2_art_14]`).
+    let deferred_book =
+        collect_item_at(state, state.actors[0].position, true, trace) == Some(Item::Book);
     if state.actors[0].health == 0 {
         state.outcome = Outcome::Lost;
     }
     trace.on_event(TraceEvent::ArtifactUsed { artifact: kind });
     auto_unlock_if_treasure_gone(state, trace);
-    finish_artifact_turn(state, skip_mask, just_slept_mask, false, trace);
+    finish_artifact_turn(state, skip_mask, just_slept_mask, deferred_book, false, trace);
     true
 }
 
@@ -675,7 +797,7 @@ pub fn use_artifact_wand<T: Trace>(state: &mut GameState, wand_idx: u8, trace: &
     trace.on_event(TraceEvent::ArtifactUsed {
         artifact: Artifact::RechargeLantern,
     });
-    finish_artifact_turn(state, 0, 0, is_instant, trace);
+    finish_artifact_turn(state, 0, 0, false, is_instant, trace);
     true
 }
 
@@ -766,7 +888,7 @@ pub fn use_artifact_slot<T: Trace>(state: &mut GameState, target_slot: u8, trace
         trace.on_event(TraceEvent::ArtifactUsed {
             artifact: Artifact::TrashRod,
         });
-        finish_artifact_turn(state, 0, 0, is_instant, trace);
+        finish_artifact_turn(state, 0, 0, false, is_instant, trace);
         return true;
     }
 
@@ -785,7 +907,7 @@ pub fn use_artifact_slot<T: Trace>(state: &mut GameState, target_slot: u8, trace
     state.artifacts.active.swap(0, pos_in_active);
     reveal_personal_wand_if_front(state);
     trace.on_event(TraceEvent::ArtifactUsed { artifact: kind });
-    finish_artifact_turn(state, 0, 0, false, trace);
+    finish_artifact_turn(state, 0, 0, false, false, trace);
     true
 }
 
@@ -939,6 +1061,10 @@ pub fn enter_secret_door<T: Trace>(state: &mut GameState, trace: &mut T) {
 
     let _ = state.rng.next_f32();
     let _ = state.rng.next_f32();
+    for _ in 0..state.cold_warped_items {
+        let _ = state.rng.next_f32();
+    }
+    state.cold_warped_items = 0;
     trace.on_event(TraceEvent::SecretDoorEntered);
 }
 
@@ -949,11 +1075,12 @@ pub fn choose_modal<T: Trace>(state: &mut GameState, choice: u8, trace: &mut T) 
         return false;
     }
 
-    // Treasure Choice modal: `[25, -1, -1, 0]` (*Escolha tesouro*).
+    // Treasure Choice modal: `modal[0] == 25` (*Escolha tesouro*; `modal[2..4]` stays `[-1, 0]` on
+    // fresh opens or retains `[slot, 1]` when chained directly from Upgrade Step 2, `[VERIFIED: w2_modal_03]`).
     // - 0-Artifact Secret Room: choice 2 = *Duas Gemas* (+2 gems, +2 score, ac 25->24).
     // - 5-Maxed-Artifacts 5-Gem Stage 3: choice 2 = *O Cofre* (+5 score, gems & ac unchanged)
     //   (`[VERIFIED: fan_quirks c3c_5gem_5maxed_opt0..2]`).
-    if m[3] == 0 && m[0] == 25 {
+    if m[0] == 25 {
         match choice {
             0 => {
                 state.heal_wizard(2);
@@ -974,7 +1101,8 @@ pub fn choose_modal<T: Trace>(state: &mut GameState, choice: u8, trace: &mut T) 
             }
             _ => return false,
         }
-        state.artifacts.modal = [-1, -1, -1, 0];
+        state.artifacts.modal[0] = -1;
+        state.artifacts.modal[1] = -1;
         if state.artifacts.secret_room_modal {
             state.artifacts.secret_room_modal = false;
             state.action_counter = state.action_counter.saturating_sub(1);
@@ -1278,7 +1406,8 @@ fn open_upgrade_or_treasure_modal(state: &mut GameState) {
         }
     }
     if ulen == 0 {
-        state.artifacts.modal = [25, -1, -1, 0];
+        state.artifacts.modal[0] = 25;
+        state.artifacts.modal[1] = -1;
     } else if ulen == 1 {
         open_upgrade_offer_for_slot(state, upg_slots[0]);
     } else {
@@ -1361,6 +1490,7 @@ fn finish_artifact_turn<T: Trace>(
     state: &mut GameState,
     skip_mask: u32,
     just_slept_mask: u32,
+    deferred_book: bool,
     is_instant: bool,
     trace: &mut T,
 ) {
@@ -1370,6 +1500,9 @@ fn finish_artifact_turn<T: Trace>(
     let has_acting_animal = (1..state.actor_len as usize)
         .any(|i| animal_can_act(state, i, skip_mask, just_slept_mask));
     if is_instant && has_acting_animal {
+        if deferred_book {
+            reveal_random_slot(state);
+        }
         check_five_gem_offer(state);
         return;
     }
@@ -1377,7 +1510,7 @@ fn finish_artifact_turn<T: Trace>(
     if state.outcome != Outcome::Playing {
         return;
     }
-    let _ = run_animal_phase(state, skip_mask, 0, just_slept_mask, false, trace);
+    let _ = run_animal_phase(state, skip_mask, 0, just_slept_mask, deferred_book, trace);
     auto_unlock_if_treasure_gone(state, trace);
     tick_action_counter(state, trace);
     check_five_gem_offer(state);
@@ -1520,6 +1653,8 @@ fn kill_mirror_species<T: Trace>(
     state: &mut GameState,
     exclude_idx: Option<usize>,
     kind: ActorKind,
+    skip_mask: &mut u32,
+    just_slept_mask: &mut u32,
     trace: &mut T,
 ) {
     // `O Espelho` (`27, 36`): 1 single draw `next_index(clen)` over other living foes of the same
@@ -1540,7 +1675,16 @@ fn kill_mirror_species<T: Trace>(
     }
     if clen > 0 {
         let pick = cands[state.rng.next_index(clen)];
-        let _ = damage_animal(state, pick, u8::MAX, false, false, trace);
+        let _ = damage_animal_skipping_spawn(
+            state,
+            pick,
+            u8::MAX,
+            false,
+            false,
+            skip_mask,
+            just_slept_mask,
+            trace,
+        );
     }
 }
 

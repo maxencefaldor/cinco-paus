@@ -386,12 +386,9 @@ pub fn trace(
                 }
                 if (visited_axis[next.index()] & axis_bit(next_dir)) != 0 {
                     // Terminates right before re-entering Wizard / visited `(tile, axis)` without
-                    // advancing onto a new state, so `41` Wrap is NOT revealed
-                    // (`[VERIFIED: full_game_replay full_game_unsynced_run1_01_z1, pht_17, pht_18, pht_36]`).
-                    if refl {
-                        beam.step_mods[step_idx] |= STEP_REFLECTION;
-                        beam.used_reflection = true;
-                    } else if pen || wrap {
+                    // advancing onto a new state, so `40/41/42` do NOT trigger or reveal on this
+                    // aborted step (`[VERIFIED: full_game_unsynced_run1_01_z1, pht_17, pht_18, pht_36, w2_beam_29]`).
+                    if pen || wrap || refl {
                         beam.step_mods[step_idx] |= STEP_STOPPED;
                     }
                     break;

@@ -275,6 +275,10 @@ const TRACE_FILES: &[&str] = &[
     "fuzz_adversarial.jsonl",
     "fuzz_live_games.jsonl",
     "pillar_hidden_terrain.jsonl",
+    "weird_effect_combos.jsonl",
+    "redteam_wave2.jsonl",
+    "engine_controls.jsonl",
+    "high_streak_terrain.jsonl",
 ];
 
 #[test]
@@ -291,6 +295,7 @@ fn full_step_parity_audit() {
         let mut prev_after: Option<String> = None;
         let mut session_loaded = false;
         let mut carried_directions = CoreDirection::ALL;
+        let mut carried_cold_warped_items = 0u8;
 
         for tr in &traces {
             // Skip 2 known Swift-driver UI misfires:
@@ -302,6 +307,7 @@ fn full_step_parity_audit() {
             ) {
                 prev_after = None;
                 session_loaded = false;
+                carried_cold_warped_items = 0;
                 continue;
             }
             let sb = SaveState::decode(&tr.before).expect("decode before");
@@ -309,12 +315,14 @@ fn full_step_parity_audit() {
             let Some(gb) = &sb.game else {
                 prev_after = None;
                 session_loaded = false;
+                carried_cold_warped_items = 0;
                 continue;
             };
 
             let continued = prev_after.as_deref() == Some(tr.before.trim());
             if !continued {
                 session_loaded = false;
+                carried_cold_warped_items = 0;
             }
             let initial_directions = if continued {
                 carried_directions
@@ -324,30 +332,22 @@ fn full_step_parity_audit() {
 
             let mut state = save_to_game_state(&sb, gb, initial_directions);
             let is_noop = tr.before.trim() == tr.after.trim();
-            let cold_warped_items = if session_loaded {
-                0
-            } else {
-                gb.warped_items.len()
-            };
             if !session_loaded && !is_noop {
                 // CincoPaus.app initializes each on-screen floor Item's lazy shimmer float on
                 // Frame 1 after Load(); persists across initial no-ops until the first save.
+                // Cold-loaded `warped_items` are off-screen until materialized in the next Zone,
+                // where their shimmer draws run right alongside the new Zone's Key + Treasure
+                // shimmers before `check_five_gem_offer`.
                 for _ in 0..gb.items.len() {
                     let _ = state.rng.next_f32();
                 }
+                carried_cold_warped_items = gb.warped_items.len().min(cinco_core::TILE_COUNT) as u8;
                 session_loaded = true;
             }
+            state.cold_warped_items = carried_cold_warped_items;
 
-            let zone_before = state.zone;
             for &act in &tr.actions {
                 let _ = step(&mut state, to_core_action(act), &mut DiscardTrace);
-            }
-            if state.zone != zone_before && cold_warped_items > 0 {
-                // Cold-loaded warped_items were off-screen on Frame 1 of the previous Zone, so
-                // their lazy shimmer float initializes on Frame 1 when materialized in the new Zone.
-                for _ in 0..cold_warped_items {
-                    let _ = state.rng.next_f32();
-                }
             }
 
             let diffs = if let Some(ga) = &sa.game {
@@ -364,10 +364,12 @@ fn full_step_parity_audit() {
             }
 
             carried_directions = state.ai_dirs;
+            carried_cold_warped_items = state.cold_warped_items;
             prev_after = if sa.game.is_some() {
                 Some(tr.after.trim().to_string())
             } else {
                 session_loaded = false;
+                carried_cold_warped_items = 0;
                 None
             };
         }

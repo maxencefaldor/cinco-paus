@@ -82,13 +82,53 @@ pub fn damage_animal<T: Trace>(
     damage_animal_tracked(state, idx, damage, wake_if_asleep, golden, None, trace)
 }
 
-fn damage_animal_tracked<T: Trace>(
+/// Deal `damage` to actor `idx` during a player action, shifting `skip_mask` on removal and
+/// adding any `GhostOnDeath (10)` replacement Ghost to `skip_mask` so it skips its spawn turn
+/// (`[VERIFIED: oracle #067, fac_10, w2_art_15, w2_art_16]`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn damage_animal_skipping_spawn<T: Trace>(
+    state: &mut GameState,
+    idx: usize,
+    damage: u8,
+    wake_if_asleep: bool,
+    golden: bool,
+    skip_mask: &mut u32,
+    just_slept_mask: &mut u32,
+    trace: &mut T,
+) -> bool {
+    let actors_before = state.actor_len;
+    let killed = damage_animal(state, idx, damage, wake_if_asleep, golden, trace);
+    if killed {
+        shift_mask_remove(skip_mask, idx);
+        shift_mask_remove(just_slept_mask, idx);
+        if state.actor_len >= actors_before {
+            let spawned_idx = state.actor_len as usize - 1;
+            *skip_mask |= 1u32 << spawned_idx;
+        }
+    }
+    killed
+}
+
+#[inline]
+fn shift_mask_remove(mask: &mut u32, idx: usize) {
+    let low = *mask & ((1u32 << idx) - 1);
+    let high = (*mask >> (idx + 1)) << idx;
+    *mask = low | high;
+}
+
+/// Finalize the death of actor `idx` (already at `health == 0` or receiving fatal `damage`),
+/// invoking `on_scarecrow_blast(state, pos)` when a `Scarecrow` with Upgrade `45` dies.
+/// Callers with a breadth-first death queue pass a queueing callback so blast deaths resolve
+/// in FIFO wave order (`[VERIFIED: w2_beam_40, w2_stk_19]`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn finalize_death_with_blast<T: Trace, F: FnMut(&mut GameState, Position)>(
     state: &mut GameState,
     idx: usize,
     damage: u8,
     wake_if_asleep: bool,
     golden: bool,
     mut id_of_slot: Option<&mut [usize; MAX_ACTORS]>,
+    mut on_scarecrow_blast: F,
     trace: &mut T,
 ) -> bool {
     debug_assert!(idx > 0 && idx < state.actor_len as usize);
@@ -152,7 +192,7 @@ fn damage_animal_tracked<T: Trace>(
         let mut ghost = Actor::animal(Animal::Ghost, pos);
         ghost.friendly = dying_actor.friendly;
         if state.push_actor(ghost)
-            && let Some(ids) = id_of_slot.as_deref_mut()
+            && let Some(ids) = id_of_slot
         {
             ids[new_idx] = usize::MAX;
         }
@@ -165,19 +205,44 @@ fn damage_animal_tracked<T: Trace>(
             .find_owned(Artifact::Scarecrow)
             .is_some_and(|s| state.artifacts.slot_has_upgrade(s, 45))
     {
-        explode_scarecrow(state, pos, id_of_slot, trace);
+        on_scarecrow_blast(state, pos);
     }
     true
 }
 
-/// Resolve `Scarecrow` Upgrade `45` (*Explosão*) 3×3 Moore blast: clears `Thorns`, hits the
-/// `Wizard`, and damages living (`hp > 0`) non-Wizard actors in reverse column-major order
-/// (`[VERIFIED: d_art5_upg45_explosion, rt_cast_30, rt_art_16]`).
-fn explode_scarecrow<T: Trace>(
+fn damage_animal_tracked<T: Trace>(
     state: &mut GameState,
-    pos: Position,
+    idx: usize,
+    damage: u8,
+    wake_if_asleep: bool,
+    golden: bool,
     mut id_of_slot: Option<&mut [usize; MAX_ACTORS]>,
     trace: &mut T,
+) -> bool {
+    let mut blast_pos: Option<Position> = None;
+    let killed = finalize_death_with_blast(
+        state,
+        idx,
+        damage,
+        wake_if_asleep,
+        golden,
+        id_of_slot.as_deref_mut(),
+        |_, pos| blast_pos = Some(pos),
+        trace,
+    );
+    if let Some(pos) = blast_pos {
+        explode_scarecrow_immediate(state, pos, id_of_slot, trace);
+    }
+    killed
+}
+
+/// Apply `Scarecrow` Upgrade `45` (*Explosão*) 3×3 Moore blast: damages `Wizard`, clears `Thorns`,
+/// and invokes `on_victim(state, victim_idx)` on every living non-Wizard actor in reverse
+/// column-major order (`[VERIFIED: d_art5_upg45_explosion, rt_cast_30, rt_art_16, w2_beam_40, w2_stk_19]`).
+pub(crate) fn for_each_scarecrow_blast_victim<F: FnMut(&mut GameState, usize)>(
+    state: &mut GameState,
+    pos: Position,
+    mut on_victim: F,
 ) {
     let wpos = state.actors[0].position;
     if wpos.x.abs_diff(pos.x) <= 1 && wpos.y.abs_diff(pos.y) <= 1 {
@@ -205,18 +270,29 @@ fn explode_scarecrow<T: Trace>(
             if let Some(i) = (1..state.actor_len as usize).find(|&j| {
                 !state.actors[j].entering && state.actors[j].health > 0 && state.actors[j].position == p
             }) {
-                let _ = damage_animal_tracked(
-                    state,
-                    i,
-                    1,
-                    false,
-                    false,
-                    id_of_slot.as_deref_mut(),
-                    trace,
-                );
+                on_victim(state, i);
             }
         }
     }
+}
+
+fn explode_scarecrow_immediate<T: Trace>(
+    state: &mut GameState,
+    pos: Position,
+    mut id_of_slot: Option<&mut [usize; MAX_ACTORS]>,
+    trace: &mut T,
+) {
+    for_each_scarecrow_blast_victim(state, pos, |state, victim_idx| {
+        let _ = damage_animal_tracked(
+            state,
+            victim_idx,
+            1,
+            false,
+            false,
+            id_of_slot.as_deref_mut(),
+            trace,
+        );
+    });
 }
 
 /// Apply floor `Thorns` at `pos` to non-Wizard actor `idx` (clearing `Thorns` and triggering
@@ -228,6 +304,29 @@ pub(crate) fn apply_animal_thorns<T: Trace>(
     trace: &mut T,
 ) -> bool {
     apply_animal_thorns_tracked(state, idx, pos, None, trace)
+}
+
+/// Apply floor `Thorns` during a player action, shifting `skip_mask`/`just_slept_mask` on death
+/// and adding any `GhostOnDeath` replacement Ghost to `skip_mask` (`[VERIFIED: w2_art_15, ec_07]`).
+pub(crate) fn apply_animal_thorns_skipping_spawn<T: Trace>(
+    state: &mut GameState,
+    idx: usize,
+    pos: Position,
+    skip_mask: &mut u32,
+    just_slept_mask: &mut u32,
+    trace: &mut T,
+) -> bool {
+    let actors_before = state.actor_len;
+    let killed = apply_animal_thorns(state, idx, pos, trace);
+    if killed {
+        shift_mask_remove(skip_mask, idx);
+        shift_mask_remove(just_slept_mask, idx);
+        if state.actor_len >= actors_before {
+            let spawned_idx = state.actor_len as usize - 1;
+            *skip_mask |= 1u32 << spawned_idx;
+        }
+    }
+    killed
 }
 
 fn apply_animal_thorns_tracked<T: Trace>(
@@ -315,18 +414,29 @@ fn all_actor_mask(state: &GameState) -> u32 {
     m
 }
 
+/// True if on-board actor `idx` belongs to the opposing faction of `friendly` (including `hp == 0`
+/// corpses awaiting wave-flush removal, matching Monkey X's grid occupancy check,
+/// `[VERIFIED: w2_stk_17, w2_beam_32]`).
+#[inline]
+fn is_opposing_actor(state: &GameState, friendly: bool, idx: usize) -> bool {
+    let actor = state.actors[idx];
+    if actor.entering {
+        return false;
+    }
+    if friendly {
+        idx > 0 && !actor.friendly
+    } else {
+        idx == 0 || actor.friendly
+    }
+}
+
 /// Find the living target index (if any) at `pos` for an actor of faction `friendly`.
 fn target_at(state: &GameState, friendly: bool, pos: Position) -> Option<usize> {
     for (i, a) in state.actors().iter().enumerate() {
         if a.entering || a.health == 0 || a.position != pos {
             continue;
         }
-        let is_target = if friendly {
-            i > 0 && !a.friendly
-        } else {
-            i == 0 || a.friendly
-        };
-        if is_target {
+        if is_opposing_actor(state, friendly, i) {
             return Some(i);
         }
     }
@@ -334,6 +444,10 @@ fn target_at(state: &GameState, friendly: bool, pos: Position) -> Option<usize> 
 }
 
 /// Compute target bitmask and non-target obstacle bitmask for actor `idx`.
+///
+/// Opposing-faction corpses (`health == 0` before wave flush) stay in `target_mask` so BFS at
+/// `d > 0` still recognizes them as opposing targets without treating them as friendly obstacles
+/// (`[VERIFIED: w2_stk_17, w2_beam_32]`).
 fn faction_masks(state: &GameState, idx: usize) -> (u32, u32) {
     let friendly = state.actors[idx].friendly;
     let mut target_mask = 0u32;
@@ -343,14 +457,7 @@ fn faction_masks(state: &GameState, idx: usize) -> (u32, u32) {
             continue;
         }
         let bit = 1u32 << b.position.index();
-        let is_target = if b.health == 0 {
-            false
-        } else if friendly {
-            j > 0 && !b.friendly
-        } else {
-            j == 0 || b.friendly
-        };
-        if is_target {
+        if is_opposing_actor(state, friendly, j) {
             target_mask |= bit;
         } else {
             occ_mask |= bit;
@@ -420,6 +527,7 @@ fn select_animal_wand_beam(
     idx: usize,
     wand_kind: AnimalUpgrade,
     pierce_walls: bool,
+    just_slept_mask: u32,
 ) -> Option<([Position; 5], usize, u32)> {
     let origin = state.actors[idx].position;
     let friendly = state.actors[idx].friendly;
@@ -454,8 +562,16 @@ fn select_animal_wand_beam(
                     && state.wands[wiz.x as usize].slots[wiz.y as usize].revealed
             }
             AnimalUpgrade::WandSleep => {
+                // Target check: never friendly-fire `Wizard`; opposing target must not be at max
+                // sleep (`Wizard` max = 5, i.e. not just slept this turn; `Animal` max = 1, i.e.
+                // awake), AND `Effect::Sleep` dry-run requires at least one awake living actor on
+                // the beam (`[VERIFIED: rt_stk_24, w2_stk_20, ctrl_04, ctrl_04b, ctrl_04c]`).
                 !(friendly && slice.contains(&wiz))
-                    && slice.iter().any(|&p| target_at(state, friendly, p).is_some())
+                    && slice.iter().any(|&p| {
+                        target_at(state, friendly, p).is_some_and(|a_idx| {
+                            (a_idx == 0 && (just_slept_mask & 1) == 0) || !state.actors[a_idx].asleep
+                        })
+                    })
                     && slice.iter().any(|&p| {
                         state
                             .actor_at(p)
@@ -557,6 +673,7 @@ fn fire_animal_wand<T: Trace>(
     beam_tiles: &[Position],
     scanned_mask: u32,
     defenses: &mut PhaseDefenses,
+    just_slept_mask: &mut u32,
     id_of_slot: &mut [usize; MAX_ACTORS],
     trace: &mut T,
 ) {
@@ -595,18 +712,10 @@ fn fire_animal_wand<T: Trace>(
                             state.actors[0].health = 0;
                             state.outcome = Outcome::Lost;
                         }
-                    } else if state.actors[a_idx].health > 1 {
-                        state.actors[a_idx].health -= 1;
-                        trace.on_event(TraceEvent::AnimalDamaged {
-                            position: p,
-                            damage: 1,
-                            killed: false,
-                        });
-                    } else if state.actors[a_idx].health == 1 {
-                        // Defer blood splatter, Rooster drop, GhostOnDeath spawn, and corpse
-                        // removal until wave flush (`[VERIFIED: rt_stk_26]`).
-                        state.actors[a_idx].health = 0;
-                        defenses.queue_hazard(id_of_slot[a_idx], DeferredHazard::FinalizeDeath);
+                    } else {
+                        let _ = hit_animal_deferred(
+                            state, a_idx, 1, false, -1, false, defenses, id_of_slot, trace,
+                        );
                     }
                 }
             }
@@ -622,9 +731,11 @@ fn fire_animal_wand<T: Trace>(
             }
         }
         AnimalUpgrade::WandToxic => {
+            // Matches player `Effect::Toxic`: skips actors that are already poisoned (`[VERIFIED: w2_stk_21]`).
             for &p in beam_tiles {
                 if let Some(a_idx) = state.actor_at(p)
                     && state.actors[a_idx].health > 0
+                    && !state.actors[a_idx].poisoned
                 {
                     state.actors[a_idx].poisoned = true;
                     state.actors[a_idx].poison_wand = 50 + (species as i8);
@@ -648,8 +759,13 @@ fn fire_animal_wand<T: Trace>(
             for &p in beam_tiles {
                 if let Some(a_idx) = state.actor_at(p)
                     && state.actors[a_idx].health > 0
+                    && !state.actors[a_idx].asleep
                 {
                     state.actors[a_idx].asleep = true;
+                    let aid = id_of_slot[a_idx];
+                    if aid < 32 {
+                        *just_slept_mask |= 1u32 << aid;
+                    }
                 }
             }
         }
@@ -755,8 +871,8 @@ fn fire_animal_wand<T: Trace>(
         _ => {}
     }
 
-    // Scarecrow Upgrade `47` (*Retaliação*): deals 1 dmg back ONLY when the animal's Streak Wand
-    // beam actually hit a live Scarecrow (`[VERIFIED: artifact_upgrades d_art5_upg47_*, rt_art_17]`).
+    // Scarecrow Upgrade `47` (*Retaliação*): deals 1 deferred damage back ONLY when the animal's
+    // Streak Wand beam actually hit a live Scarecrow (`[VERIFIED: d_art5_upg47_*, rt_art_17, w2_stk_19]`).
     if hit_scarecrow
         && state
             .artifacts
@@ -764,7 +880,9 @@ fn fire_animal_wand<T: Trace>(
             .is_some_and(|s| state.artifacts.slot_has_upgrade(s, 47))
         && let Some(cur_caster) = find_actor_slot(state.actor_len as usize, id_of_slot, caster_id)
     {
-        let _ = damage_animal_tracked(state, cur_caster, 1, false, false, Some(id_of_slot), trace);
+        let _ = hit_animal_deferred(
+            state, cur_caster, 1, false, -1, false, defenses, id_of_slot, trace,
+        );
     }
 }
 
@@ -772,18 +890,22 @@ fn fire_animal_wand<T: Trace>(
 enum DeferredHazard {
     Thorns,
     Toxic,
-    FinalizeDeath,
+    FinalizeDeath { source_wand: i8, golden: bool },
 }
 
 /// Apply combat damage to non-Wizard actor `idx` immediately (`hp` decrement + optional wake),
-/// deferring lethal death cleanup (`splatter_blood`, Rooster drop, `GhostOnDeath`, corpse removal)
-/// to `flush_deferred_hazards` (`[VERIFIED: c14a, c14e, rt_ai_26, rt_ai_27, rt_stk_25, rt_stk_26]`).
+/// deferring lethal death cleanup (`splatter_blood`, Rooster/`Golden` drop, `GhostOnDeath`,
+/// `Scarecrow +45` blast, and corpse removal) to `flush_deferred_hazards`
+/// (`[VERIFIED: c14a, c14e, rt_ai_26, rt_ai_27, rt_stk_25, rt_stk_26, w2_stk_19, w2_stk_25, w2_sys_37]`).
 /// Returns `true` if the actor's `hp` reached `0`.
+#[allow(clippy::too_many_arguments)]
 fn hit_animal_deferred<T: Trace>(
     state: &mut GameState,
     idx: usize,
     damage: u8,
     wake_if_asleep: bool,
+    source_wand: i8,
+    golden: bool,
     defenses: &mut PhaseDefenses,
     id_of_slot: &[usize; MAX_ACTORS],
     trace: &mut T,
@@ -801,7 +923,13 @@ fn hit_animal_deferred<T: Trace>(
         false
     } else if state.actors[idx].health > 0 {
         state.actors[idx].health = 0;
-        defenses.queue_hazard(id_of_slot[idx], DeferredHazard::FinalizeDeath);
+        defenses.queue_hazard(
+            id_of_slot[idx],
+            DeferredHazard::FinalizeDeath {
+                source_wand,
+                golden,
+            },
+        );
         true
     } else {
         true
@@ -810,19 +938,27 @@ fn hit_animal_deferred<T: Trace>(
 
 #[allow(clippy::struct_excessive_bools)]
 struct PhaseDefenses {
-    protect_active: bool,
+    protect_wand: i8,
     protect_triggered: bool,
     cloak_active: bool,
     cloak_golden: bool,
     cloak_triggered: bool,
-    ghost_post_shuffles: u8,
-    hazard_queue: [(usize, DeferredHazard); MAX_ACTORS],
+    ghost_post_attacks: [(usize, bool); MAX_ACTORS],
+    ghost_post_len: usize,
+    hazard_queue: [(usize, DeferredHazard); MAX_ACTORS * 2],
     hazard_len: usize,
 }
 
 impl PhaseDefenses {
+    fn queue_ghost_post(&mut self, actor_id: usize, teleport_after: bool) {
+        if self.ghost_post_len < MAX_ACTORS {
+            self.ghost_post_attacks[self.ghost_post_len] = (actor_id, teleport_after);
+            self.ghost_post_len += 1;
+        }
+    }
+
     fn queue_hazard(&mut self, actor_id: usize, kind: DeferredHazard) {
-        if self.hazard_len < MAX_ACTORS {
+        if self.hazard_len < self.hazard_queue.len() {
             self.hazard_queue[self.hazard_len] = (actor_id, kind);
             self.hazard_len += 1;
         }
@@ -835,18 +971,31 @@ fn flush_deferred_hazards<T: Trace>(
     id_of_slot: &mut [usize; MAX_ACTORS],
     trace: &mut T,
 ) {
-    // Ghosts that attacked in this wave draw their post-attack `ai_dirs` shuffle BEFORE
-    // deferred hazards (`Protect` reflection / `Melee` / `Thorns` / `Toxic`) resolve and
-    // splatter blood (`[VERIFIED: full_game_replay z4 Step 9, live g000_202800_t036, g004_202804_t015]`).
-    for _ in 0..defenses.ghost_post_shuffles {
+    // Ghosts that attacked in this wave draw their post-attack `ai_dirs` shuffle (and any
+    // `TeleportAfterAttack (16)` landing) BEFORE deferred hazards (`Protect`/`EscapeCloak`/melee/
+    // `Thorns`/`Toxic`) finalize deaths and splatter blood
+    // (`[VERIFIED: full_game_replay z4 Step 9, g000_202800_t036, g004_202804_t015, w2_stk_24]`).
+    let glen = defenses.ghost_post_len;
+    let ghost_posts = defenses.ghost_post_attacks;
+    defenses.ghost_post_len = 0;
+    for &(ghost_id, tp_after) in &ghost_posts[..glen] {
         state.rng.shuffle(&mut state.ai_dirs);
+        if tp_after
+            && let Some(cur_idx) = find_actor_slot(state.actor_len as usize, id_of_slot, ghost_id)
+            && state.actors[cur_idx].health > 0
+        {
+            teleport_actor_single_draw(state, cur_idx, &[0], id_of_slot, trace);
+        }
     }
-    defenses.ghost_post_shuffles = 0;
 
-    let len = defenses.hazard_len;
-    let queue = defenses.hazard_queue;
-    defenses.hazard_len = 0;
-    for &(actor_id, kind) in &queue[..len] {
+    // Breadth-first FIFO hazard flush: resolves queued `Thorns`, `Toxic`, and `FinalizeDeath`
+    // in exact queue order, appending any `Scarecrow +45` blast deaths to the back of
+    // `defenses.hazard_queue` (`[VERIFIED: art7_cloak_base_passive, d_art7_upg60_61_gem0, stk_02,
+    // rt_art_16, w2_modal_05, w2_stk_19, w2_stk_25, w2_modal_07, w2_sys_37]`).
+    let mut head = 0usize;
+    while head < defenses.hazard_len {
+        let (actor_id, kind) = defenses.hazard_queue[head];
+        head += 1;
         let Some(cur_idx) = find_actor_slot(state.actor_len as usize, id_of_slot, actor_id) else {
             continue;
         };
@@ -877,19 +1026,43 @@ fn flush_deferred_hazards<T: Trace>(
                     trace,
                 );
             }
-            DeferredHazard::FinalizeDeath => {
-                let _ = damage_animal_tracked(
+            DeferredHazard::FinalizeDeath {
+                source_wand,
+                golden,
+            } => {
+                let wi = usize::try_from(source_wand).ok().filter(|&w| w < 6);
+                let wand_golden = wi.is_some_and(|w| state.wands[w].has_effect(Effect::Golden));
+                let is_golden = golden || wand_golden;
+                let items_before = state.item_len;
+                let mut blast_pos: Option<Position> = None;
+                let killed = finalize_death_with_blast(
                     state,
                     cur_idx,
                     u8::MAX,
                     false,
-                    false,
+                    is_golden,
                     Some(id_of_slot),
+                    |_, pos| blast_pos = Some(pos),
                     trace,
                 );
+                if killed
+                    && wand_golden
+                    && state.item_len > items_before
+                    && let Some(w) = wi
+                {
+                    state.wands[w].reveal(Effect::Golden);
+                }
+                if let Some(pos) = blast_pos {
+                    for_each_scarecrow_blast_victim(state, pos, |state, victim_idx| {
+                        let _ = hit_animal_deferred(
+                            state, victim_idx, 1, false, -1, false, defenses, id_of_slot, trace,
+                        );
+                    });
+                }
             }
         }
     }
+    defenses.hazard_len = 0;
 }
 
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
@@ -973,38 +1146,38 @@ fn try_single_actor<T: Trace>(
         return ActResult::Done;
     }
 
-    // 2a. Friendly Scarecrow (`kind = 5`): stays put, independently attacking ALL adjacent matching
-    // foe species in shuffled `ai_dirs` order (`40..=43`, `[VERIFIED: artifact_upgrades d_art5_upg40_41/42_43]`).
+    // 2a. Friendly Scarecrow (`kind = 5`): stays put, checking owned attack upgrades `40..=43`
+    // in upgrade-ID order (`Shrimp`, `Lizard`, `Frog`, `Rooster`) across shuffled `ai_dirs`
+    // (`[VERIFIED: d_art5_upg40_41, d_art5_upg42_43, w2_stk_25, w2_beam_35]`).
     if state.actors[idx].kind == ActorKind::Scarecrow {
         if let Some(sc_slot) = state.artifacts.find_owned(Artifact::Scarecrow) {
-            let has_any_attack = (40..=43).any(|u| state.artifacts.slot_has_upgrade(sc_slot, u));
+            const SCARECROW_ATTACKS: [(u8, Animal); 4] = [
+                (40, Animal::Shrimp),
+                (41, Animal::Lizard),
+                (42, Animal::Frog),
+                (43, Animal::Rooster),
+            ];
+            let has_any_attack = SCARECROW_ATTACKS
+                .iter()
+                .any(|&(u, _)| state.artifacts.slot_has_upgrade(sc_slot, u));
             if has_any_attack {
                 let start = state.actors[idx].position;
                 state.rng.shuffle(&mut state.ai_dirs);
-                for dir in state.ai_dirs {
-                    if edge_wall(&state.h_walls, &state.v_walls, start, dir) == WallKind::Open
-                        && let Some(next) = start.step(dir)
-                        && let Some(t_idx) = target_at(state, true, next)
-                        && let ActorKind::Animal(sp) = state.actors[t_idx].kind
-                    {
-                        let auto_hit = match sp {
-                            Animal::Shrimp => state.artifacts.slot_has_upgrade(sc_slot, 40),
-                            Animal::Lizard => state.artifacts.slot_has_upgrade(sc_slot, 41),
-                            Animal::Frog => state.artifacts.slot_has_upgrade(sc_slot, 42),
-                            Animal::Rooster => state.artifacts.slot_has_upgrade(sc_slot, 43),
-                            Animal::Ghost => false,
-                        };
-                        if auto_hit {
-                            // Fake-Wizard melee draw before `damage_animal` (`[VERIFIED: oracle #067]`).
+                for &(upg, species) in &SCARECROW_ATTACKS {
+                    if !state.artifacts.slot_has_upgrade(sc_slot, upg) {
+                        continue;
+                    }
+                    for dir in state.ai_dirs {
+                        if edge_wall(&state.h_walls, &state.v_walls, start, dir) == WallKind::Open
+                            && let Some(next) = start.step(dir)
+                            && let Some(t_idx) = target_at(state, true, next)
+                            && state.actors[t_idx].kind == ActorKind::Animal(species)
+                        {
+                            // Fake-Wizard melee draw + deferred death cleanup (matching melee,
+                            // never waking sleeping targets — `[VERIFIED: oracle #067, w2_stk_25, w2_beam_35]`).
                             let _ = state.rng.next_f32();
-                            let _ = damage_animal_tracked(
-                                state,
-                                t_idx,
-                                1,
-                                true,
-                                false,
-                                Some(id_of_slot),
-                                trace,
+                            let _ = hit_animal_deferred(
+                                state, t_idx, 1, false, -1, false, defenses, id_of_slot, trace,
                             );
                         }
                     }
@@ -1014,28 +1187,23 @@ fn try_single_actor<T: Trace>(
         return ActResult::Done;
     }
 
-    // 2b. Trait `12` (*Come cadáveres para curar* / EatCorpses): if already standing on blood
-    // while injured, clear blood, heal +1 HP (curing Toxic), and skip movement/attack (`0` RNG draws,
-    // `[VERIFIED: m2_oracle_batch a1a..a1g, rt_stk_27]`).
-    if state.actor_has_trait(&state.actors[idx], AnimalUpgrade::EatCorpses)
-        && state.tiles[state.actors[idx].position.index()].blood > 0
-        && state.actors[idx].health < state.actors[idx].kind.max_health()
-    {
-        let pos = state.actors[idx].position;
-        state.tiles[pos.index()].blood = 0;
-        state.heal_actor(idx, 1);
-        return ActResult::Done;
-    }
-
     let start = state.actors[idx].position;
     let friendly = state.actors[idx].friendly;
     let is_ghost = state.actors[idx].kind == ActorKind::Animal(Animal::Ghost);
     let phases = state.actor_has_trait(&state.actors[idx], AnimalUpgrade::PhaseWalls);
-    let (target_mask, occ_mask) = faction_masks(state, idx);
+    let first_strike_dmg = |s: &mut GameState, a_idx: usize| -> u8 {
+        if s.actor_has_trait(&s.actors[a_idx], AnimalUpgrade::FirstStrikeDouble) {
+            s.actors[a_idx].trait_drained = true;
+            2
+        } else {
+            1
+        }
+    };
 
-    // 2c. Passive `EscapeCloak` (`7`): when an awake foe is open-adjacent to the Wizard (even if
-    // it also borders a Scarecrow, `[VERIFIED: rt_art_23]`), `EscapeCloak` reflects 1 dmg in
-    // actor `order` without shuffling `ai_dirs` (`[VERIFIED: oracle #067, stk_02, stk_07]`).
+    // 2b. Passive `EscapeCloak` (`7`): runs BEFORE `EatCorpses` (`w2_stk_23`), reflecting full
+    // `first_strike_dmg` (`w2_modal_07`) via unified `hit_animal_deferred` (with `cloak_golden`)
+    // and triggering `TeleportAfterAttack` on surviving attackers (`w2_stk_24`), in actor `order`
+    // without shuffling `ai_dirs` (`[VERIFIED: oracle #067, stk_02, stk_07, rt_art_23]`).
     if defenses.cloak_active && !friendly {
         let wiz = state.actors[0].position;
         let adj_wiz = Direction::ALL.iter().any(|&d| {
@@ -1048,18 +1216,43 @@ fn try_single_actor<T: Trace>(
                 from: start,
                 reflected: true,
             });
-            let _ = damage_animal_tracked(
+            let strike_dmg = first_strike_dmg(state, idx);
+            let tp_after =
+                state.actor_has_trait(&state.actors[idx], AnimalUpgrade::TeleportAfterAttack);
+            let killed = hit_animal_deferred(
                 state,
                 idx,
-                1,
+                strike_dmg,
                 false,
+                -1,
                 defenses.cloak_golden,
-                Some(id_of_slot),
+                defenses,
+                id_of_slot,
                 trace,
             );
+            if !killed && tp_after {
+                teleport_actor_single_draw(state, idx, &[0], id_of_slot, trace);
+            }
+            if my_id < 32 {
+                *acted_mask |= 1u32 << my_id;
+            }
             return ActResult::Done;
         }
     }
+
+    // 2c. Trait `12` (*Come cadáveres para curar* / EatCorpses): if already standing on blood
+    // while injured, clear blood, heal +1 HP (curing Toxic), and skip movement/attack (`0` RNG draws,
+    // `[VERIFIED: m2_oracle_batch a1a..a1g, rt_stk_27]`).
+    if state.actor_has_trait(&state.actors[idx], AnimalUpgrade::EatCorpses)
+        && state.tiles[start.index()].blood > 0
+        && state.actors[idx].health < state.actors[idx].kind.max_health()
+    {
+        state.tiles[start.index()].blood = 0;
+        state.heal_actor(idx, 1);
+        return ActResult::Done;
+    }
+
+    let (target_mask, occ_mask) = faction_masks(state, idx);
 
     // 3. Adjacent attack check (`1` shuffle; melee ALWAYS requires `WallKind::Open`, never through
     // Walls/Locks even with `PhaseWalls`; hostiles prioritize Scarecrow decoy over Wizard).
@@ -1086,37 +1279,30 @@ fn try_single_actor<T: Trace>(
     if let Some(t_idx) = chosen_target {
         let attacker_id = id_of_slot[idx];
         let tp_after = state.actor_has_trait(&state.actors[idx], AnimalUpgrade::TeleportAfterAttack);
-        let first_strike_dmg = |s: &mut GameState, a_idx: usize| -> u8 {
-            if s.actor_has_trait(&s.actors[a_idx], AnimalUpgrade::FirstStrikeDouble) {
-                s.actors[a_idx].trait_drained = true;
-                2
-            } else {
-                1
-            }
-        };
 
         if t_idx == 0 {
             // Attacking the Wizard.
             let strike_dmg = first_strike_dmg(state, idx);
-            if defenses.protect_active {
+            if defenses.protect_wand >= 0 {
                 defenses.protect_triggered = true;
                 trace.on_event(TraceEvent::AnimalAttacked {
                     from: start,
                     reflected: true,
                 });
-                if is_ghost {
-                    defenses.ghost_post_shuffles += 1;
-                }
                 let killed = hit_animal_deferred(
                     state,
                     idx,
                     strike_dmg,
                     false,
+                    defenses.protect_wand,
+                    false,
                     defenses,
                     id_of_slot,
                     trace,
                 );
-                if !killed && tp_after {
+                if is_ghost {
+                    defenses.queue_ghost_post(attacker_id, !killed && tp_after);
+                } else if !killed && tp_after {
                     teleport_actor_single_draw(state, idx, &[0], id_of_slot, trace);
                 }
             } else {
@@ -1131,9 +1317,8 @@ fn try_single_actor<T: Trace>(
                     state.outcome = Outcome::Lost;
                 }
                 if is_ghost {
-                    defenses.ghost_post_shuffles += 1;
-                }
-                if tp_after {
+                    defenses.queue_ghost_post(attacker_id, tp_after);
+                } else if tp_after {
                     teleport_actor_single_draw(state, idx, &[0], id_of_slot, trace);
                 }
             }
@@ -1158,20 +1343,12 @@ fn try_single_actor<T: Trace>(
             if is_ghost {
                 // Ghost attacking an awake Ghost kills it directly (does not push),
                 // consuming both attacker and target Ghost `ai_dirs` shuffles (`[VERIFIED: fan_quirks c14a]`).
-                defenses.ghost_post_shuffles += 2;
+                defenses.queue_ghost_post(attacker_id, tp_after);
+                defenses.queue_ghost_post(target_id, false);
                 let strike_dmg = first_strike_dmg(state, idx);
                 let _ = hit_animal_deferred(
-                    state,
-                    t_idx,
-                    strike_dmg,
-                    true,
-                    defenses,
-                    id_of_slot,
-                    trace,
+                    state, t_idx, strike_dmg, true, -1, false, defenses, id_of_slot, trace,
                 );
-                if tp_after {
-                    teleport_actor_single_draw(state, idx, &[0], id_of_slot, trace);
-                }
             } else {
                 // Non-Ghost bumping an awake, unacted Ghost: Ghost flees (using its turn) &
                 // attacker steps into `gpos`; BOTH landing tiles defer floor `Thorns` to flush
@@ -1194,13 +1371,7 @@ fn try_single_actor<T: Trace>(
                 } else {
                     let strike_dmg = first_strike_dmg(state, idx);
                     let _ = hit_animal_deferred(
-                        state,
-                        t_idx,
-                        strike_dmg,
-                        true,
-                        defenses,
-                        id_of_slot,
-                        trace,
+                        state, t_idx, strike_dmg, true, -1, false, defenses, id_of_slot, trace,
                     );
                     if tp_after {
                         teleport_actor_single_draw(state, idx, &[0], id_of_slot, trace);
@@ -1211,27 +1382,21 @@ fn try_single_actor<T: Trace>(
             // Non-Ghost target, Scarecrow, sleeping Ghost, or Ghost that already acted/fled this
             // turn: decrement `hp` immediately (preventing overkill by a 2nd Foe, `[VERIFIED: rt_ai_27]`),
             // defer lethal blood/removal to wave flush (`[VERIFIED: c14e]`), defer Ghost post-attack
-            // shuffle (`[VERIFIED: rt_ai_21]`), and prevent woken sleepers from acting (`[VERIFIED: rt_ai_08, rt_ai_28]`).
+            // shuffle + `TeleportAfterAttack` (`[VERIFIED: rt_ai_21, w2_stk_24]`), and prevent
+            // woken sleepers from acting (`[VERIFIED: rt_ai_08, rt_ai_28]`).
             let target_id = id_of_slot[t_idx];
             let was_asleep = state.actors[t_idx].asleep;
             let strike_dmg = first_strike_dmg(state, idx);
-            if is_ghost {
-                defenses.ghost_post_shuffles += 1;
-            }
             let killed = hit_animal_deferred(
-                state,
-                t_idx,
-                strike_dmg,
-                true,
-                defenses,
-                id_of_slot,
-                trace,
+                state, t_idx, strike_dmg, true, -1, false, defenses, id_of_slot, trace,
             );
             if !killed && was_asleep && target_id < 32 {
                 *acted_mask |= 1u32 << target_id;
                 *skip_turn |= 1u32 << target_id;
             }
-            if tp_after {
+            if is_ghost {
+                defenses.queue_ghost_post(attacker_id, tp_after);
+            } else if tp_after {
                 teleport_actor_single_draw(state, idx, &[0], id_of_slot, trace);
             }
         }
@@ -1320,8 +1485,9 @@ fn try_single_actor<T: Trace>(
                 let bit = 1u32 << next.index();
                 if (target_mask & bit) != 0 {
                     // Even with `PhaseWalls (11)`, melee attack edges MUST be `WallKind::Open`
-                    // (`[VERIFIED: z4_ai_15, z4_ai_16, fac_14]`).
-                    if ew == WallKind::Open {
+                    // (`[VERIFIED: z4_ai_15, z4_ai_16, fac_14]`), and at `d_cur == 0` an opposing
+                    // `hp == 0` corpse cannot be stepped onto as a first step (`[VERIFIED: w2_stk_17, w2_beam_32]`).
+                    if d_cur > 0 && ew == WallKind::Open {
                         found_step = Some(next_fs);
                         break;
                     }
@@ -1470,10 +1636,10 @@ fn move_animal_to<T: Trace>(
 #[allow(clippy::too_many_lines)]
 pub fn step_animals<T: Trace>(
     state: &mut GameState,
-    protect_active: bool,
+    protect_wand: i8,
     skip_mask: u32,
     initial_fled_mask: u32,
-    just_slept_mask: u32,
+    mut just_slept_mask: u32,
     deferred_book: bool,
     trace: &mut T,
 ) -> (bool, bool) {
@@ -1527,13 +1693,14 @@ pub fn step_animals<T: Trace>(
     }
 
     let mut defenses = PhaseDefenses {
-        protect_active,
+        protect_wand,
         protect_triggered: false,
         cloak_active: false,
         cloak_golden: false,
         cloak_triggered: false,
-        ghost_post_shuffles: 0,
-        hazard_queue: [(0, DeferredHazard::Thorns); MAX_ACTORS],
+        ghost_post_attacks: [(0, false); MAX_ACTORS],
+        ghost_post_len: 0,
+        hazard_queue: [(0, DeferredHazard::Thorns); MAX_ACTORS * 2],
         hazard_len: 0,
     };
 
@@ -1571,12 +1738,15 @@ pub fn step_animals<T: Trace>(
                     let Some(wand_kind) = state.species_wand_upgrade(species) else {
                         continue;
                     };
-                    // Adjacent open melee takes priority over Pass 0 Streak Wand (0 extra `ai_dirs` shuffles).
+                    // Adjacent open opposing actor (even `hp == 0` before wave flush) takes priority
+                    // over Pass 0 Streak Wand (0 extra `ai_dirs` shuffles, `[VERIFIED: w2_stk_17]`).
                     let adj_melee = Direction::ALL.iter().any(|&d| {
                         edge_wall(&state.h_walls, &state.v_walls, a.position, d) == WallKind::Open
-                            && a.position
-                                .step(d)
-                                .is_some_and(|n| target_at(state, a.friendly, n).is_some())
+                            && a.position.step(d).is_some_and(|n| {
+                                state
+                                    .actor_at(n)
+                                    .is_some_and(|j| is_opposing_actor(state, a.friendly, j))
+                            })
                     });
                     if adj_melee {
                         continue;
@@ -1584,7 +1754,7 @@ pub fn step_animals<T: Trace>(
                     state.rng.shuffle(&mut state.ai_dirs);
                     let pierce = state.actor_has_trait(&a, AnimalUpgrade::WandPiercesWalls);
                     if let Some((tiles, len, scanned_mask)) =
-                        select_animal_wand_beam(state, cur_idx, wand_kind, pierce)
+                        select_animal_wand_beam(state, cur_idx, wand_kind, pierce, just_slept_mask)
                     {
                         fire_animal_wand(
                             state,
@@ -1594,6 +1764,7 @@ pub fn step_animals<T: Trace>(
                             &tiles[..len],
                             scanned_mask,
                             &mut defenses,
+                            &mut just_slept_mask,
                             &mut id_of_slot,
                             trace,
                         );
@@ -1605,28 +1776,31 @@ pub fn step_animals<T: Trace>(
         }
     }
 
-    // Two faction movement passes: hostiles (`false`) first, then friendlies (`true`), each with
-    // a circular trapped-actor retry queue (`stalled < qlen`) and wave-boundary hazard flush
-    // (`[VERIFIED: z4_ai_11, live g003_t006, g004_t012, g005_t006, g008_t023, g003_202703_t030]`).
+    // Unified movement/melee wave loop: enqueues hostiles (`false`) in `order` first, then
+    // friendlies (`true`) in `order`, flushing deferred hazards (Thorns/Toxic/FinalizeDeath) at
+    // each wave boundary so Foes and Friends resolve in the same wave before trapped retries
+    // (`[VERIFIED: z4_ai_11, g003_t006, g004_t012, g005_t006, rt_ai_26, w2_sys_37]`).
+    //
+    // Passive `EscapeCloak` (`7`): checked AFTER Pass 0 (so `WandDiscardArtifact` can pop
+    // it first, `[VERIFIED: stk_07]`), counting only non-skipped adjacent Foes (`[VERIFIED: live g1_Turn9]`),
+    // then applied IN `order` inside `try_single_actor` (`[VERIFIED: stk_02]`).
+    if protect_wand < 0 {
+        let (ca, cg) = crate::artifact::escape_cloak_check(
+            state,
+            skip_turn | fled_mask | toxic_triggered_mask,
+            &id_of_slot,
+        );
+        defenses.cloak_active = ca;
+        defenses.cloak_golden = cg;
+    }
+
+    // Queue entries are `(actor_id, is_retry)` stored in a small ring buffer.
+    let mut queue = [(0usize, false); MAX_ACTORS];
+    let mut head = 0usize;
+    let mut qlen = 0usize;
     for friendly_phase in [false, true] {
-        // Passive `EscapeCloak` (`7`): checked AFTER Foe Pass 0 (so `WandDiscardArtifact` can pop
-        // it first, `[VERIFIED: stk_07]`), counting only non-skipped adjacent Foes (`[VERIFIED: live g1_Turn9]`),
-        // then applied IN `order` inside `try_single_actor` (`[VERIFIED: stk_02]`).
-        if !friendly_phase && !protect_active {
-            let (ca, cg) = crate::artifact::escape_cloak_check(
-                state,
-                skip_turn | fled_mask | toxic_triggered_mask,
-                &id_of_slot,
-            );
-            defenses.cloak_active = ca;
-            defenses.cloak_golden = cg;
-        }
-        // Queue entries are `(actor_id, is_retry)` stored in a small ring buffer.
-        let mut queue = [(0usize, false); MAX_ACTORS];
-        let mut head = 0usize;
-        let mut qlen = 0usize;
         for &actor_id in &order[..n] {
-            if actor_id == 0 || (skip_turn & (1u32 << actor_id)) != 0 {
+            if actor_id == 0 {
                 continue;
             }
             if let Some(cur_idx) = find_actor_slot(state.actor_len as usize, &id_of_slot, actor_id)
@@ -1645,69 +1819,69 @@ pub fn step_animals<T: Trace>(
                 qlen += 1;
             }
         }
-
-        let mut wave_remaining = qlen;
-        let mut stalled = 0usize;
-
-        while qlen > 0 && stalled < qlen {
-            let (actor_id, is_retry) = queue[head];
-            head = (head + 1) % MAX_ACTORS;
-            qlen -= 1;
-            wave_remaining -= 1;
-
-            let progressed = if ((skip_turn | fled_mask) & (1u32 << actor_id)) != 0 {
-                true
-            } else if let Some(cur_idx) =
-                find_actor_slot(state.actor_len as usize, &id_of_slot, actor_id)
-                && state.actors[cur_idx].health > 0
-            {
-                match try_single_actor(
-                    state,
-                    cur_idx,
-                    is_retry,
-                    &mut defenses,
-                    just_slept_mask,
-                    toxic_triggered_mask,
-                    &mut skip_turn,
-                    &mut acted_mask,
-                    &mut fled_mask,
-                    &mut id_of_slot,
-                    trace,
-                ) {
-                    ActResult::Done => true,
-                    ActResult::Trapped => {
-                        let tail = (head + qlen) % MAX_ACTORS;
-                        queue[tail] = (actor_id, true);
-                        qlen += 1;
-                        false
-                    }
-                }
-            } else {
-                true
-            };
-
-            if progressed {
-                stalled = 0;
-            } else {
-                stalled += 1;
-            }
-
-            // Flush deferred hazards at each wave boundary (resetting `stalled` if any actor died
-            // OR moved/teleported away, unblocking trapped actors — `[VERIFIED: rt_ai_26]`).
-            if wave_remaining == 0 {
-                let len_before = state.actor_len;
-                let mask_before = all_actor_mask(state);
-                flush_deferred_hazards(state, &mut defenses, &mut id_of_slot, trace);
-                if state.actor_len != len_before || all_actor_mask(state) != mask_before {
-                    stalled = 0;
-                }
-                wave_remaining = qlen;
-            }
-        }
-        // Flush any remaining deferred hazards (and pending Ghost post-attack shuffles) if the
-        // loop stopped mid-wave (`stalled == qlen`).
-        flush_deferred_hazards(state, &mut defenses, &mut id_of_slot, trace);
     }
+
+    let mut wave_remaining = qlen;
+    let mut stalled = 0usize;
+
+    while qlen > 0 && stalled < qlen {
+        let (actor_id, is_retry) = queue[head];
+        head = (head + 1) % MAX_ACTORS;
+        qlen -= 1;
+        wave_remaining -= 1;
+
+        let progressed = if ((skip_turn | fled_mask) & (1u32 << actor_id)) != 0 {
+            true
+        } else if let Some(cur_idx) =
+            find_actor_slot(state.actor_len as usize, &id_of_slot, actor_id)
+            && state.actors[cur_idx].health > 0
+        {
+            match try_single_actor(
+                state,
+                cur_idx,
+                is_retry,
+                &mut defenses,
+                just_slept_mask,
+                toxic_triggered_mask,
+                &mut skip_turn,
+                &mut acted_mask,
+                &mut fled_mask,
+                &mut id_of_slot,
+                trace,
+            ) {
+                ActResult::Done => true,
+                ActResult::Trapped => {
+                    let tail = (head + qlen) % MAX_ACTORS;
+                    queue[tail] = (actor_id, true);
+                    qlen += 1;
+                    false
+                }
+            }
+        } else {
+            true
+        };
+
+        if progressed {
+            stalled = 0;
+        } else {
+            stalled += 1;
+        }
+
+        // Flush deferred hazards at each wave boundary (resetting `stalled` if any actor died
+        // OR moved/teleported away, unblocking trapped actors — `[VERIFIED: rt_ai_26]`).
+        if wave_remaining == 0 {
+            let len_before = state.actor_len;
+            let mask_before = all_actor_mask(state);
+            flush_deferred_hazards(state, &mut defenses, &mut id_of_slot, trace);
+            if state.actor_len != len_before || all_actor_mask(state) != mask_before {
+                stalled = 0;
+            }
+            wave_remaining = qlen;
+        }
+    }
+    // Flush any remaining deferred hazards (and pending Ghost post-attack shuffles) if the
+    // loop stopped mid-wave (`stalled == qlen`).
+    flush_deferred_hazards(state, &mut defenses, &mut id_of_slot, trace);
 
     if state.actors[0].health == 0 {
         state.outcome = Outcome::Lost;

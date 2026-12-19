@@ -84,10 +84,10 @@ export const CHAPTERS: readonly GuideChapter[] = [
           {
             type: 'ordered',
             items: [
-              '**Move:** Stepping onto an open tile moves the Wizard, collects any floor Item there, and triggers floor Thorns (1 damage, then removes Thorns). Walking or Teleporting onto a Book defers its reveal until actor order shuffles at the start of the Animal phase (or right before returning on Instant); Collection and Long Hand reveal a Book immediately.',
-              '**Exit:** Stepping through an Exit Door leaves the Zone immediately with no Animal phase. Your five active Wands recharge by +1 Charge (capped at 1, or 6 with Savings). Health, Strong Right Arm, and Wizard Toxic carry forward; Protect, Left Root, and the 24-Action timer reset.',
-              '**Melee:** Bumping an adjacent Animal deals 1 damage without entering its tile, or kills it immediately if Strong Right Arm is armed (consuming that buff). Bumping a sleeping Animal without killing it wakes it and makes it skip its counter-attack that turn.',
-              '**Cast:** Casting a Wand requires at least 1 Charge and an Open edge directly in front of the Wizard, even with Penetration. Casting clears Left Root, spends 1 Charge, traces the Beam, and executes slots 0 through 4 in top-to-bottom order.',
+              '**Move:** Stepping onto an open tile moves the Wizard, collects any floor Item there, and triggers floor Thorns (1 damage, then removes Thorns). Walking onto a Book — or receiving a Book on the Wizard’s final tile via unified end-of-cast or end-of-artifact pickup (Teleport, Duplicate, The Pillar, Haruspex +1, Frog Statue +37) — defers its reveal until actor order shuffles at the start of the Animal phase (or right before returning on Instant); Collection and Long Hand reveal a Book immediately.',
+              '**Exit:** Stepping through an Exit Door leaves the Zone immediately with no Animal phase. Your five active Wands recharge by +1 Charge (capped at 1, or 6 with Savings). Health, Strong Right Arm, and Wizard Toxic carry forward; Protect, Left Root, and the 24-Action timer reset. If a warped 5th Gem lands on the Wizard’s arrival tile, the 5-Gem progression modal opens immediately upon entering the new Zone.',
+              '**Melee:** Bumping an adjacent Animal deals 1 damage without entering its tile, or kills it immediately if Strong Right Arm is armed (consuming that buff). Bumping a sleeping Animal without killing it wakes it and makes it skip its counter-attack that turn; killing a Ghost on Death Animal spawns a replacement Ghost that skips its spawn turn.',
+              '**Cast:** Casting a Wand requires at least 1 Charge and an Open edge directly in front of the Wizard, even with Penetration. Casting clears Left Root, spends 1 Charge, runs Phase 0 at the cast origin (all Forget slots before all Identify slots), traces the Beam, executes slots 0 through 4, and collects any floor Item sitting on the Wizard’s final tile.',
               '**Artifact:** Activating the front Artifact in your tray normally takes a full turn and runs the Animal phase, unless it carries an Instant upgrade (Recharge Lantern or Trash Rod).',
             ],
           },
@@ -133,12 +133,13 @@ export const CHAPTERS: readonly GuideChapter[] = [
           },
           {
             type: 'paragraph',
-            text: 'Every Animal species (Shrimp, Ghost, Lizard, Frog, and Rooster) can exist as either a hostile Foe or an allied Friend (created via Mask, Frog Statue, or alignment-preserving Effects such as Polymorph and Duplicate). After Foe Pass 0 ends, passive Escape Cloak checks adjacent Foes; Foes then run their movement pass, followed by Friends and the Scarecrow.',
+            text: 'Every Animal species (Shrimp, Ghost, Lizard, Frog, and Rooster) can exist as either a hostile Foe or an allied Friend (created via Mask, Frog Statue, or alignment-preserving Effects such as Polymorph and Duplicate). After Pass 0 ends, passive Escape Cloak checks adjacent Foes; Foes then act ahead of Friends and the Scarecrow inside one unified wave queue before deferred hazards flush and trapped actors retry.',
           },
           {
             type: 'code',
             caption: 'Exact per-turn resolution pipeline in Cinco Paus v1.10',
             code: `1. Execute Wizard Action (Move, Melee, Cast, or Artifact)
+   (Cast/Artifact end with unified Wizard-tile Item pickup)
 2. Auto-unlock Locks if locked Treasure is gone or reachable
 3. Tick Wizard Toxic (every 10 Actions -> 1 dmg; cured by heal)
 4. If Cast had Instant and >= 1 non-Scarecrow Animal can act:
@@ -154,27 +155,29 @@ export const CHAPTERS: readonly GuideChapter[] = [
         Hostiles run 2 passes (enables Teleport -> Attack chains;
           beams hit all non-entering actors, incl. friendly fire)
         Friendlies run 1 pass
-   d) Foes pass (friendly = false):
-        Check passive Escape Cloak after Foe Pass 0 (counts awake,
-          !entering, !skipped, !toxic_triggered open-adj Foes)
-        Run Foes in circular retry queue; flush deferred hazards
-   e) Friends & Scarecrow pass (friendly = true):
-        Run Friends in circular retry queue; flush deferred hazards
+   d) Check passive Escape Cloak after Pass 0 (if no Protect;
+        counts awake, !entering, !skipped, !toxic_triggered Foes)
+   e) Unified movement/melee wave queue (Foes first, then Friends
+        & Scarecrow; Escape Cloak precedes Eat Corpses):
+        flush Ghost post-attack shuffles/teleports, then FIFO
+        deferred hazards (Thorns, Toxic, Protect Golden, melee,
+        Scarecrow +45 blast deaths); retry trapped actors
 6. Tick 24-Action timer (on 1 -> 0, queue Reinforcement Frog)
-7. Check 5-Gem modal, then resolve Wizard Sleep (up to 5 turns)`,
+7. Check 5-Gem modal, then resolve Wizard Sleep (up to 5 turns;
+   pauses immediately if any modal is open)`,
           },
           {
             type: 'paragraph',
-            text: 'Inside the Foe and Friend movement passes, all five species follow one shared decision checklist and weighted wave-BFS pathfinder:',
+            text: 'Inside the Foe and Friend movement wave, all five species follow one shared decision checklist and weighted wave-BFS pathfinder:',
           },
           {
             type: 'ordered',
             items: [
               '**Entering Reinforcement Frog:** Steps from the doorway onto the board tile, queues Thorns if present, marks itself as acted, and ends its turn.',
               '**Toxic Trigger:** Pre-Pass-0 Toxic already incremented counters 0 → 1 → 2 → 3 → 4 → 0 (including asleep, fled, and Scarecrow; Animals freshly poisoned mid-turn start at 0). Rolling 4 → 0 queues 1 deferred damage at wave end and skips Pass-0 Wand, movement, and melee.',
-              '**Symmetric Sleep Wake:** Any sleeping Foe or Friend (including a sleeping Ghost) wakes if open-adjacent to any awake, non-Ghost opposing actor, unless put to sleep on that cast. Awake Ghosts never wake sleepers. Waking sets `acted_mask`, which stops a woken Ghost from fleeing later that turn.',
-              '**Scarecrow and Eat Corpses:** Scarecrow stays rooted and attacks adjacent matching Foes if upgraded. An injured Eat Corpses Animal standing on blood heals 1 Health and skips attacking, even beside the Wizard.',
-              '**Adjacent Melee:** If open-adjacent to an opposing target, the Animal attacks. Even with Phase Walls (#11), melee requires an Open edge. Foes prioritize Scarecrow over the Wizard, Escape Cloak catches any Wizard-adjacent Foe (reflecting 1 damage), and Protect reflects actual strike damage (including 2 damage from First Strike Double).',
+              '**Symmetric Sleep Wake:** Any sleeping Foe or Friend (including a sleeping Ghost) wakes if open-adjacent to any awake, non-Ghost opposing actor, unless put to sleep on that turn (via player Sleep or Pass-0 Wand with Sleep). Awake Ghosts never wake sleepers. Waking sets `acted_mask`, which stops a woken Ghost from fleeing later that turn.',
+              '**Scarecrow, Escape Cloak, and Eat Corpses:** Scarecrow stays rooted and attacks adjacent matching Foes in upgrade-ID order (+40 through +43, deferred deaths, never waking sleepers). Passive Escape Cloak runs strictly before Eat Corpses, reflecting full strike damage (including 2 damage from First Strike Double) and triggering Teleport After Attack on survivors. Otherwise, an injured Eat Corpses Animal standing on blood heals 1 Health (curing Toxic) and skips attacking, even beside the Wizard.',
+              '**Adjacent Melee:** If open-adjacent to an opposing target, the Animal attacks. Even with Phase Walls (#11), melee requires an Open edge. Foes prioritize Scarecrow over the Wizard, and Protect reflects actual strike damage (including 2 damage from First Strike Double) while carrying the Protect Wand’s Golden trigger into deferred death cleanup.',
               '**Weighted Wave-BFS Pursuit:** If not open-adjacent to a target, the Animal searches with weights +1 per empty open tile, +25 through an awake ally, +55 through a sleeping ally, and +100 for an adjacent ally at step 0. Phase Walls (#11) crosses inner Walls and Locks and breaks equal-length ties toward crossing Walls at distance > 0, while still routing to an Open edge for melee. If completely walled off, it moves to a random open neighbor.',
             ],
           },
@@ -224,7 +227,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
             title: 'Timer Edge Cases',
             paragraphs: [
               'Instant (#44) skips both the Animal phase and the 24-Action timer only when at least one non-Scarecrow Animal can actually act. It ignores skipped spawns such as a new New Shrimp, sleepers without an adjacent waker, and walled-off Animals with no open edge or blood heal. If no acting Animal remains, Instant does not reveal and the timer still ticks.',
-              'Wizard Sleep from a hostile Wand with Sleep auto-runs up to 5 Animal phases and 5 timer ticks in a row, waking early only when the Wizard loses Health.',
+              'Wizard Sleep from a hostile Wand with Sleep auto-runs up to 5 Animal phases and 5 timer ticks in a row, waking early only when the Wizard loses Health and pausing immediately if a progression modal opens on that turn.',
             ],
           },
         ],
@@ -604,12 +607,14 @@ for wand in 0..5:
         or outer hit in touched_outer & last_outer)
 
 Loop guard:
-  Visited state is tracked per (tile, dir); Wizard tile blocks
-  all 4 dirs. Reflection can cross an earlier tile at 90 deg.
-  Wrap does not reveal if the wrapped (tile, dir) was visited.
+  Visited state is tracked per (tile, axis) (horizontal vs.
+  vertical); Wizard tile blocks both axes. Reflection can cross
+  an earlier tile at 90 deg, while aborting before entering the
+  Wizard or a visited (tile, axis) stops WITHOUT triggering or
+  revealing Penetration, Wrap, or Reflection.
 Short Beam (#43, v1.10):
   Stop on first tile with an Animal iff Beam would otherwise
-  enter a new unvisited (tile, dir) state.`,
+  enter a new unvisited (tile, axis) state.`,
           },
           {
             type: 'board',
@@ -659,7 +664,7 @@ Short Beam (#43, v1.10):
             title: 'Four Geometric Rules',
             paragraphs: [
               '1. **Outer borders and The Exit:** Bouncing off an outer border with Reflection or crossing it with Wrap counts as touching that border for Strong Right Arm (East), Earth Heal (South), Energy (North), and Left Root (West). The Exit (#32) uses `last_outer`, the final outer border contacted anywhere on the Beam.',
-              '2. **Demolition and The Pillar on every struck wall:** Regardless of slot order, Demolition (#31) and The Pillar (#38) trigger on the stopping wall, every inner wall pierced by Penetration, and every inner wall bounced off by Reflection. Because Build (#30) runs before the live beam walk, a new entry wall in front of the Wizard also triggers Debris (#2) and The Pillar (#38).',
+              '2. **Demolition and The Pillar on every struck wall:** Regardless of slot order, Demolition (#31) and The Pillar (#38) trigger on the stopping wall, every inner wall pierced by Penetration, every inner wall bounced off by Reflection, and the beam-end exit edge when Short Beam + Penetration stops on an Animal directly before an inner wall. Because Build (#30) runs before the live beam walk, a new entry wall in front of the Wizard also triggers Debris (#2) and The Pillar (#38). If The Pillar spawns a Treasure onto the Wizard’s own tile, unified end-of-cast pickup collects it automatically.',
               '3. **Perpendicular Fire and L-corner double hits:** Fire (#1) hits strictly along the two perpendicular edges (`step_direction.perpendicular()`) from beam tiles empty of living Animals and fresh `killed_mask` corpses, and can hit Animals on another leg of a Reflection or Wrap Beam. Debris (#2) hits across all four blocked edges. An Animal at an inside Reflection corner touches two legs and takes 2 damage from one Fire or Debris slot.',
               '4. **Self-intersection and rotated Duplicate:** Because visited state tracks tile-and-axis pairs (horizontal vs. vertical), a Reflection or Wrap Beam can cross an earlier leg perpendicularly, while stopping before re-entering any tile along the same or opposite direction. Duplicate (#24) spawns copies perpendicular to each tile’s local `step_dir`, not the original cast direction.',
             ],
@@ -935,7 +940,7 @@ Auto-Unlock (checked after every Move and Wand slot):
           {
             type: 'bullets',
             items: [
-              'Rooster death drops, Golden (#39) kills (including delayed Thorns and Toxic kills), Duplicate (#24) copies of floor Items, Lost Treasure (#36), Hidden Treasure (#37), and The Pillar (#38).',
+              'Rooster death drops, Golden (#39) kills (including delayed Thorns, Toxic, and Protect reflection kills), Duplicate (#24) copies of floor Items, Lost Treasure (#36), Hidden Treasure (#37), and The Pillar (#38).',
               'Artifact spawns: Haruspex +1, Permutation Sphere +29, Scarecrow +46, Mushrooms +53 and +55, and Escape Cloak +61.',
               'At 10/10, Roosters drop nothing, Duplicate stops copying Items, and Golden neither spawns a Treasure nor reveals.',
             ],
@@ -957,7 +962,7 @@ Auto-Unlock (checked after every Move and Wand slot):
         blocks: [
           {
             type: 'paragraph',
-            text: 'Gems and Keys carry across Zones and Games throughout a Streak. Ending a turn with 5 or more Gems and no open modal spends 5 Gems across three stages:',
+            text: 'Gems and Keys carry across Zones and Games throughout a Streak. Ending a turn — or entering a new Zone after a warped 5th Gem lands on the Wizard’s arrival tile — with 5 or more Gems and no open modal spends 5 Gems across three stages:',
           },
           {
             type: 'ordered',

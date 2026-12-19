@@ -30,7 +30,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
           },
           {
             type: 'paragraph',
-            text: 'High-in-degree killers accumulate bans across lower slots and concentrate in slots 0 and 1. Zero-in-degree utilities gain share as the pool shrinks and concentrate toward slot 4. All constants below come from `cinco-core`, verified across 973 live oracle traces and 2,064+ continuous turns.',
+            text: 'High-in-degree killers accumulate bans across lower slots and concentrate in slots 0 and 1. Zero-in-degree utilities gain share as the pool shrinks and concentrate toward slot 4. All constants below come from `cinco-core`, verified across 1,096 live oracle traces and 2,064+ continuous turns.',
           },
         ],
       },
@@ -993,7 +993,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
           },
           {
             type: 'paragraph',
-            text: 'All rules below for Pass 0, Phase Walls, queue ordering, and all 80/80 Artifact upgrades and 20/20 Animal upgrades are verified bit-for-bit across 973 live oracle traces and 2,064+ continuous turns.',
+            text: 'All rules below for Pass 0, Phase Walls, queue ordering, and all 80/80 Artifact upgrades and 20/20 Animal upgrades are verified bit-for-bit across 1,096 live oracle traces and 2,064+ continuous turns.',
           },
         ],
       },
@@ -1085,7 +1085,7 @@ export const THEOREMS: readonly TheoremEntry[] = [
             type: 'bullets',
             items: [
               '**Weight Shrimp and Lizard upgrades 3.75× above Rooster upgrades:** First Strike Double, Wand Attack, Wand Sleep, or Wand Discard Artifact on Shrimps or Lizards appears 7.5 times per Game starting in Zone 1. Draft Escape Cloak, Scarecrow, or Mushrooms +54 accordingly.',
-              '**Apply Eat Corpses, Phase Walls, and Toxic cure rules:** Injured Eat Corpses (12) Animals on blood eat and skip adjacent melee. Inner Walls still block melee from Phase Walls (11) Foes. Wizard Toxic ticks every **10** actions and is cured by any Wizard heal (Potion, Artifact Heals, Mushrooms +54, Long Hand +9, or Foe Wand Heal even at 5/5 HP; Earth Heal and Shrimp Cocktail at ≤ 4/5 HP).',
+              '**Apply Eat Corpses, Phase Walls, and Toxic cure rules:** Passive Escape Cloak runs before Eat Corpses (12), which otherwise lets an injured Animal on blood eat and skip adjacent melee. Inner Walls still block melee from Phase Walls (11) Foes. Wizard Toxic ticks every **10** actions and is cured even at 5/5 HP by any Wizard heal (Potion, Earth Heal, Shrimp Cocktail, Artifact Heals, Mushrooms +54, Long Hand +9, or Foe Wand Heal).',
               '**Build a 2-Artifact discard pool before Trash Rod +77:** Spend only your two top-EV Artifacts (such as Mushrooms +53/+55 and Long Hand +12 or Personal Wand) before firing Trash Rod +77 so both return deterministically to `active[0]` and `active[1]`.',
               '**Manage Zone-5 Victory carryovers:** Exiting Zone 5 carries Time Warp Items and Actors, Scarecrow +44, and living Follow Next Zone Foes into Game $k + 1$ Zone 1. Warp Chests and allies forward, kill hostile Follow Next Zone Foes before exiting, and note Game 50 Victory resets Streak state cleanly.',
             ],

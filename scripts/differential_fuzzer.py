@@ -883,7 +883,7 @@ def action_to_driver_cmds(state: SaveState, action: dict[str, Any], *, fast: boo
 
     if kind == "choose_modal":
         c = action["choice"]
-        if g.modal[3] == 0 and g.modal[0] == 25:  # 3-option Treasure Choice
+        if g.modal[0] == 25 and g.modal[1] < 0:  # 3-option Treasure Choice (fresh or Stage 2->3 chained)
             y = (380, 510, 630)[c]
             return ["wait:1200", f"drag:140:{y}:120:770", "wait:400"]
         if g.modal[3] == 1 and g.modal[2] >= 0:  # Upgrade Step 2 (2 options)
@@ -1024,7 +1024,7 @@ def pick_policy_action(
 
     # Always resolve open modals first.
     if g.modal[0] >= 0:
-        n_opts = 3 if (g.modal[3] == 0 and g.modal[0] == 25) else 2
+        n_opts = 3 if (g.modal[0] == 25 and g.modal[1] < 0) else 2
         choice = rng.randrange(n_opts) if policy == "random" else 0
         return {"kind": "choose_modal", "choice": choice}
 

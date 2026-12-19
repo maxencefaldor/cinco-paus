@@ -8,7 +8,7 @@ use cinco_core::{
 
 use crate::{ActorSave, GameSave, SaveState};
 
-fn decode_actor(actor: &ActorSave, entrance: Door) -> Actor {
+fn decode_actor(actor: &ActorSave, entrance: Door, exit: Door) -> Actor {
     let kind = if actor.kind == -1 {
         ActorKind::Wizard
     } else if actor.kind == 5 {
@@ -17,7 +17,12 @@ fn decode_actor(actor: &ActorSave, entrance: Door) -> Actor {
         ActorKind::Animal(Animal::from_u8(actor.kind as u8).unwrap_or(Animal::Shrimp))
     };
     let (position, entering) = if actor.x < 0 || actor.x >= 5 || actor.y < 0 || actor.y >= 5 {
-        (entrance.tile(), true)
+        let door_tile = if (actor.x, actor.y) == exit.border_coordinates() {
+            exit.tile()
+        } else {
+            entrance.tile()
+        };
+        (door_tile, true)
     } else {
         (Position::new(actor.x as u8, actor.y as u8), false)
     };
@@ -106,7 +111,7 @@ pub fn save_to_game_state(
     let mut actors = [Actor::wizard(Position::new(0, 0), 5); TILE_COUNT];
     let actor_len = game.actors.len().min(TILE_COUNT);
     for (index, actor) in game.actors.iter().take(actor_len).enumerate() {
-        actors[index] = decode_actor(actor, entrance);
+        actors[index] = decode_actor(actor, entrance, exit);
     }
     // Keep Wizard at index 0 while preserving Monkey X's logical `wizard_slot` and relative Animal
     // order when PermutationSphere, WandTeleport, or Teleport appends Wizard to the back.
@@ -122,7 +127,7 @@ pub fn save_to_game_state(
 
     let mut warped_actors = [Actor::wizard(Position::new(0, 0), 5); TILE_COUNT];
     for (index, actor) in game.warped_actors.iter().take(TILE_COUNT).enumerate() {
-        warped_actors[index] = decode_actor(actor, entrance);
+        warped_actors[index] = decode_actor(actor, entrance, exit);
     }
 
     let mut items = [FloorItem {
@@ -233,6 +238,7 @@ pub fn save_to_game_state(
         item_len: game.items.len().min(TILE_COUNT) as u8,
         warped_items,
         warped_item_len: game.warped_items.len().min(TILE_COUNT) as u8,
+        cold_warped_items: 0,
         extra_deck,
         extra_deck_len: game.deck_a.len().min(5) as u8,
         zone_deck,

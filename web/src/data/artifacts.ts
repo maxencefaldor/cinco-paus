@@ -36,16 +36,19 @@ if owning Hidden Treasure (+1)
    and target has at least 3 blocked edges:
   spawn extra Treasure on target (if free and < 10-cap)
 if owning Exact Target (+4) and non-Wizard actor on target:
-  kill actor on target
+  kill actor on target (GhostOnDeath skips spawn turn)
 if owning Open (+5):
   unlock all purple Locks
 if owning Earthquake (+6) and target is center (col 3, row 3):
   if at least one on-board non-Wizard actor exists:
-    deal 1 damage to every on-board non-Wizard actor
+    deal 1 damage to every pre-existing non-Wizard actor
+    finalize deaths breadth-first (GhostOnDeath survives & skips)
 if owning Heal (+7):
   heal Wizard by 1 (cures Wizard Toxic)
 
-discard Haruspex and advance turn`,
+discard Haruspex
+collect any floor Item on Wizard's tile (Book deferred)
+advance turn`,
     upgrades: [
       {
         id: 0,
@@ -67,7 +70,7 @@ discard Haruspex and advance turn`,
         textEn: 'With three walls, makes treasure.',
         summary:
           'Spawns one extra Treasure on the chosen tile if it is bordered on at least three sides (3 or 4) by Walls, Locks, or outer borders.',
-        note: 'Requires the chosen tile to have no existing floor Item and respects the Zone 10-extra-Treasure cap.',
+        note: 'Requires the chosen tile to have no existing floor Item and respects the Zone 10-extra-Treasure cap. If you target the Wizard’s own tile, unified end-of-artifact pickup collects the spawned Treasure automatically.',
       },
       {
         id: 2,
@@ -121,8 +124,8 @@ discard Haruspex and advance turn`,
         textPt: 'Se escolhe o centro, bate todos animais.',
         textEn: 'If you choose the center, hits all animals.',
         summary:
-          'When targeting the center tile (column 3, row 3), deals 1 damage to every on-board Animal and Scarecrow.',
-        note: 'Damages Friends and Scarecrows like The Earthquake (Effect 16) and skips doorway-queued reinforcement Frogs.',
+          'When targeting the center tile (column 3, row 3), deals 1 damage to every pre-existing on-board Animal and Scarecrow.',
+        note: 'Damages Friends and Scarecrows like The Earthquake (Effect 49), skips doorway-queued reinforcement Frogs, and finalizes deaths breadth-first so Ghost on Death replacement Ghosts survive and skip their spawn turn.',
       },
       {
         id: 7,
@@ -139,7 +142,8 @@ discard Haruspex and advance turn`,
       'Targets only the five active Wands (columns 1 through 5). It never identifies or re-rolls slots on Personal Wand.',
       'With Forget (+2) on an already-revealed slot, the replacement stays revealed. By contrast, Forget (Effect 47) and Trash Rod +73 hide the replacement again.',
       'Combining Forget (+2) and The Archive (+3) on an already-revealed slot reveals copies of both the old Effect and the newly rolled Effect across active Wands 1–5.',
-      'Earthquake (+6) damages Friends and Scarecrows across the Zone just like The Earthquake (Effect 16).',
+      'Earthquake (+6) damages Friends and Scarecrows across the Zone just like The Earthquake (Effect 49), using a breadth-first death queue so replacement Ghosts spawned by Ghost on Death are not hit by the same quake and skip their spawn turn.',
+      'Targeting the Wizard’s own 3- or 4-walled tile with Hidden Treasure (+1) spawns a Treasure beneath the Wizard and collects it automatically via unified end-of-artifact pickup.',
     ],
     strategy: [
       'Take Shuffle (+0) early for consistent Zone 1 activation, especially when paired with The Archive (+3) or Open (+5).',
@@ -155,6 +159,8 @@ discard Haruspex and advance turn`,
       'd_art0_upg4_exact_rooster',
       'd_art0_upg5_7_open_heal',
       'd_art0_upg6_quake_center',
+      'w2_art_10_haruspex_6_quake_forward_vs_rev_ghost_on_death',
+      'w2_art_13_haruspex_1_treasure_under_wizard_feet',
     ],
   },
   {
@@ -607,7 +613,7 @@ unlock Locks if locked Treasure is now reachable; advance turn`,
     ],
     quirks: [
       'If the target Animal stands on a floor Item and the Wizard’s starting tile has no Item, the Item moves to the Wizard’s old tile instead of being collected.',
-      'Floor Thorns trigger in both directions: if either tile holds Thorns (for example, beneath a teleported Animal), whoever lands on that tile takes 1 damage and clears them.',
+      'Floor Thorns trigger in both directions: if either tile holds Thorns (for example, beneath a teleported Animal), whoever lands on that tile takes 1 damage and clears them. If lethal Thorns (or The Mirror +27) kills an Animal with Ghost on Death, the replacement Ghost skips its spawn turn.',
       'Works on Friends and Scarecrows. Swapping with a Scarecrow moves the Scarecrow into nearby Foes while moving the Wizard to safety.',
       'Expensive Cover (+31) spends 1 Gem automatically whenever you hold one. To discard Permutation Sphere and reach the next Artifact, use it at 0 Gems or use Swap (+25).',
     ],
@@ -623,6 +629,7 @@ unlock Locks if locked Treasure is now reachable; advance turn`,
       'd_art3_upg27_mirror',
       'd_art3_upg29_pillar_two_walls',
       'd_art3_upg31_cover_gem',
+      'w2_art_15_sphere_swap_locked_room_golden_thorns_ghost_death',
     ],
   },
   {
@@ -652,18 +659,22 @@ if target is Rooster: wizard.gems -= 1
 target.friendly = true // keeps asleep status unchanged
 
 if owning Strong Arm (+32): arm Strong Right Arm on Wizard
+if owning Duplicate (+37):
+  shuffle cardinal directions
+  spawn friendly copy on first open actor-free neighbor (skips turn)
+  if floor Item on target and extra_treasures_spawned < 10:
+    clone Item onto first open item-free neighbor
+if owning Energy (+39):
+  recharge 1 random 0-Charge active Wand
 if owning The Mirror (+36):
   kill 1 random other on-board Foe of the same species
-if owning Duplicate (+37):
-  pick 1 random free open orthogonal neighbor of target
-  if found: spawn friendly copy there (skips first turn)
 if owning Time Warp (+38):
   warp original charmed Friend (and Item on target) to next Zone
   // leaves any Duplicate (+37) copy on the current board
-if owning Energy (+39):
-  recharge 1 random 0-Charge active Wand
 
-discard Frog Statue and advance turn`,
+discard Frog Statue
+collect any floor Item on Wizard's tile (Book reveal deferred)
+advance turn`,
     upgrades: [
       {
         id: 32,
@@ -726,8 +737,8 @@ discard Frog Statue and advance turn`,
         textPt: 'Copia as coisas.',
         textEn: 'Copies things.',
         summary:
-          'Spawns a friendly copy of the newly charmed Animal on a random open, unoccupied orthogonal neighbor.',
-        note: 'The copy skips its first turn. If all four orthogonal neighbors are blocked or occupied, no copy spawns.',
+          'Spawns a friendly copy of the newly charmed Animal on an open, actor-free orthogonal neighbor, and clones any floor Item on the target tile onto an open, item-free neighbor.',
+        note: 'The animal copy skips its first turn (and resolves landing Thorns). If an Item clones onto the Wizard’s tile, unified end-of-artifact pickup collects it after Energy (+39) and defers any Book reveal until after actor order shuffles.',
       },
       {
         id: 38,
@@ -753,8 +764,9 @@ discard Frog Statue and advance turn`,
     ],
     quirks: [
       'Frogs never spawn naturally in Zone 1. Without Lizard Option (+34) or Ghost Option (+33), Frog Statue cannot activate in Zone 1 unless a Frog arrives via Time Warp or Polymorph.',
-      'Charming a sleeping Animal leaves it asleep. Sleeping Friends never wake from proximity and wake only when struck in melee.',
-      'With Duplicate (+37) and Time Warp (+38), Duplicate creates a copy beside the target first, then Time Warp sends only the original Friend to the next Zone while the copy fights in the current Zone.',
+      'Charming a sleeping Animal leaves it asleep. Sleeping Friends wake on their faction turn when open-adjacent to an awake non-Ghost Foe, or when struck in melee.',
+      'With Duplicate (+37) and Time Warp (+38), Duplicate creates a copy beside the target first (and clones any floor Item on the tile), then Time Warp sends only the original Friend and original Item to the next Zone while the copy fights in the current Zone.',
+      'If Duplicate (+37) clones a Book onto the Wizard’s tile while Energy (+39) is also owned, Energy recharges a random empty Wand first, then unified end-of-artifact pickup collects the Book and defers its reveal until right after actor order shuffles.',
       'A charmed Rooster still drops its Rooster Treasure when it dies.',
     ],
     strategy: [
@@ -770,6 +782,7 @@ discard Frog Statue and advance turn`,
       'd_art4_upg37_dup_s1',
       'd_art4_upg38_warp_alone',
       'd_art4_upg37_38_dup_and_warp',
+      'w2_art_14_frogstatue_35_37_39_clone_book_onto_wiz_order',
     ],
   },
   {
@@ -794,15 +807,18 @@ if owning Treasure (+46):
 discard Scarecrow Artifact and advance turn
 
 // Each friendly faction turn:
-if owning Attacks Shrimp/Lizard/Frog/Rooster (+40..+43):
-  for each open adjacent tile (in shuffled order):
-    if Foe of an upgraded species stands there:
-      deal 1 melee damage to Foe (wakes sleeping Foe)
+if owning any of Attacks Shrimp/Lizard/Frog/Rooster (+40..+43):
+  shuffle cardinal directions once
+  for each owned upgrade in order (+40 Shrimp, +41 Lizard, +42 Frog, +43 Rooster):
+    for each open adjacent tile (in shuffled order):
+      if Foe of that species stands there:
+        deal 1 deferred damage to Foe (does not wake sleeping Foe)
 
 // On Scarecrow death:
 if owning Explosion (+45):
   clear Thorns and deal 1 damage to every living actor
-  in the 3x3 area around Scarecrow (includes Wizard & Friends)
+  in the 3x3 area around Scarecrow (includes Wizard & Friends;
+  newly fatal blast deaths append to the back of the FIFO death queue)
 
 // On normal Zone exit (including Zone 5 -> Game k+1, not Secret):
 if owning Time Warp (+44):
@@ -870,7 +886,7 @@ if owning Time Warp (+44):
         textEn: 'Hits nearby when it dies.',
         summary:
           'When the Scarecrow dies, clears all floor Thorns and deals 1 damage to every living actor in the 3×3 area around it, ignoring Walls (including the Wizard, Friends, and diagonals).',
-        note: 'Stay at least 2 tiles away from a 1-Health Scarecrow when owning Explosion (+45) to avoid self-damage.',
+        note: 'Newly fatal blast deaths resolve in a breadth-first queue after pre-existing deaths and never inherit Wand Golden. Stay at least 2 tiles away from a 1-Health Scarecrow when owning Explosion (+45) to avoid self-damage.',
       },
       {
         id: 46,
@@ -891,16 +907,16 @@ if owning Time Warp (+44):
         textPt: 'Bate inimigos que usam varinhas.',
         textEn: 'Hits enemies that use wands.',
         summary:
-          'Deals 1 damage back to the caster whenever a hostile Animal’s Streak Wand Beam hits a living Scarecrow.',
+          'Deals 1 deferred damage back to the caster whenever a hostile Animal’s Streak Wand Beam hits a living Scarecrow.',
         note: 'Triggers only when a Streak Wand Beam strikes a living Scarecrow on the board. Does not trigger on melee hits or on Beams hitting only the Wizard.',
       },
     ],
     quirks: [
-      'There is no Attacks Ghost upgrade for Scarecrow. Only Shrimp (+40), Lizard (+41), Frog (+42), and Rooster (+43) exist.',
+      'There is no Attacks Ghost upgrade for Scarecrow. Only Shrimp (+40), Lizard (+41), Frog (+42), and Rooster (+43) exist, checked in upgrade-ID order (+40 through +43) using deferred death cleanup without waking sleeping Foes.',
       'Foes strictly prioritize meleeing an adjacent Scarecrow over meleeing an adjacent Wizard.',
-      'Without Heal (+54), Mushrooms excludes Scarecrow completely (cannot target, bridge through, or damage it). With Heal (+54), Mushrooms can bridge through and heal Scarecrow (+1 Health) without counting it in the Animal hit count. Polymorph and Duplicate both affect Scarecrow.',
+      'Without Heal (+54), Mushrooms excludes Scarecrow completely (cannot target, bridge through, or damage it). With Heal (+54), Mushrooms bridges through and heals Scarecrow (+1 Health, curing Toxic) without counting it in the Animal hit count, and Mushrooms Sleep (+51) puts the Scarecrow to sleep if its pre-heal Health exceeded 1.',
       'Time Warp (+44) carries a living Scarecrow across Zone 5 Victory into Zone 1 of the next Streak Game.',
-      'Explosion (+45) hits the full 3×3 square, including the Wizard and Friendly Animals.',
+      'Explosion (+45) hits the full 3×3 square, including the Wizard and Friendly Animals, queueing blast deaths breadth-first after pre-existing deaths.',
     ],
     strategy: [
       'Place Scarecrow in a central choke point or beside Frogs and Roosters to divert Foes while you collect the Key, locked Treasure, and Exit.',
@@ -917,6 +933,9 @@ if owning Time Warp (+44):
       'd_art5_upg45_explosion',
       'd_art5_upg46_place',
       'd_art5_upg47_wand_hits_scarecrow',
+      'w2_stk_19_pass0_wandattack_kills_scarecrow45_47',
+      'w2_stk_25_scarecrow_40_43_immediate_kill_ghost_death_friend_bump',
+      'w2_beam_35_instant_scarecrow42_adj_just_slept_frog',
     ],
   },
   {
@@ -952,6 +971,11 @@ flood-fill connected Animals from target
 
 if target had no Animal: wizard.gems -= 1
 if flood-fill reached Wizard: heal Wizard by 1 (cures Toxic)
+for each bridged Scarecrow (with +54):
+  health_before = Scarecrow.health
+  heal Scarecrow by 1 (cures Toxic)
+  if owning Sleep (+51) and health_before > 1:
+    put Scarecrow to sleep
 
 if owning Treasure of Five (+53) and hit_count >= 5:
   if extra_treasures_spawned < 10:
@@ -959,18 +983,20 @@ if owning Treasure of Five (+53) and hit_count >= 5:
     // can overshoot 10-cap up to 14
 
 for each Animal in connected cluster:
+  health_before = Animal.health
   if owning Heal (+54) and Animal is Friend:
     if Friend.health < Friend.max_health:
       heal Friend by 1 (cures Toxic; skips Toxic +50)
     else:
       if owning Toxic (+50): poison full-Health Friend
-    if owning Sleep (+51) and Friend.health == Friend.max_health:
+    if owning Sleep (+51) and health_before > 1:
       put Friend to sleep
   else:
     deal 1 damage to Animal
     if Animal survived:
       if owning Toxic (+50): poison Animal (every 5 turns)
-      if owning Sleep (+51): put Animal to sleep
+      if owning Sleep (+51) and health_before > 1:
+        put Animal to sleep
 
 if owning Energy (+52): recharge 1 random 0-Charge active Wand
 if owning Treasure of One (+55) and hit_count == 1:
@@ -1019,8 +1045,8 @@ discard Mushrooms and advance turn`,
         textPt: 'Impede os animais.',
         textEn: 'Immobilizes animals.',
         summary:
-          'Puts every Animal that survives the Mushrooms hit to sleep immediately.',
-        note: 'Combined with Toxic (+50), immobilizes the entire cluster while Toxic deals damage every 5 turns.',
+          'Puts every connected Animal (and bridged Scarecrow with Heal +54) whose Health before Mushrooms was greater than 1 to sleep immediately.',
+        note: 'Checks pre-heal Health > 1 uniformly on both Animals and Scarecrows: a 2/4 wounded Friend or 2/5 Scarecrow healed by +54 still falls asleep, whereas a 1/3 Friend or 1/5 Scarecrow heals and stays awake. Combined with Toxic (+50), immobilizes Foes while Toxic ticks every 5 turns.',
       },
       {
         id: 52,
@@ -1067,7 +1093,8 @@ discard Mushrooms and advance turn`,
       },
     ],
     quirks: [
-      'Without Heal (+54), Scarecrow is excluded from Mushrooms. With Heal (+54), both the Wizard and Scarecrow act as traversable bridges and heal +1 Health without incrementing the Animal hit count, whereas connected Friendly Animals are counted.',
+      'Without Heal (+54), Scarecrow is excluded from Mushrooms. With Heal (+54), both the Wizard and Scarecrow act as traversable bridges and heal +1 Health (curing Toxic) without incrementing the Animal hit count, whereas connected Friendly Animals are counted.',
+      'Sleep (+51) checks Health before Mushrooms > 1 uniformly across Animals and bridged Scarecrows: even when Heal (+54) heals an injured Friend or Scarecrow, it falls asleep if it started with 2 or more Health and stays awake if it started at 1 Health.',
       'Treasure of Five (+53) checks below 10 once and then spawns all 5 Treasures. It is the only mechanic in Cinco Paus that can exceed 10 extra Treasures in a Zone (up to 14).',
       'Treasure of One (+55) never spawns a Treasure under the Wizard’s feet; it selects the target tile and the nearest free non-Wizard tile.',
     ],
@@ -1085,6 +1112,8 @@ discard Mushrooms and advance turn`,
       'd_art6_upg50_51_52_bundle',
       'd_art6_upg53_five_cap7',
       'd_art6_upg54_55_wiz_count',
+      'w2_art_09_mushrooms_54_poisoned_scarecrow_and_2of3_friend',
+      'ctrl_02_mushrooms_50_51_54_wounded_friends_scarecrow',
     ],
   },
   {
@@ -1096,25 +1125,27 @@ discard Mushrooms and advance turn`,
     textEn: 'Protects when two enemies are nearby.',
     activation: 'Passive Trigger',
     summary:
-      'Passively reflects 1 damage onto every adjacent awake Foe and cancels their turns when at least 2 awake Foes stand open-adjacent to the Wizard while Escape Cloak sits at the front of your queue.',
+      'Passively reflects each adjacent awake Foe’s melee strike damage (1, or 2 for First Strike Hits for Two) and cancels their turns when at least 2 awake Foes stand open-adjacent to the Wizard while Escape Cloak sits at the front of your queue.',
     explanation: [
       'Escape Cloak activates passively only when it sits in the front slot of your active Artifact tray. You cannot manually trigger its reflection, though Swap (+58) lets you swap another Artifact ahead of it.',
-      'After Foe Pass 0 Streak Wands (so Wand Discards Artifact can discard it first), if at least two awake, non-entering, non-skipped Foes stand open-adjacent to the Wizard, Escape Cloak deals 1 reflected damage to each, cancels their turns, and blocks melee damage.',
+      'After Pass 0 Streak Wands (so Wand Discards Artifact can discard it first), if at least two awake, non-entering, non-skipped Foes stand open-adjacent to the Wizard, Escape Cloak runs before Eat Corpses, reflects each Foe’s melee strike damage (including 2 damage from First Strike Hits for Two), cancels their turns, and blocks melee damage.',
       'Escape Cloak cannot trigger while behind another Artifact. If Wand Protect (Effect 45) is already active on that turn, Wand Protect takes priority and Escape Cloak is not consumed.',
     ],
-    pseudocode: `// Checked passively after Foe Pass 0 Streak Wands
+    pseudocode: `// Checked passively after Pass 0 Streak Wands
 // when Escape Cloak sits at front of active queue:
 if Wand Protect (Effect 45) is already active:
   do not trigger Escape Cloak (Wand Protect takes priority)
 
 adj = count of awake, non-entering, non-skipped Foes
-      open-adjacent to Wizard
+      open-adjacent to Wizard (runs BEFORE Eat Corpses!)
 if adj >= 2
    or (owning Amulet +56 and wizard.health == 1 and adj >= 1):
-  for each adjacent awake Foe:
-    deal 1 reflected damage
-    (drop Golden Treasure if lethal and owning Golden +61)
-    cancel that Foe's turn
+  for each adjacent awake Foe (in actor turn order):
+    deal Foe's melee strike damage back (1, or 2 w/ Trait 15)
+    (deferred death; drop Golden Treasure if lethal and owning +61)
+    if Foe survived and has Teleport After Attack (Trait 16):
+      teleport Foe to random free tile
+    cancel that Foe's turn (marks acted)
   if owning Energy (+57): recharge 1 random 0-Charge active Wand
   if owning The Exit (+59):
     move Exit Door to nearest outer edge (tie: W > E > N > S)
@@ -1213,6 +1244,8 @@ if adj >= 2
     quirks: [
       'Activates only while in the front slot of your active Artifact queue; it does nothing behind another Artifact.',
       'Wand Protect (Effect 45) takes priority over Escape Cloak, preserving Escape Cloak when both apply.',
+      'Runs strictly before Eat Corpses (Trait 12): an injured Eat Corpses Foe standing on blood adjacent to the Wizard counts toward the 2-Foe trigger and takes reflected damage instead of eating blood.',
+      'Reflects each Foe’s full melee damage (2 damage against First Strike Hits for Two, spending its double-strike) and triggers Teleports After Attacking (Trait 16) on any surviving reflected Foe.',
       'Does not trigger against sleeping Foes, Friends, or ranged Streak Animal Wands. Always requires an open edge, even against wall-phasing Foes, because melee requires an open edge.',
       'Reflects every open-adjacent awake Foe even if that Foe is also adjacent to a Scarecrow.',
       'The Exit (+59) works from interior tiles, choosing the closest outer edge with West > East > North > South tie-breaking while never overwriting the Entrance Door.',
@@ -1229,6 +1262,9 @@ if adj >= 2
       'd_art7_upg58_trocar',
       'd_art7_upg59_interior',
       'd_art7_upg60_61_gem2',
+      'w2_modal_07_trashrod_restores_cloak_vs_firststrike_ghostdeath',
+      'w2_stk_23_eatcorpses_vs_escape_cloak_2foe_threshold',
+      'w2_stk_24_tp_after_attack_cloak_and_ghost_shuffle_order',
     ],
   },
   {

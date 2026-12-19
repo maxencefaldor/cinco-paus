@@ -74,7 +74,7 @@ at end of turn (if gems >= 5 and no modal is open):
     open Stage 3 Treasure Choice (2 Potions / 2 Books / Chest)`,
     quirks: [
       'At Stage 3, 5 Gems convert into a 5-point Chest in addition to the 1 pickup Score per Gem. Each Gem has an exact floor of 2.00 points, so spending 1 stored Gem has a 1.00-point opportunity cost.',
-      'The 5-Gem check runs at turn end, after the Animal phase and 24-Action timer (or after an Instant cast). Spending a Gem on Expensive Kill or Expensive Cover during that turn can keep you below 5 Gems.',
+      'The 5-Gem check runs at turn end, after the Animal phase and 24-Action timer (or after an Instant cast), and also immediately upon entering a new Zone if a warped 5th Gem lands on the Wizard’s arrival tile. Spending a Gem on Expensive Kill or Expensive Cover during that turn can keep you below 5 Gems.',
       'Long Hand Upgrade 11 (Extra Gem) stores 2 Gems from one pickup. Moving from 3 to 5 Gems triggers the modal on that turn.',
       'Every fresh 5-Zone `zone_deck` contains 1 Gem, 1 Potion, 2 Books, and 1 Chest.',
     ],
@@ -155,7 +155,7 @@ at end of turn (if gems >= 5 and no modal is open):
   if unrevealed is non-empty:
     pick one uniformly at random and set revealed = true`,
     quirks: [
-      'Walking onto a Book (including chasing a Ghost onto its tile) or Teleporting onto one defers the reveal until after actor order shuffles and before any Animal acts. Collection (35) and Long Hand (Artifact 1) reveal immediately.',
+      'Walking onto a Book (including chasing a Ghost onto its tile) or collecting a Book on the Wizard’s final tile via unified end-of-cast or end-of-artifact pickup (Teleport, Duplicate, The Pillar, Haruspex +1, or Frog Statue +37) defers the reveal until after actor order shuffles and before any Animal acts. Collection (35) and Long Hand (Artifact 1) reveal immediately.',
       'Books reveal slots only on the five active Wands (`wands[0..5]`), never on Personal Wand (`wands[5]`).',
       'If all 25 active Wand slots are already revealed, picking up a Book still awards 1 Score.',
       'Long Hand Upgrade 10 (Deep Study) replaces the 1-slot reveal with a full-Wand reveal. It reveals every hidden slot on one random active Wand that has at least one hidden slot.',

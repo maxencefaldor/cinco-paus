@@ -1264,6 +1264,7 @@ print(describe_wand(environment, 0, top_k=5))
               ['`artifact_upgrades.jsonl`', '`full_step_parity`', 'All 80 official Artifact upgrades (`0..=79`), including sentinel IDs and edge interactions'],
               ['`full_game_replay.jsonl`', '`full_step_parity`', 'Continuous un-synced multi-Zone replays through Zone 5 Victory'],
               ['`fuzz_adversarial.jsonl`, `fuzz_live_games.jsonl`', '`full_step_parity`', 'Synthesized adversarial suites and multi-turn live differential trajectories'],
+              ['`pillar_hidden_terrain.jsonl`, `weird_effect_combos.jsonl`, `redteam_wave2.jsonl`, `engine_controls.jsonl`, `high_streak_terrain.jsonl`', '`full_step_parity`', 'Pillar/Hidden/Lock terrain, Phase 0 & beam-end combos, Wave 2 red-team laws, engine controls, and high-streak terrain (1,096 / 1,096 total parity)'],
               ['`fuzz_regressions.jsonl`', '*(divergence log)*', 'Empty when zero live divergences remain; captures any 1-turn mismatch'],
             ],
           },

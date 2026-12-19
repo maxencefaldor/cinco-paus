@@ -18,6 +18,7 @@
 //! - Section G: All 15 Batch C engine laws (`spec/traces/fan_quirks.jsonl`, 40 / 40 live parity).
 //! - Section H: All Batch D artifact upgrade & Scarecrow AI laws (`spec/traces/artifact_upgrades.jsonl`, 120 / 120 live parity).
 //! - Section I: Rounds 1–5 & Streak-50 live parity laws (`spec/traces/fuzz_adversarial.jsonl`, `fuzz_regressions.jsonl`, `fuzz_live_games.jsonl`).
+//! - Section J: Red-team Wave 1, Pillar/Hidden terrain, Effect combos, and Wave 2 1,096/1,096 live parity laws (`weird_effect_combos.jsonl`, `redteam_wave2.jsonl`, `engine_controls.jsonl`, `high_streak_terrain.jsonl`).
 
 use cinco_core::artifact::start_next_streak_game;
 use cinco_core::beam::{self, edge_wall};
@@ -108,6 +109,7 @@ fn open_zone(wiz_pos: Position) -> GameState {
             position: Position::new(0, 0),
         }; MAX_ITEMS],
         warped_item_len: 0,
+        cold_warped_items: 0,
         extra_deck: [Item::Gem, Item::Potion, Item::Book, Item::Chest, Item::Gem],
         extra_deck_len: 5,
         zone_deck: [Item::Gem, Item::Potion, Item::Book, Item::Chest, Item::Chest],
@@ -4821,5 +4823,715 @@ fn pillar_hidden_treasure_build_demolition_live_verified_laws() {
     assert!(
         !state_antiparallel.wands[0].slots[1].revealed,
         "anti-parallel Wrap onto (4,4) stops before wrapping"
+    );
+}
+
+#[test]
+fn phase_zero_forget_runs_before_identify() {
+    // 1. `[Identify, Forget]` on unrevealed `wands[1].slots[1]`: `Forget` runs first and fizzles,
+    //    then `Identify` runs second and reveals both slots (`ec_01`).
+    let mut state_identify_first = open_zone(Position::new(1, 1));
+    set_wand(
+        &mut state_identify_first,
+        0,
+        1,
+        &[Effect::Identify, Effect::Forget],
+    );
+    state_identify_first.wands[1].slots[1] = WandSlot {
+        effect: Effect::Attack,
+        revealed: false,
+    };
+    cast(&mut state_identify_first, 0, Direction::East);
+    assert!(
+        state_identify_first.wands[0].slots[0].revealed,
+        "Identify should reveal itself"
+    );
+    assert!(
+        !state_identify_first.wands[0].slots[1].revealed,
+        "Forget ran before Identify on an unrevealed slot and must stay hidden"
+    );
+    assert!(state_identify_first.wands[1].slots[1].revealed);
+    assert_eq!(
+        state_identify_first.wands[1].slots[1].effect,
+        Effect::Attack
+    );
+
+    // 2. `[Forget, Identify]` on revealed `wands[1].slots[1]`: `Forget` re-rolls and hides it,
+    //    then `Identify` immediately reveals the newly sampled effect (`ec_02`).
+    let mut state_forget_first = open_zone(Position::new(1, 1));
+    set_wand(
+        &mut state_forget_first,
+        0,
+        1,
+        &[Effect::Forget, Effect::Identify],
+    );
+    state_forget_first.wands[1].slots[1] = WandSlot {
+        effect: Effect::Attack,
+        revealed: true,
+    };
+    cast(&mut state_forget_first, 0, Direction::East);
+    assert!(state_forget_first.wands[0].slots[0].revealed);
+    assert!(state_forget_first.wands[0].slots[1].revealed);
+    assert!(
+        state_forget_first.wands[1].slots[1].revealed,
+        "Identify must immediately reveal the effect freshly rolled by Forget"
+    );
+    assert_ne!(
+        state_forget_first.wands[1].slots[1].effect,
+        Effect::Attack,
+        "Forget must have replaced the old effect"
+    );
+}
+
+#[test]
+fn beam_end_pre_end_snapshot_colocation_and_explosion() {
+    // 1. `[NewShrimp, Teleport]` and `[Teleport, NewShrimp]` evaluate `end_blocked` against the
+    //    pre-end snapshot, co-locating `Wizard` and newly spawned `Shrimp` at beam end (`ec_05`, `ec_06`).
+    for effects in [
+        [Effect::NewShrimp, Effect::Teleport],
+        [Effect::Teleport, Effect::NewShrimp],
+    ] {
+        let mut state_colocate = open_zone(Position::new(0, 2));
+        set_wand(&mut state_colocate, 0, 1, &effects);
+        cast(&mut state_colocate, 0, Direction::East);
+        assert!(state_colocate.wands[0].slots[0].revealed);
+        assert!(state_colocate.wands[0].slots[1].revealed);
+        assert_eq!(state_colocate.wizard().position, Position::new(4, 2));
+        assert_eq!(state_colocate.actor_len, 2);
+        assert_eq!(
+            state_colocate.actors[1].kind,
+            ActorKind::Animal(Animal::Shrimp)
+        );
+        assert_eq!(state_colocate.actors[1].position, Position::new(4, 2));
+    }
+
+    // 2. `[NewShrimp, Explosion, Golden]`: unarmed on an empty 3x3 end neighborhood (`ec_08`),
+    //    versus armed by a pre-existing neighbor so `Explosion` kills the new `Shrimp` (`ctrl_03`).
+    let mut state_unarmed = open_zone(Position::new(0, 2));
+    set_wand(
+        &mut state_unarmed,
+        0,
+        1,
+        &[Effect::NewShrimp, Effect::Explosion, Effect::Golden],
+    );
+    cast(&mut state_unarmed, 0, Direction::East);
+    assert!(state_unarmed.wands[0].slots[0].revealed);
+    assert!(
+        !state_unarmed.wands[0].slots[1].revealed,
+        "Empty 3x3 around beam end must leave Explosion unarmed"
+    );
+    assert!(!state_unarmed.wands[0].slots[2].revealed);
+    assert_eq!(state_unarmed.actor_len, 2);
+
+    let mut state_armed = open_zone(Position::new(0, 2));
+    let frog_index = add_animal(&mut state_armed, Animal::Frog, Position::new(4, 1));
+    state_armed.actors[frog_index].asleep = true;
+    set_wand(
+        &mut state_armed,
+        0,
+        1,
+        &[Effect::NewShrimp, Effect::Explosion, Effect::Golden],
+    );
+    cast(&mut state_armed, 0, Direction::East);
+    assert!(state_armed.wands[0].slots[0].revealed);
+    assert!(state_armed.wands[0].slots[1].revealed);
+    assert!(
+        state_armed.wands[0].slots[2].revealed,
+        "Armed Explosion kills the newly spawned Shrimp and triggers Golden"
+    );
+    assert_eq!(state_armed.actor_len, 2);
+    assert_eq!(state_armed.actors[1].kind, ActorKind::Animal(Animal::Frog));
+    assert_eq!(state_armed.actors[1].health, 2);
+    assert!(state_armed.item_at(Position::new(4, 2)).is_some());
+}
+
+#[test]
+fn new_shrimp_thorns_and_short_beam_penetration_wall_effects() {
+    // 1. `NewShrimp` spawning onto `Thorns` immediately resolves landing `Thorns` (`ec_07`).
+    let mut state_thorns = open_zone(Position::new(2, 2));
+    set_wand(
+        &mut state_thorns,
+        0,
+        1,
+        &[Effect::Wrap, Effect::Thorns, Effect::NewShrimp],
+    );
+    cast(&mut state_thorns, 0, Direction::East);
+    assert!(state_thorns.wands[0].slots[0].revealed);
+    assert!(state_thorns.wands[0].slots[1].revealed);
+    assert!(state_thorns.wands[0].slots[2].revealed);
+    assert_eq!(
+        state_thorns.actor_len, 1,
+        "Newly spawned Shrimp must die immediately on Thorns at (1, 2)"
+    );
+    assert!(!state_thorns.tiles[Position::new(1, 2).index()].has_thorns());
+
+    // 2. `ShortBeam` + `Penetration` stopping on an `Animal` directly before an isolated inner
+    //    `Wall` still evaluates `Demolition` and `ThePillar` on the beam-end exit edge (`ec_32`).
+    let mut state_short_beam = open_zone(Position::new(0, 2));
+    let blocking_frog = add_animal(&mut state_short_beam, Animal::Frog, Position::new(1, 2));
+    state_short_beam.actors[blocking_frog].asleep = true;
+    set_wall(
+        &mut state_short_beam,
+        Position::new(1, 2),
+        Direction::East,
+        WallKind::Wall,
+    );
+    set_wand(
+        &mut state_short_beam,
+        0,
+        1,
+        &[
+            Effect::ShortBeam,
+            Effect::Penetration,
+            Effect::Demolition,
+            Effect::ThePillar,
+        ],
+    );
+    cast(&mut state_short_beam, 0, Direction::East);
+    assert!(state_short_beam.wands[0].slots[0].revealed);
+    assert!(
+        !state_short_beam.wands[0].slots[1].revealed,
+        "ShortBeam cut before piercing so Penetration stays hidden"
+    );
+    assert!(state_short_beam.wands[0].slots[2].revealed);
+    assert!(state_short_beam.wands[0].slots[3].revealed);
+    assert_eq!(
+        edge_wall(
+            &state_short_beam.h_walls,
+            &state_short_beam.v_walls,
+            Position::new(1, 2),
+            Direction::East
+        ),
+        WallKind::Open
+    );
+    assert!(state_short_beam.item_at(Position::new(2, 2)).is_some());
+}
+
+#[test]
+fn unified_end_of_cast_pickup_duplicate_teleport_and_the_pillar() {
+    // 1. `Duplicate` + `Teleport`: cloning `Book` #1 onto the old `Wizard` position while
+    //    teleporting onto `Book` #2 collects ONLY `Book` #2 at end-of-cast (`w2_beam_28`).
+    let mut state_duplicate_teleport = open_zone(Position::new(1, 2));
+    for (tile_position, wall_direction) in [
+        (Position::new(1, 3), Direction::South),
+        (Position::new(1, 3), Direction::West),
+        (Position::new(2, 3), Direction::East),
+        (Position::new(2, 3), Direction::South),
+        (Position::new(2, 2), Direction::East),
+        (Position::new(2, 1), Direction::North),
+        (Position::new(2, 1), Direction::West),
+        (Position::new(2, 1), Direction::East),
+    ] {
+        set_wall(
+            &mut state_duplicate_teleport,
+            tile_position,
+            wall_direction,
+            WallKind::Wall,
+        );
+    }
+    add_item(&mut state_duplicate_teleport, Item::Book, Position::new(2, 2));
+    add_item(&mut state_duplicate_teleport, Item::Book, Position::new(2, 1));
+    set_wand(
+        &mut state_duplicate_teleport,
+        0,
+        1,
+        &[Effect::Reflection, Effect::Duplicate, Effect::Teleport],
+    );
+    cast(&mut state_duplicate_teleport, 0, Direction::South);
+    assert_eq!(
+        state_duplicate_teleport.wizard().position,
+        Position::new(2, 1)
+    );
+    assert_eq!(
+        state_duplicate_teleport.score, 1,
+        "Only Book #2 at the final Wizard tile is collected"
+    );
+    assert!(
+        state_duplicate_teleport
+            .item_at(Position::new(1, 2))
+            .is_some(),
+        "Cloned Book #1 remains uncollected on the old Wizard tile"
+    );
+    assert!(
+        state_duplicate_teleport
+            .item_at(Position::new(2, 1))
+            .is_none()
+    );
+    let revealed_other_slots: usize = state_duplicate_teleport.wands[1..5]
+        .iter()
+        .flat_map(|wand| wand.slots.iter())
+        .filter(|slot| slot.revealed)
+        .count();
+    let revealed_cast_filler_slots: usize = state_duplicate_teleport.wands[0].slots[3..5]
+        .iter()
+        .filter(|slot| slot.revealed)
+        .count();
+    assert_eq!(revealed_other_slots + revealed_cast_filler_slots, 1);
+
+    // 2. `ThePillar` spawning a `Treasure` onto `Wizard`'s own tile auto-collects at end-of-cast (`w2_beam_39`).
+    let mut state_pillar_wizard = open_zone(Position::new(1, 2));
+    for (tile_position, wall_direction) in [
+        (Position::new(1, 1), Direction::South),
+        (Position::new(3, 2), Direction::East),
+        (Position::new(3, 2), Direction::South),
+        (Position::new(3, 0), Direction::East),
+        (Position::new(1, 0), Direction::West),
+    ] {
+        set_wall(
+            &mut state_pillar_wizard,
+            tile_position,
+            wall_direction,
+            WallKind::Wall,
+        );
+    }
+    set_wand(
+        &mut state_pillar_wizard,
+        0,
+        1,
+        &[Effect::Reflection, Effect::ThePillar],
+    );
+    cast(&mut state_pillar_wizard, 0, Direction::East);
+    assert!(state_pillar_wizard.wands[0].slots[1].revealed);
+    assert_eq!(state_pillar_wizard.extra_treasures_spawned, 1);
+    assert_eq!(
+        state_pillar_wizard.item_len, 0,
+        "Treasure spawned onto Wizard by ThePillar must auto-collect"
+    );
+    assert!(state_pillar_wizard.score > 0);
+}
+
+#[test]
+fn unified_end_of_artifact_pickup_haruspex_and_frog_statue_book_order() {
+    // 1. `Haruspex +1` targeting `Wizard`'s own 3-walled tile auto-collects at end-of-artifact (`w2_art_13`).
+    let mut state_haruspex_wizard = open_zone(Position::new(0, 0));
+    set_wall(
+        &mut state_haruspex_wizard,
+        Position::new(0, 0),
+        Direction::East,
+        WallKind::Wall,
+    );
+    equip_artifacts(&mut state_haruspex_wizard, &[(Artifact::Haruspex, &[1])]);
+    assert!(step(
+        &mut state_haruspex_wizard,
+        Action::UseArtifactTile(Position::new(0, 0)),
+        &mut DiscardTrace
+    ));
+    assert_eq!(state_haruspex_wizard.extra_treasures_spawned, 1);
+    assert_eq!(
+        state_haruspex_wizard.item_len, 0,
+        "Treasure spawned onto Wizard by Haruspex +1 must auto-collect"
+    );
+    assert!(state_haruspex_wizard.score > 0);
+
+    // 2. `FrogStatue +37` + `Energy +39` cloning a `Book` onto `Wizard`: `Energy` draws BEFORE
+    //    `Shuffle(order)` and the cloned `Book` reveal is deferred right AFTER `Shuffle(order)` (`w2_art_14`).
+    let mut state_frog_statue = open_zone(Position::new(1, 2));
+    state_frog_statue.wands[0].charges = 0;
+    state_frog_statue.wands[1].charges = 0;
+    let sleeping_frog = add_animal(&mut state_frog_statue, Animal::Frog, Position::new(2, 2));
+    state_frog_statue.actors[sleeping_frog].asleep = true;
+    add_item(&mut state_frog_statue, Item::Book, Position::new(2, 2));
+    for wall_direction in [Direction::North, Direction::South, Direction::East] {
+        set_wall(
+            &mut state_frog_statue,
+            Position::new(2, 2),
+            wall_direction,
+            WallKind::Wall,
+        );
+    }
+    equip_artifacts(&mut state_frog_statue, &[(Artifact::FrogStatue, &[37, 39])]);
+
+    let mut expected_rng = state_frog_statue.rng;
+    let mut directions = Direction::ALL;
+    expected_rng.shuffle(&mut directions);
+    let _ = expected_rng.next_f32(); // cloned Book shimmer
+    let expected_recharged_wand = expected_rng.next_index(2); // Energy +39
+    let mut actor_order = [0usize, 1usize];
+    expected_rng.shuffle(&mut actor_order); // step_animals Shuffle(order)
+    let expected_revealed_flat_index = expected_rng.next_index(25); // deferred Book reveal
+
+    assert!(step(
+        &mut state_frog_statue,
+        Action::UseArtifactTile(Position::new(2, 2)),
+        &mut DiscardTrace
+    ));
+    assert_eq!(state_frog_statue.score, 1);
+    assert_eq!(state_frog_statue.item_len, 1);
+    assert_eq!(state_frog_statue.wands[expected_recharged_wand].charges, 1);
+    assert_eq!(
+        state_frog_statue.wands[1 - expected_recharged_wand].charges,
+        0
+    );
+    assert!(
+        state_frog_statue.wands[expected_revealed_flat_index / 5].slots
+            [expected_revealed_flat_index % 5]
+            .revealed
+    );
+    assert_eq!(state_frog_statue.rng, expected_rng);
+}
+
+#[test]
+fn shrimp_cocktail_and_earth_heal_cure_toxic_at_full_health() {
+    // 1. Poisoned `Wizard` at `5/5` health casts `[ShrimpCocktail, EarthHeal]` South through a
+    //    `Shrimp`: `ShrimpCocktail` kills `Shrimp`, cures `Toxic`, and reveals; `EarthHeal` then
+    //    sees clean `5/5` health and stays hidden (`w2_beam_34`).
+    let mut state_cocktail = open_zone(Position::new(2, 2));
+    state_cocktail.wizard_mut().health = WIZARD_MAX_HEALTH;
+    state_cocktail.wizard_mut().poisoned = true;
+    state_cocktail.wizard_mut().poison_wand = 1;
+    state_cocktail.wizard_mut().toxic_counter = 2;
+    add_animal(&mut state_cocktail, Animal::Shrimp, Position::new(2, 3));
+    set_wand(
+        &mut state_cocktail,
+        0,
+        1,
+        &[Effect::ShrimpCocktail, Effect::EarthHeal],
+    );
+    cast(&mut state_cocktail, 0, Direction::South);
+    assert_eq!(state_cocktail.wizard().health, WIZARD_MAX_HEALTH);
+    assert!(!state_cocktail.wizard().poisoned);
+    assert!(state_cocktail.wands[0].slots[0].revealed);
+    assert!(!state_cocktail.wands[0].slots[1].revealed);
+    assert_eq!(state_cocktail.actor_len, 1);
+
+    // 2. Poisoned `Wizard` at `5/5` health casts `[EarthHeal]` South on an empty lane: cures
+    //    `Toxic` and reveals `EarthHeal` (`ctrl_01`).
+    let mut state_earth_heal = open_zone(Position::new(2, 2));
+    state_earth_heal.wizard_mut().health = WIZARD_MAX_HEALTH;
+    state_earth_heal.wizard_mut().poisoned = true;
+    state_earth_heal.wizard_mut().poison_wand = 1;
+    state_earth_heal.wizard_mut().toxic_counter = 2;
+    set_wand(&mut state_earth_heal, 0, 1, &[Effect::EarthHeal]);
+    cast(&mut state_earth_heal, 0, Direction::South);
+    assert_eq!(state_earth_heal.wizard().health, WIZARD_MAX_HEALTH);
+    assert!(!state_earth_heal.wizard().poisoned);
+    assert!(state_earth_heal.wands[0].slots[0].revealed);
+}
+
+#[test]
+fn mushrooms_sleep_checks_health_before_uniformly_on_animals_and_scarecrow() {
+    // `Mushrooms [50 Toxic, 51 Sleep, 54 HealFriends]` checks `health_before > 1` BEFORE `+54`
+    // healing uniformly on both `Scarecrow` and `Animal` (`w2_art_09`, `ctrl_02`).
+    let mut state = open_zone(Position::new(0, 4));
+    equip_artifacts(&mut state, &[(Artifact::Mushrooms, &[50, 51, 54])]);
+
+    let foe_lizard = add_animal(&mut state, Animal::Lizard, Position::new(1, 2));
+    let mut scarecrow_two_health = Actor::scarecrow(Position::new(2, 2));
+    scarecrow_two_health.health = 2;
+    scarecrow_two_health.poisoned = true;
+    scarecrow_two_health.poison_wand = 0;
+    let scarecrow_two_index = state.actor_len as usize;
+    assert!(state.push_actor(scarecrow_two_health));
+
+    let mut scarecrow_one_health = Actor::scarecrow(Position::new(2, 1));
+    scarecrow_one_health.health = 1;
+    let scarecrow_one_index = state.actor_len as usize;
+    assert!(state.push_actor(scarecrow_one_health));
+
+    let friend_rooster = add_friendly(&mut state, Animal::Rooster, Position::new(3, 2));
+    state.actors[friend_rooster].health = 2;
+
+    let friend_frog = add_friendly(&mut state, Animal::Frog, Position::new(2, 3));
+    state.actors[friend_frog].health = 1;
+    state.actors[friend_frog].poisoned = true;
+    state.actors[friend_frog].poison_wand = 0;
+
+    assert!(step(
+        &mut state,
+        Action::UseArtifactTile(Position::new(1, 2)),
+        &mut DiscardTrace
+    ));
+
+    assert_eq!(state.actors[foe_lizard].health, 1);
+    assert!(state.actors[foe_lizard].poisoned);
+    assert!(state.actors[foe_lizard].asleep);
+
+    assert_eq!(state.actors[scarecrow_two_index].health, 3);
+    assert!(!state.actors[scarecrow_two_index].poisoned);
+    assert!(
+        state.actors[scarecrow_two_index].asleep,
+        "Scarecrow at 2/5 HP before heal has health_before > 1 and must fall asleep"
+    );
+
+    assert_eq!(state.actors[scarecrow_one_index].health, 2);
+    assert!(
+        !state.actors[scarecrow_one_index].asleep,
+        "Scarecrow at 1/5 HP before heal has health_before == 1 and stays awake"
+    );
+
+    assert_eq!(state.actors[friend_rooster].health, 3);
+    assert!(
+        state.actors[friend_rooster].asleep,
+        "Friend Rooster at 2/4 HP before heal falls asleep even while still below max HP (3/4)"
+    );
+
+    assert_eq!(state.actors[friend_frog].health, 2);
+    assert!(!state.actors[friend_frog].poisoned);
+    assert!(
+        !state.actors[friend_frog].asleep,
+        "Friend Frog at 1/3 HP before heal has health_before == 1 and stays awake"
+    );
+}
+
+#[test]
+fn escape_cloak_precedes_eat_corpses_reflects_first_strike_and_teleports_survivor() {
+    // 1. `EscapeCloak` runs BEFORE `EatCorpses (12)`, so an injured `EatCorpses` `Foe` on blood
+    //    counts toward the 2-foe threshold and gets reflected instead of eating blood (`w2_stk_23`).
+    let mut state_eat_corpses = open_zone(Position::new(2, 1));
+    state_eat_corpses.streak = 50;
+    state_eat_corpses.has_upgraded_animals = true;
+    state_eat_corpses.animal_upgrades[0] = AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::EatCorpses);
+    equip_artifacts(&mut state_eat_corpses, &[(Artifact::EscapeCloak, &[])]);
+    add_animal(&mut state_eat_corpses, Animal::Shrimp, Position::new(1, 2));
+    let wounded_frog = add_animal(&mut state_eat_corpses, Animal::Frog, Position::new(3, 2));
+    state_eat_corpses.actors[wounded_frog].health = 2;
+    state_eat_corpses.tiles[Position::new(3, 2).index()].blood = 3;
+    assert!(step(
+        &mut state_eat_corpses,
+        Action::Move(Direction::South),
+        &mut DiscardTrace
+    ));
+    assert_eq!(state_eat_corpses.wizard().health, WIZARD_MAX_HEALTH);
+    assert_eq!(state_eat_corpses.actor_len, 2);
+    let surviving_frog = state_eat_corpses.actor_at(Position::new(3, 2)).unwrap();
+    assert_eq!(state_eat_corpses.actors[surviving_frog].health, 1);
+    assert_eq!(
+        state_eat_corpses.tiles[Position::new(3, 2).index()].blood,
+        3,
+        "Reflected Frog did not get to eat blood"
+    );
+
+    // 2. `EscapeCloak` reflects full `FirstStrikeDouble (15)` `2` damage (`w2_modal_07`).
+    let mut state_first_strike = open_zone(Position::new(2, 2));
+    state_first_strike.streak = 50;
+    state_first_strike.has_upgraded_animals = true;
+    state_first_strike.animal_upgrades[0] =
+        AnimalUpgrade::encode(Animal::Lizard, AnimalUpgrade::FirstStrikeDouble);
+    equip_artifacts(&mut state_first_strike, &[(Artifact::EscapeCloak, &[56])]);
+    state_first_strike.wizard_mut().health = 1;
+    add_animal(&mut state_first_strike, Animal::Lizard, Position::new(3, 2));
+    set_wand(&mut state_first_strike, 0, 1, &[Effect::Savings]);
+    cast(&mut state_first_strike, 0, Direction::West);
+    assert_eq!(state_first_strike.wizard().health, 1);
+    assert_eq!(
+        state_first_strike.actor_len, 1,
+        "EscapeCloak must reflect FirstStrikeDouble's 2 damage, killing the 2-HP Lizard"
+    );
+
+    // 3. `EscapeCloak` triggers `TeleportAfterAttack (16)` on a surviving reflected `Foe` (`w2_stk_24`).
+    let mut state_teleport_after = open_zone(Position::new(2, 2));
+    state_teleport_after.streak = 50;
+    state_teleport_after.has_upgraded_animals = true;
+    state_teleport_after.animal_upgrades[0] =
+        AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::TeleportAfterAttack);
+    equip_artifacts(&mut state_teleport_after, &[(Artifact::EscapeCloak, &[56])]);
+    state_teleport_after.wizard_mut().health = 1;
+    let frog_index = add_animal(&mut state_teleport_after, Animal::Frog, Position::new(3, 2));
+    set_wand(&mut state_teleport_after, 0, 1, &[Effect::Savings]);
+    cast(&mut state_teleport_after, 0, Direction::West);
+    assert_eq!(state_teleport_after.wizard().health, 1);
+    assert_eq!(state_teleport_after.actors[frog_index].health, 2);
+    assert_ne!(
+        state_teleport_after.actors[frog_index].position,
+        Position::new(3, 2),
+        "Surviving TeleportAfterAttack Foe reflected by EscapeCloak must teleport"
+    );
+}
+
+#[test]
+fn protect_reflection_triggers_golden_on_protect_wand() {
+    // `Protect` reflection carries `protect_wand` into deferred death cleanup, dropping a
+    // `Treasure` and revealing `Golden` on `wands[protect_wand]` (`w2_sys_37`).
+    let mut state = open_zone(Position::new(2, 2));
+    add_animal(&mut state, Animal::Shrimp, Position::new(3, 2));
+    set_wand(&mut state, 0, 1, &[Effect::Protect, Effect::Golden]);
+    cast(&mut state, 0, Direction::West);
+    assert_eq!(state.actor_len, 1);
+    assert!(state.wands[0].slots[0].revealed);
+    assert!(
+        state.wands[0].slots[1].revealed,
+        "Lethal Protect reflection must reveal Golden on protect_wand"
+    );
+    assert_eq!(state.extra_treasures_spawned, 1);
+    assert!(state.item_at(Position::new(3, 2)).is_some());
+}
+
+#[test]
+fn animal_wand_sleep_two_part_target_rule_and_just_slept_mask() {
+    // 1. `Foe` with `WandSleep` facing an already-sleeping `Friend` + an awake ally `Foe` does
+    //    NOT fire because the only opposing target is already at max sleep (`ctrl_04`).
+    let mut state_asleep_friend = open_zone(Position::new(0, 4));
+    state_asleep_friend.streak = 50;
+    state_asleep_friend.has_upgraded_animals = true;
+    state_asleep_friend.animal_upgrades[0] =
+        AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::WandSleep);
+    let caster_frog = add_animal(&mut state_asleep_friend, Animal::Frog, Position::new(4, 0));
+    let ally_shrimp = add_animal(&mut state_asleep_friend, Animal::Shrimp, Position::new(2, 0));
+    let sleeping_friend = add_friendly(&mut state_asleep_friend, Animal::Lizard, Position::new(0, 0));
+    state_asleep_friend.actors[sleeping_friend].asleep = true;
+    set_wand(&mut state_asleep_friend, 0, 1, &[Effect::Savings]);
+    cast(&mut state_asleep_friend, 0, Direction::East);
+    assert!(
+        !state_asleep_friend.actors[caster_frog].wand_drained,
+        "WandSleep must not fire when the only opposing target on the beam is an asleep Animal"
+    );
+    assert!(!state_asleep_friend.actors[ally_shrimp].asleep);
+
+    // 2. Friendly `WandSleep` sleeping a `Foe` adjacent to `Wizard` in Pass 0 sets `just_slept_mask`
+    //    so the `Foe` stays asleep during the same turn (`w2_stk_20`).
+    let mut state_just_slept_foe = open_zone(Position::new(2, 3));
+    state_just_slept_foe.streak = 50;
+    state_just_slept_foe.has_upgraded_animals = true;
+    state_just_slept_foe.animal_upgrades[0] =
+        AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::WandSleep);
+    let friendly_caster = add_friendly(&mut state_just_slept_foe, Animal::Frog, Position::new(4, 2));
+    let target_lizard = add_animal(&mut state_just_slept_foe, Animal::Lizard, Position::new(2, 2));
+    set_wand(&mut state_just_slept_foe, 0, 1, &[Effect::Savings]);
+    cast(&mut state_just_slept_foe, 0, Direction::West);
+    assert!(state_just_slept_foe.actors[friendly_caster].wand_drained);
+    assert!(
+        state_just_slept_foe.actors[target_lizard].asleep,
+        "Foe slept by Pass-0 WandSleep must stay asleep despite Wizard adjacency"
+    );
+    assert_eq!(state_just_slept_foe.wizard().health, WIZARD_MAX_HEALTH);
+
+    // 3. Two `Foe`s with `WandSleep`: once the first puts `Wizard` to sleep (`just_slept_mask |= 1`),
+    //    the second refuses to fire at the just-slept `Wizard` even with an awake ally on its beam (`ctrl_04c`).
+    let mut chosen_seed = None;
+    for candidate_seed in 1..200i32 {
+        let mut probe_rng = MonkeyRng::new(candidate_seed);
+        let mut order = [0usize, 1, 2, 3];
+        probe_rng.shuffle(&mut order);
+        let rooster_rank = order
+            .iter()
+            .position(|&actor_index| actor_index == 1)
+            .unwrap();
+        let lizard_rank = order
+            .iter()
+            .position(|&actor_index| actor_index == 2)
+            .unwrap();
+        if rooster_rank < lizard_rank {
+            chosen_seed = Some(candidate_seed);
+            break;
+        }
+    }
+    let mut state_two_sleepers = open_zone(Position::new(0, 2));
+    state_two_sleepers.rng = MonkeyRng::new(chosen_seed.expect("seed ordering Rooster before Lizard"));
+    state_two_sleepers.streak = 50;
+    state_two_sleepers.has_upgraded_animals = true;
+    state_two_sleepers.animal_upgrades[0] =
+        AnimalUpgrade::encode(Animal::Rooster, AnimalUpgrade::WandSleep);
+    state_two_sleepers.animal_upgrades[1] =
+        AnimalUpgrade::encode(Animal::Lizard, AnimalUpgrade::WandSleep);
+    state_two_sleepers.gems = 5; // Opens 5-Gem modal at end of Turn 1 so resolve_wizard_sleep pauses
+    let first_caster = add_animal(&mut state_two_sleepers, Animal::Rooster, Position::new(0, 4));
+    let second_caster = add_animal(&mut state_two_sleepers, Animal::Lizard, Position::new(4, 2));
+    let awake_ally = add_animal(&mut state_two_sleepers, Animal::Shrimp, Position::new(2, 2));
+    set_wand(&mut state_two_sleepers, 0, 1, &[Effect::Savings]);
+    cast(&mut state_two_sleepers, 0, Direction::East);
+    assert!(state_two_sleepers.actors[first_caster].wand_drained);
+    assert!(state_two_sleepers.wizard().asleep);
+    assert!(
+        !state_two_sleepers.actors[second_caster].wand_drained,
+        "Second WandSleep caster must not fire at a Wizard just put to sleep this turn"
+    );
+    assert!(!state_two_sleepers.actors[awake_ally].asleep);
+}
+
+#[test]
+fn ghost_on_death_skips_spawn_turn_on_melee_and_permutation_sphere() {
+    // 1. `Wizard` melee killing a `GhostOnDeath (10)` `Animal`: replacement `Ghost` skips its
+    //    spawn turn instead of attacking immediately (`w2_art_16`).
+    let mut state_melee = open_zone(Position::new(2, 2));
+    state_melee.streak = 50;
+    state_melee.has_upgraded_animals = true;
+    state_melee.animal_upgrades[0] =
+        AnimalUpgrade::encode(Animal::Shrimp, AnimalUpgrade::GhostOnDeath);
+    add_animal(&mut state_melee, Animal::Shrimp, Position::new(2, 1));
+    assert!(step(
+        &mut state_melee,
+        Action::Move(Direction::North),
+        &mut DiscardTrace
+    ));
+    assert_eq!(state_melee.actor_len, 2);
+    assert_eq!(state_melee.actors[1].kind, ActorKind::Animal(Animal::Ghost));
+    assert_eq!(state_melee.actors[1].position, Position::new(2, 1));
+    assert_eq!(
+        state_melee.wizard().health,
+        WIZARD_MAX_HEALTH,
+        "Replacement Ghost spawned from melee kill must skip its spawn turn"
+    );
+
+    // 2. `PermutationSphere` swapping a `GhostOnDeath (10)` `Animal` onto lethal `Thorns`:
+    //    replacement `Ghost` skips its spawn turn (`w2_art_15`).
+    let mut state_sphere = open_zone(Position::new(1, 2));
+    state_sphere.streak = 50;
+    state_sphere.has_upgraded_animals = true;
+    state_sphere.animal_upgrades[0] =
+        AnimalUpgrade::encode(Animal::Shrimp, AnimalUpgrade::GhostOnDeath);
+    state_sphere.tiles[Position::new(1, 2).index()].thorns_wand = 0;
+    add_animal(&mut state_sphere, Animal::Shrimp, Position::new(2, 2));
+    equip_artifacts(&mut state_sphere, &[(Artifact::PermutationSphere, &[])]);
+    assert!(step(
+        &mut state_sphere,
+        Action::UseArtifactTile(Position::new(2, 2)),
+        &mut DiscardTrace
+    ));
+    assert_eq!(state_sphere.wizard().position, Position::new(2, 2));
+    assert_eq!(state_sphere.actor_len, 2);
+    assert_eq!(state_sphere.actors[1].kind, ActorKind::Animal(Animal::Ghost));
+    assert_eq!(state_sphere.actors[1].position, Position::new(1, 2));
+    assert_eq!(
+        state_sphere.wizard().health,
+        WIZARD_MAX_HEALTH,
+        "Replacement Ghost spawned from PermutationSphere Thorns kill must skip its spawn turn"
+    );
+}
+
+#[test]
+fn exit_zone_five_gem_modal_on_warped_gem_and_sleep_pauses_for_modal() {
+    // 1. Exiting a `Zone` at `gems == 4` with a warped `Gem` landing on the new `Wizard` tile
+    //    immediately opens the 5-Gem modal on `Zone` entry (`w2_modal_08`).
+    let mut state_warped_gem = open_zone(Position::new(4, 0));
+    state_warped_gem.gems = 4;
+    state_warped_gem.exit = Door::new(Direction::East, 0);
+    state_warped_gem.warped_items[0] = FloorItem {
+        kind: Item::Gem,
+        position: Position::new(0, 0),
+    };
+    state_warped_gem.warped_item_len = 1;
+    assert!(step(
+        &mut state_warped_gem,
+        Action::Move(Direction::East),
+        &mut DiscardTrace
+    ));
+    assert_eq!(state_warped_gem.zone, 1);
+    assert_eq!(state_warped_gem.gems, 0);
+    assert!(
+        state_warped_gem.artifacts.modal_open(),
+        "Warped 5th Gem collected on Zone entry must open the 5-Gem modal immediately"
+    );
+
+    // 2. `resolve_wizard_sleep` pauses when a 5-Gem modal opens on the same turn `Wizard` falls
+    //    asleep, instead of auto-stepping 5 turns while the modal is open (`w2_stk_22`).
+    let mut state_sleep_modal = open_zone(Position::new(0, 2));
+    state_sleep_modal.streak = 50;
+    state_sleep_modal.has_upgraded_animals = true;
+    state_sleep_modal.animal_upgrades[0] =
+        AnimalUpgrade::encode(Animal::Rooster, AnimalUpgrade::WandSleep);
+    state_sleep_modal.animal_upgrades[1] =
+        AnimalUpgrade::encode(Animal::Frog, AnimalUpgrade::WandCollection);
+    state_sleep_modal.gems = 4;
+    add_animal(&mut state_sleep_modal, Animal::Rooster, Position::new(0, 4));
+    add_friendly(&mut state_sleep_modal, Animal::Frog, Position::new(4, 0));
+    add_item(&mut state_sleep_modal, Item::Gem, Position::new(2, 0));
+    set_wand(&mut state_sleep_modal, 0, 1, &[Effect::Savings]);
+    cast(&mut state_sleep_modal, 0, Direction::East);
+    assert!(state_sleep_modal.wizard().asleep);
+    assert_eq!(state_sleep_modal.gems, 0);
+    assert!(state_sleep_modal.artifacts.modal_open());
+    assert_eq!(
+        state_sleep_modal.action_counter, 23,
+        "resolve_wizard_sleep must pause at modal open after a single turn instead of auto-stepping 5 turns"
     );
 }

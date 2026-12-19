@@ -25,30 +25,31 @@ export const ANIMALS: readonly AnimalEntry[] = [
     if rooted_wand >= 0:
       illegal (cast any Wand to clear Root)
     if stepping through Exit:
-      leave Zone (Victory on Zone 5)
+      leave Zone (Victory on Zone 5; checks 5-Gem modal on warped Gem)
     if stepping through SecretDoor and keys >= 5:
       spend 5 Keys and enter Secret Room
     if adjacent tile holds an Animal:
       if awake Ghost and StrongRightArm inactive:
         Ghost flees 1 tile; Wizard steps into its tile
       else:
-        melee strike (lethal with StrongRightArm, else 1 dmg)
+        melee strike (lethal with StrongRightArm, else 1 dmg;
+          GhostOnDeath replacement Ghost skips its spawn turn)
         wake sleeping target
     else:
       step onto tile and collect floor Item
-      (Book reveal waits until after Animal phase)
+      (Book reveal waits until actor order shuffles)
       apply floor Thorns if present
   Cast(wand, dir):
-    clear Root; spend 1 Charge; trace Beam
-    run all 5 Effect slots top to bottom
-    if Instant and at least one living Animal remains:
+    clear Root; spend 1 Charge; run Phase 0 (Forget before Identify)
+    trace Beam; run all 5 Effect slots; collect Item on Wizard tile
+    if Instant and at least one non-Scarecrow Animal can act:
       skip Animal phase and reinforcement timer
   After player Action:
     auto-unlock Locks if locked Treasure is gone or reachable
     tick Wizard Toxic (every 10 Actions -> 1 dmg)
     run Animal phase -> tick reinforcement timer
     check 5-Gem Artifact modal
-    if Wizard is asleep:
+    if Wizard is asleep and no modal is open:
       run up to 5 Animal turns (wake early on Health loss)`,
     spawnProfile: {
       prose: [
@@ -58,10 +59,10 @@ export const ANIMALS: readonly AnimalEntry[] = [
     },
     quirks: [
       'Strong Right Arm (from Effect 17 or any of the six Artifact Strong Arm upgrades) persists across Zone Exits within the same Game. It kills an awake, non-cornered Ghost in one melee strike instead of pushing it.',
-      'Wizard Toxic from a Streak Wand deals 1 damage every 10 non-Instant player Actions instead of every 5 turns. It persists across Zone Exits and is cured by any Wizard heal, even at 5 Health.',
-      'Wizard Sleep from a Streak Wand runs up to 5 automatic Animal turns. The Wizard wakes early only upon losing Health; an adjacent Foe does not wake the Wizard until it deals damage.',
-      'Walking onto a Book defers its random Effect reveal until after the Animal phase finishes. Collecting a Book via Collection, Teleport, or Long Hand reveals an Effect immediately.',
-      'Protect (Effect 45) remains active across an Instant (Effect 44) skipped turn and reflects melee attacks during the next Animal phase.',
+      'Wizard Toxic from a Streak Wand deals 1 damage every 10 non-Instant player Actions instead of every 5 turns. It persists across Zone Exits and is cured by any Wizard heal, including Shrimp Cocktail and Earth Heal even at 5 Health.',
+      'Wizard Sleep from a Streak Wand runs up to 5 automatic Animal turns, pausing immediately if a progression modal opens on that turn. The Wizard wakes early only upon losing Health; an adjacent Foe does not wake the Wizard until it deals damage.',
+      'Walking onto a Book, Teleporting onto one, or receiving a Book under the Wizard’s feet via unified end-of-cast or end-of-artifact pickup defers its reveal until actor order shuffles at the start of the Animal phase (or immediately on Instant). Only Collection and Long Hand reveal a Book mid-action.',
+      'Protect (Effect 45) remains active across an Instant (Effect 44) skipped turn, reflects melee attacks during the next Animal phase, and triggers Golden if that Protect Wand also carries Golden.',
     ],
     strategy: [
       'Track checkerboard parity against chasing Lizards and Frogs. At even graph distance, stalling one turn (for example, casting a harmless Wand Charge from two tiles away) grants first strike and saves 1 Health.',
@@ -102,8 +103,9 @@ export const ANIMALS: readonly AnimalEntry[] = [
     return Done
   if owning any of Upgrades 40..=43 (Attacks species):
     shuffle ai_dirs once
-    for each open adjacent Foe matching an owned attack upgrade:
-      deal 1 melee damage (wakes target if asleep)
+    for each owned upgrade in order (40 Shrimp -> 41 Lizard -> 42 Frog -> 43 Rooster):
+      for each open adjacent Foe of that species:
+        deal 1 deferred damage (does not wake sleeping target)
   never moves from its tile
 
 on Scarecrow death:
@@ -179,7 +181,7 @@ on Scarecrow death:
       ],
     },
     quirks: [
-      'Shrimp Cocktail (Effect 5) kills Shrimps and heals the Wizard only when Wizard Health is below 5. At 5 Health it does nothing and stays unrevealed.',
+      'Shrimp Cocktail (Effect 5) kills Shrimps and heals the Wizard when Wizard Health is below 5 or the Wizard is poisoned by Toxic (curing Toxic even at 5 Health). When clean at 5 Health it does nothing and stays unrevealed.',
       'Because Shrimps have 1 maximum Health, the Streak trait Eats Corpses to Heal (#12) never triggers on them. A living Shrimp cannot be injured.',
       'A newly created Shrimp from New Shrimp (Effect 15) or Wand with Shrimp (#3) skips its turn on the turn it spawns.',
       'Finish Off (Effect 10) cannot kill a Shrimp because it is always at full Health. Goliath (Effect 11) cannot kill it because a living Wizard always has at least 1 Health.',
@@ -554,9 +556,10 @@ export const STREAK_UPGRADES: readonly StreakUpgradeEntry[] = [
       'Wizard Toxic differs from Animal Toxic. Instead of ticking every 5 turns, Wizard Toxic deals 1 damage every 10 non-Instant Actions and persists across Zone Exits until cured by any heal.',
     ],
     pseudocode: `on hit:
-  for every non-entering actor on beam (including allies):
+  for every unpoisoned non-entering actor on beam (including allies):
     actor.poisoned = true
     actor.toxic_counter = 0 // 10 Actions Wizard, 5 turns others
+    // already-poisoned actors are skipped (keeps existing counter)
 
 each player Action (after Move or Cast):
   if Wizard.poisoned:
@@ -568,11 +571,12 @@ each player Action (after Move or Cast):
     quirks: [
       'Wizard Toxic ticks every 10 non-Instant player Actions (Moves, regular Wand casts, and non-Instant Artifacts; skipped on Instant casts and Instant Artifacts). Animal and Scarecrow Toxic tick every 5 turns.',
       'Poison persists across Zone Exits and Secret Door entries until healed or until the five-Zone Game ends.',
-      'Any heal cures Toxic immediately on any actor (Wizard, Animal, or Scarecrow), including Potions, Earth Heal, Shrimp Cocktail, Artifact Heal upgrades, Mushrooms Upgrade 54, Eats Corpses, and Wand with Heal.',
+      'Matches player Toxic (Effect 26) by skipping actors that are already poisoned, leaving their existing toxic counter untouched.',
+      'Any heal cures Toxic immediately on any actor (Wizard, Animal, or Scarecrow), including Potions, Earth Heal, Shrimp Cocktail (even at 5 Health), Artifact Heal upgrades, Mushrooms Upgrade 54, Eats Corpses, and Wand with Heal.',
       'A Friendly caster with Wand with Toxic, Attack, Sleep, or Teleport refuses to fire down any Beam containing the Wizard.',
     ],
     counterplay: [
-      'You can cure Toxic at full 5 Health by stepping on a Potion or casting Earth Heal.',
+      'You can cure Toxic at full 5 Health by stepping on a Potion or casting Earth Heal or Shrimp Cocktail.',
       'If no heal is available, exit Zones quickly to minimize ticks, because Zone 5 Victory resets Wizard status for the next Game.',
     ],
     traceIds: [
@@ -581,6 +585,7 @@ each player Action (after Move or Cast):
       'a2c_wizard_toxic_period_15moves',
       'a2d_wizard_toxic_potion',
       'a2e_wizard_toxic_earth_heal',
+      'w2_stk_21_wandtoxic_resets_tc_and_wandroot_pw_charges',
     ],
   },
   {
@@ -629,11 +634,17 @@ each player Action (after Move or Cast):
       'When an undrained holder sees the Wizard along an open row or column, its Beam puts every non-entering actor on that lane to sleep. At the end of the turn, the engine automatically runs up to 5 Animal phases while the Wizard cannot act.',
       'Each skipped turn also ticks the Zone reinforcement counter by 1. Unlike sleeping Foe Animals, the Wizard does not wake when a Foe walks adjacent; the Wizard wakes early only when an attack or hazard reduces Wizard Health.',
     ],
-    pseudocode: `on hit:
-  for every non-entering actor on beam (including allies):
+    pseudocode: `// Two-part targeting check (Friendly casters refuse beams with Wizard):
+// 1. Beam holds an opposing target not at max sleep
+//    (Wizard not just slept this Pass 0; Animal must be awake)
+// 2. Beam holds at least one awake living actor (either faction)
+on hit:
+  for every awake non-entering actor on beam (including allies):
     actor.asleep = true
+    mark actor in just_slept_mask (won't wake this turn)
 
 at end of turn (resolve_wizard_sleep):
+  if modal is open: return // pauses while 5-Gem or Secret modal is open
   repeat up to 5 times:
     if Game already over: break
     health_before = Wizard.health
@@ -642,8 +653,10 @@ at end of turn (resolve_wizard_sleep):
     if Wizard.health < health_before: break // wakes only on Health loss
   Wizard.asleep = false`,
     quirks: [
+      'Uses a two-part targeting check: the Beam must contain an opposing target not already at max sleep (an awake Animal, or a Wizard not just put to sleep earlier in the same Pass 0) AND at least one awake living actor. Firing updates just_slept_mask live so a Foe slept by a Friendly caster stays asleep even if adjacent to the Wizard, and a second hostile caster will not fire at a Wizard just put to sleep this turn.',
       'Unlike sleeping Animals, the Wizard does not wake from proximity. In live trace a3b_wand4_sleep_wake_on_hit, a Rooster stepped adjacent to the sleeping Wizard and the Wizard stayed asleep until the Rooster dealt damage on the next turn. When the Wizard wakes, open-adjacent sleeping Foes also wake.',
-      'Friendly fire applies: Wand with Sleep puts every non-entering actor on its Beam to sleep, including other Foes standing in front of the Wizard (verified in live trace P0_6_wandsleep_ally).',
+      'If a progression modal (such as a 5-Gem modal triggered by Friendly Wand with Collection) opens on the same turn the Wizard falls asleep, automatic Sleep turns pause until the modal is resolved.',
+      'Friendly fire applies: Wand with Sleep puts every awake non-entering actor on its Beam to sleep, including other Foes standing in front of the Wizard (verified in live trace P0_6_wandsleep_ally).',
       'If no Foe can reach the Wizard during Sleep (for example, when hit through Walls via Trait 14), all 5 automatic turns elapse and advance the reinforcement Frog timer by 5.',
       'Adjacent melee takes priority over Pass 0 Wand with Sleep, so an adjacent caster attacks in melee instead of casting Sleep.',
     ],
@@ -656,6 +669,10 @@ at end of turn (resolve_wizard_sleep):
       'a3b_wand4_sleep_wake_on_hit',
       'a3c_wand4_sleep_after_wake_move',
       'd_bonus_adj_hostile_wandsleep',
+      'w2_stk_20_wandsleep_ally_awake_and_no_just_slept_mask',
+      'w2_stk_22_wizard_sleep_toxic_5gem_and_sleeping_friend',
+      'ctrl_04_wandsleep_wizard_vs_friend_with_awake_ally',
+      'ctrl_04c_wandsleep_asleep_wizard_with_awake_ally_rooster_first',
     ],
   },
   {
@@ -858,7 +875,8 @@ while Wizard.rooted_wand >= 0:
     add spawned Ghost to skip_mask
     (skips this turn and later slots of the same Wand cast)`,
     quirks: [
-      'The newly spawned Ghost is skipped by later Effect slots on the same Wand cast. For example, Attack above Mask kills the host and spawns the Ghost, and Mask does not charm that new Ghost on the same cast.',
+      'The newly spawned Ghost skips its spawn turn across every player kill path — Wand casts, Wizard melee, Thorns, Permutation Sphere swaps onto Thorns, Haruspex (+4 and +6), Long Hand (+8), The Mirror (+27 and +36), and Mushrooms.',
+      'The newly spawned Ghost is also skipped by later Effect slots on the same Wand cast. For example, Attack above Mask kills the host and spawns the Ghost, and Mask does not charm that new Ghost on the same cast.',
       'If the Ghost species has Trait 10, each undrained Ghost spawns a replacement Ghost on death. This continues until Drain, Mask, Polymorph, or Time Warp ends the cycle (and can trigger Golden drops up to the 10-Treasure cap).',
       'Drain (Effect 25) disables Trait 10 so the Animal dies without spawning a Ghost.',
     ],
@@ -866,7 +884,7 @@ while Wizard.rooted_wand >= 0:
       'Prioritize Mask (Effect 6) and Drain (Effect 25). Mask converts spawned Ghosts into Friends that kill other Ghosts directly without pushing them.',
       'In melee, remember that the newly spawned Ghost skips its spawn turn, giving you a free turn to push it into a corner or step past it.',
     ],
-    traceIds: ['animal_traits_10_13_15'],
+    traceIds: ['animal_traits_10_13_15', 'w2_art_10_haruspex_6_quake_forward_vs_rev_ghost_on_death', 'w2_art_15_sphere_swap_locked_room_golden_thorns_ghost_death', 'w2_art_16_melee_kill_ghost_on_death_skip_turn'],
   },
   {
     id: 11,
@@ -916,14 +934,15 @@ melee_edge_passable(pos, dir):
       'Whenever an injured holder starts its turn already standing on a bloodstained tile, it clears the bloodstain, recovers 1 Health, cures Toxic, and ends its turn immediately.',
       'It never detours toward bloodstains and never eats blood at full Health. Because blood-eating is checked before adjacent melee attacks, an injured Animal on blood skips its melee strike to heal.',
     ],
-    pseudocode: `at start of Animal turn (step 2b, before adjacent melee check):
+    pseudocode: `at start of Animal turn (step 2c, AFTER Escape Cloak 2b, before melee 3):
   if actor has Trait 12 and !trait_drained
      and tile.blood > 0 and actor.health < actor.max_health:
     tile.blood = 0
     heal_actor(actor, 1) // +1 HP and cures Toxic
     return Done          // skips attack and movement (0 RNG)`,
     quirks: [
-      'Checked before adjacent melee attacks. An injured Frog or Rooster adjacent to the Wizard on a bloodstain eats the blood (+1 Health and cures Toxic) and skips attacking, even when an attack would be lethal.',
+      'Checked before normal adjacent melee attacks, but strictly after passive Escape Cloak (Artifact 7): an injured Eat Corpses Foe standing on blood adjacent to the Wizard still counts toward Escape Cloak’s 2-Foe threshold and gets reflected instead of eating blood.',
+      'When Escape Cloak does not trigger, an injured Frog or Rooster adjacent to the Wizard on a bloodstain eats the blood (+1 Health and cures Toxic) and skips attacking, even when an attack would be lethal.',
       'Has no effect on 1-Health species (Shrimp and Ghost), because they cannot be alive while below maximum Health.',
       'Never leaves its normal shortest-path chase to seek blood, and never consumes blood at full Health.',
       'Eating a bloodstain clears the tile, removing setup tiles for Blood (Effect 14).',
@@ -937,6 +956,7 @@ melee_edge_passable(pos, dir):
       'a1e_eat_corpses_vs_adjacent_melee',
       'a1f_eat_corpses_full_hp',
       'a1g_eat_corpses_offpath_blood',
+      'w2_stk_23_eatcorpses_vs_escape_cloak_2foe_threshold',
     ],
   },
   {
@@ -1030,7 +1050,7 @@ melee_edge_passable(pos, dir):
   else:
     damage = 1`,
     quirks: [
-      'If Protect (Effect 45) reflects the first strike, Protect reflects all 2 damage back to the attacker and consumes its double-strike.',
+      'Both Protect (Effect 45) and Escape Cloak (Artifact 7) reflect all 2 damage back to the attacker on its first strike and spend its double-strike.',
       'Applies only to melee strikes against the Wizard. Melee hits against a Scarecrow or Friend deal 1 damage and do not spend the double-strike.',
       'Highest impact on Shrimp or Lizard, which spawn 7.5 times per Game each starting in Zone 1 before Wands are identified.',
     ],
@@ -1038,7 +1058,7 @@ melee_edge_passable(pos, dir):
       'Maintain odd parity against 1-Health Shrimps and 2-Health Lizards with First Strike Double by stalling from distance 2 when necessary.',
       'Use Scarecrow decoys, ranged Wands, Sleep, or Drain (Effect 25) before engaging multi-Health Frogs and Roosters.',
     ],
-    traceIds: ['animal_traits_10_13_15'],
+    traceIds: ['animal_traits_10_13_15', 'w2_modal_07_trashrod_restores_cloak_vs_firststrike_ghostdeath'],
   },
   {
     id: 16,
@@ -1049,18 +1069,19 @@ melee_edge_passable(pos, dir):
     textPt: 'Teleporte depois ataca.',
     textEn: 'Teleports after attacking.',
     summary:
-      'Teleports the Animal to a random unoccupied tile immediately after it attacks the Wizard in melee.',
+      'Teleports the Animal to a random unoccupied tile immediately after it attacks the Wizard in melee (including surviving Protect or Escape Cloak reflection).',
     explanation: [
       'After an Animal with Teleports After Attacking strikes the Wizard in melee, it moves to a uniformly chosen unoccupied tile on the 5×5 board. Because it relocates right after hitting, the Wizard cannot counterattack in melee on the next turn.',
-      'This also triggers when the Animal attacks into an active Protect (Effect 45) shield and survives the reflected damage. If the reflected damage kills it, it dies on its tile without teleporting.',
+      'This also triggers when the Animal attacks into an active Protect (Effect 45) shield or passive Escape Cloak (Artifact 7) and survives the reflected damage. If the reflected damage kills it, it dies on its tile without teleporting.',
     ],
     pseudocode: `after melee attack against Wizard:
-  if actor survived (including Protect reflection)
+  if actor survived (including Protect or Escape Cloak reflection)
      and has Trait 16 and !trait_drained:
-    teleport actor to uniform random empty tile on 5x5 board`,
+    teleport actor to uniform random empty tile on 5x5 board
+    // Ghosts run this during wave flush right after post-attack shuffle`,
     quirks: [
-      'Triggers even when Protect (Effect 45) reflects the attack, provided the Animal survives the reflected damage.',
-      'Does not trigger when attacking a Scarecrow or Friendly Animal; applies only to melee attacks against the Wizard.',
+      'Triggers even when Protect (Effect 45) or Escape Cloak (Artifact 7) reflects the attack, provided the Animal survives the reflected damage.',
+      'For Ghosts with Trait 16, the teleport runs during wave flush right after the Ghost’s deferred post-attack direction shuffle, before deferred deaths flush.',
       'Can separate a high-Health Frog or Rooster from the Wizard after one hit instead of letting it deal consecutive melee hits.',
     ],
     counterplay: [
@@ -1071,6 +1092,7 @@ melee_edge_passable(pos, dir):
       'a8a_trait16_tp_after_attack',
       'a8b_trait16_tp_after_protect_survive',
       'a8c_trait16_tp_after_protect_kill',
+      'w2_stk_24_tp_after_attack_cloak_and_ghost_shuffle_order',
     ],
   },
   {

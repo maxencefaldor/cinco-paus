@@ -426,6 +426,9 @@ pub struct GameState {
     pub item_len: u8,
     pub warped_items: [FloorItem; MAX_ITEMS],
     pub warped_item_len: u8,
+    /// Number of cold-loaded `warped_items` whose visual shimmer float was not serialized in
+    /// `.monkeystate` and will initialize lazily on Frame 1 of the next Zone (`0` in live play).
+    pub cold_warped_items: u8,
     /// Extra / Rooster / Wand `Treasure` bag (`deck_a`), popped from front (`index 0`).
     pub extra_deck: [Item; 5],
     pub extra_deck_len: u8,
@@ -493,6 +496,14 @@ impl GameState {
     #[inline]
     pub fn heal_wizard(&mut self, amount: u8) {
         self.heal_actor(0, amount);
+    }
+
+    /// True if healing the `Wizard` would have an effect (below max `Health` or currently `Toxic`,
+    /// `[VERIFIED: w2_beam_34]`).
+    #[must_use]
+    #[inline]
+    pub fn wizard_can_heal(&self) -> bool {
+        self.actors[0].health < WIZARD_MAX_HEALTH || self.actors[0].poisoned
     }
 
     /// Bitmask of tiles occupied by any on-board living `Animal` (excludes `Wizard` and entering Frogs).

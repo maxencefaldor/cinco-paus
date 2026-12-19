@@ -1382,20 +1382,20 @@ if adj_melee:
     rule: 'When fighting an injured Eat Corpses (12) Frog or Rooster, leave blood directly beneath it before stepping adjacent so it spends its turn eating blood instead of attacking.',
     headlineStat: 'Pre-melee, 0 RNG draws',
     whyItWorks: [
-      'In `try_single_actor`, Eat Corpses (Trait 12) executes at Step 2b — strictly before Escape Cloak reflection (2c), before direction shuffling, and before adjacent melee (3).',
-      'Whenever an injured Eat Corpses Animal starts its movement turn on a bloody tile, it clears the blood, heals +1 Health, consumes 0 RNG draws, and ends its turn without attacking, even while open-adjacent to the Wizard.',
+      'In `try_single_actor`, Eat Corpses (Trait 12) executes at Step 2c — strictly after passive Escape Cloak reflection (2b), and strictly before direction shuffling and adjacent melee (3).',
+      'Whenever an injured Eat Corpses Animal starts its movement turn on a bloody tile (and Escape Cloak does not reflect it first), it clears the blood, heals +1 Health (curing Toxic), consumes 0 RNG draws, and ends its turn without attacking, even while open-adjacent to the Wizard.',
       'Two limits apply: an Eat Corpses Animal never eats at full Health (`health == max_health`), and it never detours off its shortest path to search for blood.',
     ],
     proofBlocks: [
       {
         type: 'code',
         caption: 'Exact `try_single_actor` priority ordering showing Eat Corpses (12) preempting melee (`ai.rs`).',
-        code: `// Step 2b: before Escape Cloak (2c), Shuffle, and Melee (3):
+        code: `// Step 2c: after Escape Cloak (2b), before Shuffle and Melee (3):
 if actor_has_trait(actor, EatCorpses)
     && tiles[actor.position].blood > 0
     && actor.health < actor.kind.max_health():
         tiles[actor.position].blood = 0
-        actor.health += 1
+        heal_actor(actor, 1)     // +1 HP and cures Toxic
         return ActResult::Done   // 0 RNG draws; skips melee`,
       },
       {
@@ -1424,21 +1424,21 @@ if actor_has_trait(actor, EatCorpses)
       'When fighting an injured Eat Corpses Frog or Rooster standing on blood, step adjacent or take a melee strike freely: its turn is locked to eating blood, which also flips parity.',
       'Use `splatter_blood` overflow (blood fills the nearest clean BFS ring when the kill tile is already bloody) by killing a Shrimp beside an injured Eat Corpses tank.',
       'Deal at least 1 damage first before baiting an Eat Corpses Foe onto blood, because it ignores blood at full Health.',
-      'Account for Escape Cloak (7): an injured Eat Corpses Foe on blood eats at Step 2b before Step 2c reflection, so it will not trigger reflection.',
+      'Account for Escape Cloak (7): Escape Cloak runs at Step 2b strictly before Eat Corpses (Step 2c), so an injured Eat Corpses Foe on blood adjacent to the Wizard counts toward Escape Cloak’s 2-Foe trigger and takes reflected damage instead of eating blood.',
     ],
-    traceIds: ['a1a_eat_corpses_basic', 'a1e_eat_corpses_vs_adjacent_melee', 'oracle_046'],
+    traceIds: ['a1a_eat_corpses_basic', 'a1e_eat_corpses_vs_adjacent_melee', 'oracle_046', 'w2_stk_23_eatcorpses_vs_escape_cloak_2foe_threshold'],
   },
   {
     id: 'streak-wizard-toxic-universal-cure',
     slug: 'streak-wizard-toxic-universal-cure',
     phase: 'Streaks',
     title: 'Cure Wizard Toxic with Any Heal at 5/5 Health',
-    rule: 'Do not panic-spend a Potion for Wizard Toxic: it ticks only every 10 Actions, and every unconditional Wizard heal (Artifact Heals, Mushrooms +54, Long Hand +9, or Foe Wand Heal) cures it even at 5/5 Health.',
+    rule: 'Do not panic-spend a Potion for Wizard Toxic: it ticks only every 10 Actions, and every Wizard heal — including Earth Heal (16), Shrimp Cocktail (5), Artifact Heals, Mushrooms +54, Long Hand +9, or Foe Wand Heal — cures it even at 5/5 Health.',
     headlineStat: '10-action tick, any heal cures',
     whyItWorks: [
       'Wizard Toxic from hostile Wand Toxic (2) persists across Zone Exits within the same Game and resets on a new Game. However, it ticks every 10 player Actions (0..=9 → 0), giving nine damage-free Actions rather than Animal Toxic’s 5-turn cadence.',
-      'The Wizard-heal routine clears Wizard Toxic unconditionally regardless of whether Health increases. Potions, all five Artifact Heal upgrades (+7, +20, +24, +62, +72), Mushrooms +54, Long Hand +9, and even a hostile Wand Heal beam purge Toxic at 5/5 Health.',
-      'Only two heals require missing Health first: Earth Heal (16) and Shrimp Cocktail (5) gate on `hp < 5` and fizzle at full Health.',
+      'The heal routine clears Toxic unconditionally on any healed actor (`Wizard`, `Animal`, or `Scarecrow`). Potions, all five Artifact Heal upgrades (+7, +20, +24, +62, +72), Mushrooms +54, Long Hand +9, and even a hostile Wand Heal beam purge Toxic at 5/5 Health.',
+      'Earth Heal (16) and Shrimp Cocktail (5) check `wizard.health < 5 || wizard.poisoned`, so both also trigger, reveal, and cure Wizard Toxic at full 5/5 Health (fizzling only when clean at 5/5 Health).',
     ],
     proofBlocks: [
       {
@@ -1449,24 +1449,22 @@ if actor_has_trait(actor, EatCorpses)
           ['**Tick Cadence**', '**Every 10 player Actions** (0..=9 → 0)', '**Every 5 turns** (0..=4 → 0, ticks pre-Pass-0)'],
           ['**Persists Across Zone Exit?**', '**YES** (same Game; clears on new Game)', 'Only if warped (Time Warp / Follow Next Zone / Scarecrow +44)'],
           ['**Skips Turn on Tick?**', 'NO (deals 1 dmg only)', '**YES** — cancels Pass-0 Streak Wand and movement/melee'],
-          ['**Cures Even at 5/5 Health**', 'Potion, Artifact Heals (+7/+20/+24/+62/+72), Mushrooms +54, Long Hand +9, **Foe Wand Heal beam**', 'Animals cannot cure Toxic via Wand Heal (heals HP only).'],
-          ['**Cures Once at ≤ 4/5 Health**', 'Earth Heal (16) and Shrimp Cocktail (5) (gate on `hp < 5`)', '—'],
+          ['**Cures Even at 5/5 Health**', 'Potion, Earth Heal (16), Shrimp Cocktail (5), Artifact Heals (+7/+20/+24/+62/+72), Mushrooms +54, Long Hand +9, **Foe Wand Heal beam**', 'Any heal on an Animal or Scarecrow (Wand Heal, Eat Corpses, Mushrooms +54) universally cures its Toxic.'],
         ],
       },
       {
         type: 'bullets',
         items: [
-          'Unconditional 5/5 HP cures: Potion, Haruspex +7, Recharge Lantern +20, Permutation Sphere +24, Mushrooms +54, Escape Cloak +62, Trash Rod +72, Long Hand +9, and stepping into a hostile Wand Heal beam.',
-          'Wounded (≤ 4/5 HP) cures: Earth Heal (16) fired South and Shrimp Cocktail (5) fired through a Shrimp.',
+          'Every Wizard heal cures Wizard Toxic at 5/5 Health: Potion, Earth Heal (16) fired South, Shrimp Cocktail (5) fired through a Shrimp, Haruspex +7, Recharge Lantern +20, Permutation Sphere +24, Mushrooms +54, Escape Cloak +62, Trash Rod +72, Long Hand +9, and stepping into a hostile Wand Heal beam.',
         ],
       },
     ],
     inPractice: [
       'Count your 9 safe Actions after getting poisoned; often you can finish Zone 5 (new Game clears Toxic) or reach an Artifact Heal without burning a Potion.',
       'When one hostile species holds Wand Heal (1) and another holds Wand Toxic (2), step between the Wand Heal caster and an injured Foe to purge Wizard Toxic for free at 5/5 Health.',
-      'Wait until `hp <= 4` before firing Earth Heal (16) or Shrimp Cocktail (5) to cure Toxic, because both fizzle at 5/5 Health.',
+      'You can fire Earth Heal (16) South or Shrimp Cocktail (5) through a Shrimp immediately at 5/5 Health while poisoned to cure Toxic and reveal the slot.',
     ],
-    traceIds: ['a2b_wizard_toxic_zone_exit', 'a2e_wizard_toxic_earth_heal', 'a5c_wand1_heal_no_wiz_los'],
+    traceIds: ['a2b_wizard_toxic_zone_exit', 'a2e_wizard_toxic_earth_heal', 'a5c_wand1_heal_no_wiz_los', 'w2_beam_34_shrimpcocktail_earthheal_hp5_toxic', 'ctrl_01_earthheal_hp5_toxic'],
   },
   {
     id: 'streak-zone5-smuggling',

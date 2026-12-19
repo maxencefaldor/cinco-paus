@@ -5,7 +5,10 @@
 //! lazy Milestone-2 hooks (`Effect::Drain` `25` and `ArtifactState`), combat, pickups,
 //! `Lock`s, `Thorns`, blood splatter, `TimeWarp`, reinforcements, and `Zone` transitions.
 
-use crate::ai::{apply_animal_thorns, damage_animal, step_animals, try_ghost_flee};
+use crate::ai::{
+    apply_animal_thorns_skipping_spawn, damage_animal_skipping_spawn, finalize_death_with_blast,
+    for_each_scarecrow_blast_victim, step_animals, try_ghost_flee,
+};
 use crate::artifact;
 use crate::beam::{self, edge_wall};
 use crate::effect::{max_cross_wand_copies, sample_slot};
@@ -94,6 +97,7 @@ pub fn step<T: Trace>(state: &mut GameState, action: Action, trace: &mut T) -> b
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn step_move<T: Trace>(state: &mut GameState, dir: Direction, trace: &mut T) -> bool {
     let wiz = *state.wizard();
     if wiz.rooted_wand >= 0 || !is_legal_move(state, wiz.position, dir) {
@@ -148,7 +152,15 @@ fn step_move<T: Trace>(state: &mut GameState, dir: Direction, trace: &mut T) -> 
             // on Ghost's landing tile (`[VERIFIED: rt_ai_19]`).
             let gdest = state.actors[target_idx].position;
             let _ = state.rng.next_f32();
-            let ghost_died = apply_animal_thorns(state, target_idx, gdest, trace);
+            let mut unused_slept = 0u32;
+            let ghost_died = apply_animal_thorns_skipping_spawn(
+                state,
+                target_idx,
+                gdest,
+                &mut skip_mask,
+                &mut unused_slept,
+                trace,
+            );
             state.actors[0].position = next;
             trace.on_event(TraceEvent::WizardMoved {
                 from: wiz.position,
@@ -171,7 +183,17 @@ fn step_move<T: Trace>(state: &mut GameState, dir: Direction, trace: &mut T) -> 
             } else {
                 1
             };
-            let killed = damage_animal(state, target_idx, dmg, true, false, trace);
+            let mut unused_slept = 0u32;
+            let killed = damage_animal_skipping_spawn(
+                state,
+                target_idx,
+                dmg,
+                true,
+                false,
+                &mut skip_mask,
+                &mut unused_slept,
+                trace,
+            );
             trace.on_event(TraceEvent::WizardMelee {
                 target: next,
                 damage: dmg,
@@ -224,10 +246,9 @@ pub(crate) fn run_animal_phase<T: Trace>(
     trace: &mut T,
 ) -> bool {
     let protect_wand = state.protect_wand;
-    let protect_active = protect_wand >= 0;
     let (protect_reflected, cloak_reflected) = step_animals(
         state,
-        protect_active,
+        protect_wand,
         skip_mask,
         initial_fled_mask,
         just_slept_mask,
@@ -236,7 +257,7 @@ pub(crate) fn run_animal_phase<T: Trace>(
     );
     state.protect_wand = -1;
     if protect_reflected
-        && protect_active
+        && protect_wand >= 0
         && let Ok(pw) = usize::try_from(protect_wand)
         && pw < 6
     {
@@ -268,7 +289,7 @@ pub(crate) fn tick_wizard_toxic(state: &mut GameState) {
 /// (`AnimalUpgrade::WandSleep`), waking early if the `Wizard` takes damage or `EscapeCloak`
 /// triggers (`[VERIFIED: m2_oracle_batch a3a, a3b, a3c, stk_02, rt_stk_24]`).
 pub(crate) fn resolve_wizard_sleep<T: Trace>(state: &mut GameState, trace: &mut T) {
-    if !state.actors[0].asleep || state.outcome != Outcome::Playing {
+    if !state.actors[0].asleep || state.outcome != Outcome::Playing || state.artifacts.modal_open() {
         return;
     }
     for _ in 0..5 {
@@ -583,9 +604,17 @@ fn exit_zone<T: Trace>(state: &mut GameState, trace: &mut T) {
     });
     materialize_warped(state, trace);
 
-    // 2 shimmer draws for the newly spawned Key and locked Treasure.
+    // 2 shimmer draws for the newly spawned Key and locked Treasure (plus any cold-loaded
+    // `warped_items` whose visual shimmer initializes on Frame 1 of this Zone), then check
+    // 5-Gem modal in case a warped Gem collected on `new_wiz_pos` crossed 5 Gems
+    // (`[VERIFIED: eff_o54*, adv_eff_tw_exit_collisions, w2_modal_08]`).
     let _ = state.rng.next_f32();
     let _ = state.rng.next_f32();
+    for _ in 0..state.cold_warped_items {
+        let _ = state.rng.next_f32();
+    }
+    state.cold_warped_items = 0;
+    artifact::check_five_gem_offer(state);
 
     trace.on_event(TraceEvent::ZoneEntered { zone: next_zone });
 }
@@ -678,41 +707,41 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dire
         let _ = state.artifacts.pop_front();
     }
 
-    // Phase 0: Pre-beam meta effects (`46` Identify, `47` Forget) run at cast origin `wiz_pos`
-    // BEFORE beam tracing, modifiers, and all other slots (`[VERIFIED: adv_eff_meta_*, adv_eff_tp_then_*]`).
+    // Phase 0: Pre-beam meta effects run at cast origin `wiz_pos` BEFORE beam tracing and all
+    // other slots — `47` Forget runs first, then `46` Identify (`[VERIFIED: adv_eff_meta_*, ec_01, ec_02]`).
     let mut pre_triggered = [false; 5];
+    let (wx, wy) = (wiz_pos.x as usize, wiz_pos.y as usize);
     for (slot_idx, pre_flag) in pre_triggered.iter_mut().enumerate() {
-        let (wx, wy) = (wiz_pos.x as usize, wiz_pos.y as usize);
-        match state.wands[wi].slots[slot_idx].effect {
-            Effect::Identify => {
-                if !state.wands[wx].slots[wy].revealed {
-                    state.wands[wx].slots[wy].revealed = true;
-                    state.wands[wi].slots[slot_idx].revealed = true;
-                    *pre_flag = true;
-                    trace.on_event(TraceEvent::EffectTriggered {
-                        slot: slot_idx as u8,
-                        effect: Effect::Identify,
-                    });
-                }
+        if state.wands[wi].slots[slot_idx].effect == Effect::Forget
+            && state.wands[wx].slots[wy].revealed
+        {
+            let cur_slots = state.wands[wx].slots.map(|s| s.effect);
+            let next_eff = sample_slot(&mut state.rng, cur_slots, wy, state.has_upgraded_animals);
+            state.wands[wx].slots[wy] = WandSlot {
+                effect: next_eff,
+                revealed: false,
+            };
+            if !(wx == wi && wy == slot_idx) {
+                state.wands[wi].slots[slot_idx].revealed = true;
             }
-            Effect::Forget if state.wands[wx].slots[wy].revealed => {
-                let cur_slots = state.wands[wx].slots.map(|s| s.effect);
-                let next_eff =
-                    sample_slot(&mut state.rng, cur_slots, wy, state.has_upgraded_animals);
-                state.wands[wx].slots[wy] = WandSlot {
-                    effect: next_eff,
-                    revealed: false,
-                };
-                if !(wx == wi && wy == slot_idx) {
-                    state.wands[wi].slots[slot_idx].revealed = true;
-                }
-                *pre_flag = true;
-                trace.on_event(TraceEvent::EffectTriggered {
-                    slot: slot_idx as u8,
-                    effect: Effect::Forget,
-                });
-            }
-            _ => {}
+            *pre_flag = true;
+            trace.on_event(TraceEvent::EffectTriggered {
+                slot: slot_idx as u8,
+                effect: Effect::Forget,
+            });
+        }
+    }
+    for (slot_idx, pre_flag) in pre_triggered.iter_mut().enumerate() {
+        if state.wands[wi].slots[slot_idx].effect == Effect::Identify
+            && !state.wands[wx].slots[wy].revealed
+        {
+            state.wands[wx].slots[wy].revealed = true;
+            state.wands[wi].slots[slot_idx].revealed = true;
+            *pre_flag = true;
+            trace.on_event(TraceEvent::EffectTriggered {
+                slot: slot_idx as u8,
+                effect: Effect::Identify,
+            });
         }
     }
 
@@ -774,7 +803,7 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dire
         just_slept_mask: 0,
         killed_mask: 0,
         odd_even_seen: 0,
-        poly_dying: [wiz_pos; MAX_ACTORS],
+        poly_dying: [(wiz_pos, false); MAX_ACTORS],
         poly_dying_len: 0,
         deferred_book: false,
     };
@@ -859,40 +888,57 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dire
         }
 
         // Step-exit edge, outer-border, geometry-modifier, and (on `is_end`) end-of-beam effects
-        // leaving `pos` in `step_dir` in exact slot order `0..5` (`[VERIFIED: live g002_202742_t057,
-        // live g003_202763_t032, c9, adv_eff_edge_explosion_then_earthheal, rt_cast_04/21/23/24/25]`).
+        // leaving `pos` in `step_dir` in ONE unified slot order `0..5`:
+        // `Explosion`, `NewShrimp`, and `Teleport` evaluate their preconditions against the
+        // pre-end snapshot (so `NewShrimp` + `Teleport` can co-locate in either order and neither
+        // can self-trigger an empty `Explosion`, while a pre-existing target arms `Explosion` so
+        // `[Teleport, Explosion]` still hits the newly-teleported Wizard — `[VERIFIED:
+        // adv_eff_tp_then_explosion, adv_eff_explosion_then_tp, ec_05..ec_11, ec_32]`).
         let smods = ctx.beam.step_mods(step_idx);
         let outer_side = ctx.beam.step_outer(step_idx);
         if smods != 0 || outer_side.is_some() || is_end {
-            let hit_edge = ctx.beam.hit_edge_at(step_idx);
+            let hit_edge = ctx.beam.hit_edge_at(step_idx) || is_end;
+            let end_blocked = is_end
+                && (non_wizard_at(state, pos).is_some()
+                    || (ctx.killed_mask & (1u32 << pos.index())) != 0);
+            let end_explosion_armed = is_end && has_explosion_target(state, pos);
             let mut edge_prev = false;
             let mut demolished = false;
             for (slot_idx, &eff) in slot_effects.iter().enumerate() {
                 let triggered = match eff {
-                    Effect::Explosion if is_end => apply_explosion(state, pos, &mut ctx, trace),
-                    Effect::NewShrimp if is_end => {
-                        if non_wizard_at(state, pos).is_some()
-                            || (ctx.killed_mask & (1u32 << pos.index())) != 0
-                        {
-                            false
+                    Effect::Explosion if is_end && end_explosion_armed => {
+                        apply_explosion(state, pos, &mut ctx, trace)
+                    }
+                    Effect::NewShrimp if is_end && !end_blocked => {
+                        let idx = state.actor_len as usize;
+                        if state.push_actor(Actor::animal(Animal::Shrimp, pos)) {
+                            ctx.skip_mask |= 1u32 << idx;
+                            let _ = apply_animal_thorns_skipping_spawn(
+                                state,
+                                idx,
+                                pos,
+                                &mut ctx.skip_mask,
+                                &mut ctx.just_slept_mask,
+                                trace,
+                            );
+                            true
                         } else {
-                            let idx = state.actor_len as usize;
-                            if state.push_actor(Actor::animal(Animal::Shrimp, pos)) {
-                                ctx.skip_mask |= 1u32 << idx;
-                                true
-                            } else {
-                                false
-                            }
+                            false
                         }
                     }
-                    Effect::Teleport if is_end => {
-                        apply_teleport(state, pos, slot_idx, &mut ctx, trace)
+                    Effect::Teleport if is_end && !end_blocked => {
+                        let from = state.actors[0].position;
+                        state.actors[0].position = pos;
+                        state.reappend_wizard();
+                        trace.on_event(TraceEvent::WizardMoved { from, to: pos });
+                        apply_wizard_thorns(state, pos);
+                        true
                     }
                     Effect::LostTreasure if is_end => {
                         !ctx.initial_beam_had_animals && spawn_extra_treasure(state, pos)
                     }
                     Effect::EarthHeal if outer_side == Some(Direction::South) => {
-                        if state.actors[0].health < WIZARD_MAX_HEALTH {
+                        if state.wizard_can_heal() {
                             state.heal_wizard(1);
                             true
                         } else {
@@ -959,15 +1005,17 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dire
         }
     }
 
-    // Phase 3: Deferred death cleanup (`splatter_blood` + Rooster/`Golden` drops + `GhostOnDeath` +
-    // removal) in kill order (`[VERIFIED: eff_o47_23, adv_eff_poly_lethal_golden_ghost_add, adv_eff_gold_mirror_additional]`).
-    let dying_len = ctx.poly_dying_len;
-    for i in 0..dying_len {
-        let pos = ctx.poly_dying[i];
+    // Phase 3: Breadth-first deferred death cleanup (`splatter_blood` + Rooster/`Golden` drops +
+    // `GhostOnDeath` + `Scarecrow +45` blast queueing + removal) in kill order
+    // (`[VERIFIED: eff_o47_23, adv_eff_poly_lethal_golden_ghost_add, adv_eff_gold_mirror_additional, w2_beam_40]`).
+    let mut dying_head = 0usize;
+    while dying_head < ctx.poly_dying_len {
+        let (pos, allow_golden) = ctx.poly_dying[dying_head];
+        dying_head += 1;
         if let Some(idx) = (1..state.actor_len as usize)
             .find(|&j| !state.actors[j].entering && state.actors[j].health == 0 && state.actors[j].position == pos)
         {
-            finalize_wand_death(state, idx, &mut ctx, trace);
+            finalize_wand_death(state, idx, allow_golden, &mut ctx, trace);
         }
     }
 
@@ -978,6 +1026,13 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dire
     // `44` Instant skips until the next `Animal` phase (`[VERIFIED: fan_quirks c11]`).
     if has_protect {
         state.protect_wand = wand_idx as i8;
+    }
+
+    // Unified end-of-cast Wizard pickup (handles items spawned onto `wiz_pos` by `Duplicate`,
+    // `ThePillar`, or landed on by `Teleport`, deferring `Book` reveal until after `Shuffle(order)`,
+    // `[VERIFIED: rt_cast_17, w2_beam_28, w2_beam_39]`).
+    if collect_item_at(state, state.actors[0].position, true, trace) == Some(Item::Book) {
+        ctx.deferred_book = true;
     }
 
     // Deferred Wizard mortality check (allows `EarthHeal` to save from lethal `Explosion` or `Thorns`).
@@ -1073,7 +1128,7 @@ struct CastCtx {
     just_slept_mask: u32,
     killed_mask: u32,
     odd_even_seen: usize,
-    poly_dying: [Position; MAX_ACTORS],
+    poly_dying: [(Position, bool); MAX_ACTORS],
     poly_dying_len: usize,
     deferred_book: bool,
 }
@@ -1106,13 +1161,24 @@ fn reappend_actor_with_masks(state: &mut GameState, idx: usize, ctx: &mut CastCt
 fn finalize_wand_death<T: Trace>(
     state: &mut GameState,
     idx: usize,
+    allow_golden: bool,
     ctx: &mut CastCtx,
     trace: &mut T,
 ) {
     let items_before = state.item_len;
     let actors_before = state.actor_len;
-    let is_golden = ctx.golden != GoldenState::Inactive;
-    let killed = damage_animal(state, idx, u8::MAX, false, is_golden, trace);
+    let is_golden = allow_golden && ctx.golden != GoldenState::Inactive;
+    let mut blast_pos: Option<Position> = None;
+    let killed = finalize_death_with_blast(
+        state,
+        idx,
+        u8::MAX,
+        false,
+        is_golden,
+        None,
+        |_, pos| blast_pos = Some(pos),
+        trace,
+    );
     if killed {
         shift_mask_remove(&mut ctx.skip_mask, idx);
         shift_mask_remove(&mut ctx.just_slept_mask, idx);
@@ -1125,6 +1191,26 @@ fn finalize_wand_death<T: Trace>(
     }
     if killed && is_golden && state.item_len > items_before {
         ctx.golden = GoldenState::Triggered;
+    }
+    if let Some(pos) = blast_pos {
+        for_each_scarecrow_blast_victim(state, pos, |state, victim_idx| {
+            let vpos = state.actors[victim_idx].position;
+            if state.actors[victim_idx].health > 1 {
+                state.actors[victim_idx].health -= 1;
+                trace.on_event(TraceEvent::AnimalDamaged {
+                    position: vpos,
+                    damage: 1,
+                    killed: false,
+                });
+            } else {
+                state.actors[victim_idx].health = 0;
+                ctx.killed_mask |= 1u32 << vpos.index();
+                if ctx.poly_dying_len < MAX_ACTORS {
+                    ctx.poly_dying[ctx.poly_dying_len] = (vpos, false);
+                    ctx.poly_dying_len += 1;
+                }
+            }
+        });
     }
 }
 
@@ -1149,7 +1235,7 @@ fn hit_animal_from_wand<T: Trace>(
     state.actors[idx].health = 0;
     ctx.killed_mask |= pos_bit;
     if ctx.poly_dying_len < MAX_ACTORS {
-        ctx.poly_dying[ctx.poly_dying_len] = pos;
+        ctx.poly_dying[ctx.poly_dying_len] = (pos, true);
         ctx.poly_dying_len += 1;
     }
     true
@@ -1197,7 +1283,7 @@ fn apply_tile_effect<T: Trace>(
             u8::from(hit_tile_animal(state, pos, 2, ctx, trace, |_, a| a.is_foe()))
         }
         Effect::ShrimpCocktail => {
-            if state.actors[0].health >= WIZARD_MAX_HEALTH {
+            if !state.wizard_can_heal() {
                 return 0;
             }
             if let Some(idx) = non_wizard_at(state, pos)
@@ -1472,6 +1558,30 @@ fn apply_fire_or_debris_tile<T: Trace>(
     hit
 }
 
+fn has_explosion_target(state: &GameState, end: Position) -> bool {
+    let wpos = state.actors[0].position;
+    if wpos.x.abs_diff(end.x) <= 1 && wpos.y.abs_diff(end.y) <= 1 {
+        return true;
+    }
+    for dx in [1i8, 0, -1] {
+        let nx = end.x as i8 + dx;
+        if !(0..5).contains(&nx) {
+            continue;
+        }
+        for dy in [1i8, 0, -1] {
+            let ny = end.y as i8 + dy;
+            if !(0..5).contains(&ny) {
+                continue;
+            }
+            let p = Position::new(nx as u8, ny as u8);
+            if state.tiles[p.index()].has_thorns() || non_wizard_at(state, p).is_some() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn apply_explosion<T: Trace>(
     state: &mut GameState,
     end: Position,
@@ -1511,31 +1621,6 @@ fn apply_explosion<T: Trace>(
         }
     }
     hit
-}
-
-fn apply_teleport<T: Trace>(
-    state: &mut GameState,
-    end: Position,
-    slot_idx: usize,
-    ctx: &mut CastCtx,
-    trace: &mut T,
-) -> bool {
-    // Checks live occupancy at `end` (allowing `[TeleportOther, Teleport]` to land, while
-    // corpses killed on `end` this cast still block landing, `[VERIFIED: c9, adv_eff_tpother_then_tp]`)
-    // and reveals `Teleport`'s own slot BEFORE deferred `Book` pickup (`[VERIFIED: adv_eff_tp_onto_book_order]`).
-    if non_wizard_at(state, end).is_some() || (ctx.killed_mask & (1u32 << end.index())) != 0 {
-        return false;
-    }
-    let from = state.actors[0].position;
-    state.actors[0].position = end;
-    state.reappend_wizard();
-    state.wands[ctx.wand_idx as usize].slots[slot_idx].revealed = true;
-    trace.on_event(TraceEvent::WizardMoved { from, to: end });
-    if collect_item_at(state, end, true, trace) == Some(Item::Book) {
-        ctx.deferred_book = true;
-    }
-    apply_wizard_thorns(state, end);
-    true
 }
 
 /// Build a row-major teleport landing pool using tiered exclusion fallbacks:
@@ -1615,10 +1700,14 @@ fn apply_teleport_other_tile<T: Trace>(
             let dest = pool[0];
             state.actors[idx].position = dest;
             let new_idx = reappend_actor_with_masks(state, idx, ctx);
-            if apply_animal_thorns(state, new_idx, dest, trace) {
-                shift_mask_remove(&mut ctx.skip_mask, new_idx);
-                shift_mask_remove(&mut ctx.just_slept_mask, new_idx);
-            }
+            let _ = apply_animal_thorns_skipping_spawn(
+                state,
+                new_idx,
+                dest,
+                &mut ctx.skip_mask,
+                &mut ctx.just_slept_mask,
+                trace,
+            );
             hit = true;
         }
     }
@@ -1644,7 +1733,7 @@ fn apply_polymorph_tile(state: &mut GameState, pos: Position, ctx: &mut CastCtx)
             state.actors[idx].health = 0;
             ctx.killed_mask |= 1u32 << pos.index();
             if ctx.poly_dying_len < MAX_ACTORS {
-                ctx.poly_dying[ctx.poly_dying_len] = pos;
+                ctx.poly_dying[ctx.poly_dying_len] = (pos, true);
                 ctx.poly_dying_len += 1;
             }
         } else {
@@ -1673,8 +1762,8 @@ fn apply_polymorph_tile(state: &mut GameState, pos: Position, ctx: &mut CastCtx)
 }
 
 /// `24` *Duplicar* on tile `pos` (live beam traversal so a reflection clone onto a later beam
-/// tile gets cloned again; animal clones trigger landing `Thorns`, and item clones landing on
-/// the `Wizard` are collected immediately, `[VERIFIED: adv_eff_dup_reflection_corner, rt_cast_16, rt_cast_17]`).
+/// tile gets cloned again; animal clones trigger landing `Thorns`, and item clones on `wiz_pos`
+/// are collected by the unified end-of-cast Wizard pickup, `[VERIFIED: adv_eff_dup_reflection_corner, rt_cast_16, rt_cast_17, w2_beam_28]`).
 fn apply_duplicate_tile<T: Trace>(
     state: &mut GameState,
     pos: Position,
@@ -1713,10 +1802,14 @@ fn apply_duplicate_tile<T: Trace>(
             let new_idx = state.actor_len as usize;
             if state.push_actor(copy) {
                 ctx.skip_mask |= 1u32 << new_idx;
-                if apply_animal_thorns(state, new_idx, dest, trace) {
-                    shift_mask_remove(&mut ctx.skip_mask, new_idx);
-                    shift_mask_remove(&mut ctx.just_slept_mask, new_idx);
-                }
+                let _ = apply_animal_thorns_skipping_spawn(
+                    state,
+                    new_idx,
+                    dest,
+                    &mut ctx.skip_mask,
+                    &mut ctx.just_slept_mask,
+                    trace,
+                );
                 hit = true;
             }
         }
@@ -1746,11 +1839,6 @@ fn apply_duplicate_tile<T: Trace>(
             let _ = state.rng.next_f32(); // new Item shimmer draw
             if state.push_item(FloorItem { kind, position: dest }) {
                 state.extra_treasures_spawned += 1;
-                if dest == state.actors[0].position
-                    && collect_item_at(state, dest, true, trace) == Some(Item::Book)
-                {
-                    ctx.deferred_book = true;
-                }
                 hit = true;
             }
         }
@@ -2127,6 +2215,7 @@ pub(crate) fn new_game_with_entrance(
             position: wiz_pos,
         }; MAX_ITEMS],
         warped_item_len: 0,
+        cold_warped_items: 0,
         extra_deck,
         extra_deck_len: 5,
         zone_deck,
