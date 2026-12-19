@@ -162,24 +162,18 @@ function writeSidebarJson(): void {
           label: `${String(ch.order).padStart(2, '0')}. ${ch.title}`,
           slug: `guide/${ch.slug}`,
         })),
-        { label: `06. Tactics (${PLAYBOOK_TACTICS.length})`, slug: 'playbook' },
-        { label: `07. Theorems (${THEOREMS.length})`, slug: 'theorems' },
-        {
-          label: `08. Edge Cases (${MYTHS.length + WEIRD_SITUATIONS.length})`,
-          slug: 'field-guide',
-        },
+        { label: '06. Tactics', slug: 'playbook' },
+        { label: '07. Theorems', slug: 'theorems' },
+        { label: '08. Edge Cases', slug: 'field-guide' },
       ],
     },
     {
       label: 'Reference',
       items: [
-        { label: `Wand Effects (${EFFECTS.length})`, slug: 'effects' },
-        { label: `Artifacts (${ARTIFACTS.length})`, slug: 'artifacts' },
-        {
-          label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`,
-          slug: 'animals',
-        },
-        { label: `Items (${ITEMS.length})`, slug: 'items' },
+        { label: 'Wand Effects', slug: 'effects' },
+        { label: 'Artifacts', slug: 'artifacts' },
+        { label: 'Animals', slug: 'animals' },
+        { label: 'Items', slug: 'items' },
       ],
     },
   ];
@@ -820,7 +814,7 @@ function generateChapters(): void {
             label: `${String(ordered[idx + 1].order).padStart(2, '0')}. ${ordered[idx + 1].title}`,
             link: `/guide/${ordered[idx + 1].slug}/`,
           }
-        : { label: `06. Tactics (${PLAYBOOK_TACTICS.length})`, link: '/playbook/' };
+        : { label: '06. Tactics', link: '/playbook/' };
 
     const imports = { widgets: new Set<string>(), board: false };
     const sectionsMdx = chapter.sections
@@ -861,7 +855,7 @@ function generatePlaybookPages(): void {
   const lastChapter = orderedChapters[orderedChapters.length - 1];
 
   const overviewFm = buildFrontmatter({
-    title: `Tactics (${PLAYBOOK_TACTICS.length})`,
+    title: 'Tactics',
     description:
       'Thirty empirically verified tactical rules covering scouting, combat parity, Treasure counting, Artifact queues, and 50-Game Streaks.',
     prev: lastChapter
@@ -870,7 +864,7 @@ function generatePlaybookPages(): void {
           link: `/guide/${lastChapter.slug}/`,
         }
       : false,
-    next: { label: `07. Theorems (${THEOREMS.length})`, link: '/theorems/' },
+    next: { label: '07. Theorems', link: '/theorems/' },
   });
 
   const overviewImport = buildComponentImports(1, { catalogs: ['TableFilter'] });
@@ -883,7 +877,7 @@ function generatePlaybookPages(): void {
       toMdxInline(tactic.rule, true),
     ]);
     return [
-      `## ${phase} (${group.length})`,
+      `## ${phase}`,
       '',
       '| # | Tactic | Core Rule |',
       '| --- | --- | --- |',
@@ -910,11 +904,11 @@ function generatePlaybookPages(): void {
     const prev =
       idx > 0
         ? { label: PLAYBOOK_TACTICS[idx - 1].title, link: `/playbook/${PLAYBOOK_TACTICS[idx - 1].slug}/` }
-        : { label: `Tactics (${PLAYBOOK_TACTICS.length})`, link: '/playbook/' };
+        : { label: 'Tactics', link: '/playbook/' };
     const next =
       idx < PLAYBOOK_TACTICS.length - 1
         ? { label: PLAYBOOK_TACTICS[idx + 1].title, link: `/playbook/${PLAYBOOK_TACTICS[idx + 1].slug}/` }
-        : { label: `07. Theorems (${THEOREMS.length})`, link: '/theorems/' };
+        : { label: '07. Theorems', link: '/theorems/' };
 
     const imports = { widgets: new Set<string>(), board: false };
     const proofMdx = renderBlocks(tactic.proofBlocks, imports);
@@ -963,14 +957,11 @@ function generateTheoremPages(): void {
   const ordered = [...THEOREMS].sort((a, b) => a.number - b.number);
 
   const overviewFm = buildFrontmatter({
-    title: `Theorems (${ordered.length})`,
+    title: 'Theorems',
     description:
       'Seven exact mathematical theorems derived from Cinco Paus v1.10 mechanics, verified across live oracle traces and large-scale simulation.',
-    prev: { label: `06. Tactics (${PLAYBOOK_TACTICS.length})`, link: '/playbook/' },
-    next: {
-      label: `08. Edge Cases (${MYTHS.length + WEIRD_SITUATIONS.length})`,
-      link: '/field-guide/',
-    },
+    prev: { label: '06. Tactics', link: '/playbook/' },
+    next: { label: '08. Edge Cases', link: '/field-guide/' },
   });
 
   const rows = ordered.map((t) => [
@@ -1012,14 +1003,11 @@ function generateTheoremPages(): void {
     const prev =
       idx > 0
         ? { label: `T${ordered[idx - 1].number}: ${ordered[idx - 1].title}`, link: `/theorems/${ordered[idx - 1].slug}/` }
-        : { label: `Theorems (${ordered.length})`, link: '/theorems/' };
+        : { label: 'Theorems', link: '/theorems/' };
     const next =
       idx < ordered.length - 1
         ? { label: `T${ordered[idx + 1].number}: ${ordered[idx + 1].title}`, link: `/theorems/${ordered[idx + 1].slug}/` }
-        : {
-            label: `08. Edge Cases (${MYTHS.length + WEIRD_SITUATIONS.length})`,
-            link: '/field-guide/',
-          };
+        : { label: '08. Edge Cases', link: '/field-guide/' };
 
     const imports = { widgets: new Set<string>(), board: false };
     const sectionsMdx = thm.sections
@@ -1057,12 +1045,11 @@ function generateTheoremPages(): void {
 }
 
 function generateFieldGuidePages(): void {
-  const total = MYTHS.length + WEIRD_SITUATIONS.length;
   const overviewFm = buildFrontmatter({
-    title: `Edge Cases (${total})`,
+    title: 'Edge Cases',
     description: `${MYTHS.length} common misconceptions corrected against Cinco Paus v1.10 plus ${WEIRD_SITUATIONS.length} step-by-step edge-case walkthroughs.`,
-    prev: { label: `07. Theorems (${THEOREMS.length})`, link: '/theorems/' },
-    next: { label: `Wand Effects (${EFFECTS.length})`, link: '/effects/' },
+    prev: { label: '07. Theorems', link: '/theorems/' },
+    next: { label: 'Wand Effects', link: '/effects/' },
   });
 
   const overviewImport = buildComponentImports(1, { catalogs: ['TableFilter'] });
@@ -1088,13 +1075,13 @@ function generateFieldGuidePages(): void {
       '',
       '<TableFilter client:load placeholder="Filter misconceptions and edge cases..." label="Filter Edge Cases" />',
       '',
-      `## Misconceptions (${MYTHS.length})`,
+      '## Misconceptions',
       '',
       '| Topic | Entry | Summary |',
       '| --- | --- | --- |',
       ...mythRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
       '',
-      `## Edge Cases (${WEIRD_SITUATIONS.length})`,
+      '## Edge Cases',
       '',
       '| Category | Entry | Summary |',
       '| --- | --- | --- |',
@@ -1106,7 +1093,7 @@ function generateFieldGuidePages(): void {
     const prev =
       idx > 0
         ? { label: MYTHS[idx - 1].title, link: `/field-guide/myths/${MYTHS[idx - 1].slug}/` }
-        : { label: `Edge Cases (${total})`, link: '/field-guide/' };
+        : { label: 'Edge Cases', link: '/field-guide/' };
     const next =
       idx < MYTHS.length - 1
         ? { label: MYTHS[idx + 1].title, link: `/field-guide/myths/${MYTHS[idx + 1].slug}/` }
@@ -1167,11 +1154,11 @@ function generateFieldGuidePages(): void {
               label: MYTHS[MYTHS.length - 1].title,
               link: `/field-guide/myths/${MYTHS[MYTHS.length - 1].slug}/`,
             }
-          : { label: `Edge Cases (${total})`, link: '/field-guide/' };
+          : { label: 'Edge Cases', link: '/field-guide/' };
     const next =
       idx < WEIRD_SITUATIONS.length - 1
         ? { label: WEIRD_SITUATIONS[idx + 1].title, link: `/field-guide/weird/${WEIRD_SITUATIONS[idx + 1].slug}/` }
-        : { label: `Wand Effects (${EFFECTS.length})`, link: '/effects/' };
+        : { label: 'Wand Effects', link: '/effects/' };
 
     const fm = buildFrontmatter({
       title: entry.title,
@@ -1220,14 +1207,11 @@ function generateFieldGuidePages(): void {
 
 function generateEffectPages(): void {
   const overviewFm = buildFrontmatter({
-    title: `Wand Effects (${EFFECTS.length})`,
+    title: 'Wand Effects',
     description:
       'Complete reference for all 50 Wand Effects in Cinco Paus v1.10, including reveal conditions, target scopes, sampling bans, and exact logic.',
-    prev: {
-      label: `08. Edge Cases (${MYTHS.length + WEIRD_SITUATIONS.length})`,
-      link: '/field-guide/',
-    },
-    next: { label: `Artifacts (${ARTIFACTS.length})`, link: '/artifacts/' },
+    prev: { label: '08. Edge Cases', link: '/field-guide/' },
+    next: { label: 'Artifacts', link: '/artifacts/' },
   });
 
   const overviewImport = buildComponentImports(1, { catalogs: ['TableFilter'] });
@@ -1255,7 +1239,7 @@ function generateEffectPages(): void {
         ];
       });
       return [
-        `## ${label} (${group.length})`,
+        `## ${label}`,
         '',
         '| ID | Effect | Summary |',
         '| --- | --- | --- |',
@@ -1271,7 +1255,7 @@ function generateEffectPages(): void {
       '',
       overviewImport,
       '',
-      `Every Wand holds five sequential Effects sampled from this catalog of ${EFFECTS.length}, organized into six functional groups. Select any Effect to inspect its reveal condition, ban constraints, and exact engine logic.`,
+      `Every Wand holds five sequential Effects sampled from the ${EFFECTS.length} official Effects (\`#0\` through \`#49\`), organized below into six editorial categories for browsing. Select any Effect to inspect its reveal condition, ban constraints, and exact engine logic.`,
       '',
       '<TableFilter client:load placeholder="Filter by name, #id, or Portuguese..." label="Filter Wand Effects" />',
       '',
@@ -1283,11 +1267,11 @@ function generateEffectPages(): void {
     const prev =
       idx > 0
         ? { label: `#${EFFECTS[idx - 1].id} ${EFFECTS[idx - 1].nameEn}`, link: `/effects/${EFFECTS[idx - 1].id}/` }
-        : { label: `Wand Effects (${EFFECTS.length})`, link: '/effects/' };
+        : { label: 'Wand Effects', link: '/effects/' };
     const next =
       idx < EFFECTS.length - 1
         ? { label: `#${EFFECTS[idx + 1].id} ${EFFECTS[idx + 1].nameEn}`, link: `/effects/${EFFECTS[idx + 1].id}/` }
-        : { label: `Artifacts (${ARTIFACTS.length})`, link: '/artifacts/' };
+        : { label: 'Artifacts', link: '/artifacts/' };
 
     const fm = buildFrontmatter({
       title: `#${eff.id} ${eff.nameEn}`,
@@ -1359,13 +1343,10 @@ function generateArtifactPages(): void {
   const totalUpgrades = ARTIFACTS.reduce((acc, a) => acc + a.upgrades.length, 0);
 
   const overviewFm = buildFrontmatter({
-    title: `Artifacts (${ARTIFACTS.length})`,
+    title: 'Artifacts',
     description: `All ${ARTIFACTS.length} run-spanning Artifacts and all ${totalUpgrades} official upgrades in Cinco Paus v1.10.`,
-    prev: { label: `Wand Effects (${EFFECTS.length})`, link: '/effects/' },
-    next: {
-      label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`,
-      link: '/animals/',
-    },
+    prev: { label: 'Wand Effects', link: '/effects/' },
+    next: { label: 'Animals', link: '/animals/' },
   });
 
   const rows = ARTIFACTS.map((art) => {
@@ -1419,14 +1400,11 @@ function generateArtifactPages(): void {
     const prev =
       idx > 0
         ? { label: `#${ARTIFACTS[idx - 1].id} ${ARTIFACTS[idx - 1].nameEn}`, link: `/artifacts/${ARTIFACTS[idx - 1].slug}/` }
-        : { label: `Artifacts (${ARTIFACTS.length})`, link: '/artifacts/' };
+        : { label: 'Artifacts', link: '/artifacts/' };
     const next =
       idx < ARTIFACTS.length - 1
         ? { label: `#${ARTIFACTS[idx + 1].id} ${ARTIFACTS[idx + 1].nameEn}`, link: `/artifacts/${ARTIFACTS[idx + 1].slug}/` }
-        : {
-            label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`,
-            link: '/animals/',
-          };
+        : { label: 'Animals', link: '/animals/' };
 
     const sfxUrl = ASSETS.hasAudio ? ASSETS.sounds.artifacts[String(art.id)] : undefined;
     const importLines = sfxUrl ? buildComponentImports(1, { sound: true }) : '';
@@ -1508,7 +1486,7 @@ function generateArtifactPages(): void {
         '',
         renderCodeFence(art.pseudocode, 'Exact v1.10 Engine Pseudocode'),
         '',
-        `## Upgrades (${art.upgrades.length})`,
+        '## Upgrades',
         '',
         upgradesMdx,
         '',
@@ -1527,11 +1505,11 @@ function generateArtifactPages(): void {
 
 function generateAnimalPages(): void {
   const overviewFm = buildFrontmatter({
-    title: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`,
+    title: 'Animals',
     description:
       'The Wizard, the Scarecrow, all five Animal species with official spawn tables, and all twenty Streak Animal upgrades.',
-    prev: { label: `Artifacts (${ARTIFACTS.length})`, link: '/artifacts/' },
-    next: { label: `Items (${ITEMS.length})`, link: '/items/' },
+    prev: { label: 'Artifacts', link: '/artifacts/' },
+    next: { label: 'Items', link: '/items/' },
   });
 
   const overviewImport = buildComponentImports(1, { catalogs: ['TableFilter'] });
@@ -1593,19 +1571,19 @@ function generateAnimalPages(): void {
       '',
       '<TableFilter client:load placeholder="Filter actors, wands, or traits..." label="Filter Animals and Upgrades" />',
       '',
-      `## Actors (${ANIMALS.length})`,
+      '## Actors',
       '',
       '| Actor | Role | Max Health | Behavior Summary |',
       '| --- | --- | --- | --- |',
       ...actorRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} |`),
       '',
-      `## Streak Wands (${streakWands.length})`,
+      '## Streak Wands',
       '',
       '| ID | Upgrade | Threat | Summary |',
       '| --- | --- | --- | --- |',
       ...renderUpgradeRows(streakWands).map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} |`),
       '',
-      `## Streak Traits (${streakTraits.length})`,
+      '## Streak Traits',
       '',
       '| ID | Upgrade | Threat | Summary |',
       '| --- | --- | --- | --- |',
@@ -1617,7 +1595,7 @@ function generateAnimalPages(): void {
     const prev =
       idx > 0
         ? { label: ANIMALS[idx - 1].nameEn, link: `/animals/${ANIMALS[idx - 1].slug}/` }
-        : { label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`, link: '/animals/' };
+        : { label: 'Animals', link: '/animals/' };
     const next =
       idx < ANIMALS.length - 1
         ? { label: ANIMALS[idx + 1].nameEn, link: `/animals/${ANIMALS[idx + 1].slug}/` }
@@ -1626,7 +1604,7 @@ function generateAnimalPages(): void {
               label: `#${STREAK_UPGRADES[0].id} ${STREAK_UPGRADES[0].nameEn}`,
               link: `/animals/upgrades/${STREAK_UPGRADES[0].id}/`,
             }
-          : { label: `Items (${ITEMS.length})`, link: '/items/' };
+          : { label: 'Items', link: '/items/' };
 
     const hitSfx =
       ASSETS.hasAudio && animal.animalId !== null
@@ -1739,14 +1717,14 @@ function generateAnimalPages(): void {
             label: `#${STREAK_UPGRADES[idx - 1].id} ${cleanName(STREAK_UPGRADES[idx - 1].nameEn)}`,
             link: `/animals/upgrades/${STREAK_UPGRADES[idx - 1].id}/`,
           }
-        : { label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`, link: '/animals/' };
+        : { label: 'Animals', link: '/animals/' };
     const next =
       idx < STREAK_UPGRADES.length - 1
         ? {
             label: `#${STREAK_UPGRADES[idx + 1].id} ${cleanName(STREAK_UPGRADES[idx + 1].nameEn)}`,
             link: `/animals/upgrades/${STREAK_UPGRADES[idx + 1].id}/`,
           }
-        : { label: `Items (${ITEMS.length})`, link: '/items/' };
+        : { label: 'Items', link: '/items/' };
 
     const fm = buildFrontmatter({
       title: `#${upg.id} ${cleanName(upg.nameEn)}`,
@@ -1809,13 +1787,10 @@ function generateAnimalPages(): void {
 
 function generateItemPages(): void {
   const overviewFm = buildFrontmatter({
-    title: `Items (${ITEMS.length})`,
+    title: 'Items',
     description:
       'Floor pickup rules for the Key and the four official Treasures, plus all four 5-Gem and Secret Room choice modals.',
-    prev: {
-      label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`,
-      link: '/animals/',
-    },
+    prev: { label: 'Animals', link: '/animals/' },
     next: false,
   });
 
@@ -1897,7 +1872,7 @@ function generateItemPages(): void {
       '',
       'Five floor pickups — one non-Treasure Key and four official Treasures — alongside the four choice modals triggered by 5 Gems or the Secret Room.',
       '',
-      `## Floor Items (${ITEMS.length})`,
+      '## Floor Items',
       '',
       '| Item | Portuguese | Class | Score | Immediate Effect |',
       '| --- | --- | --- | --- | --- |',
@@ -1907,7 +1882,7 @@ function generateItemPages(): void {
         'Only **Gem**, **Potion**, **Book**, and **Chest** are official *Treasures* (*tesouros*). The **Key** is a floor Item, not a Treasure — it is never drawn from `zone_deck` or `extra_deck`, never counts against the 10-Treasure Zone cap, and is skipped by Wand Effect #35 (*Collection*).',
       ]),
       '',
-      `## Modals (${MODALS.length})`,
+      '## Modals',
       '',
       modalsMdx,
     ].join('\n'),
@@ -1917,7 +1892,7 @@ function generateItemPages(): void {
     const prev =
       idx > 0
         ? { label: ITEMS[idx - 1].nameEn, link: `/items/${ITEMS[idx - 1].slug}/` }
-        : { label: `Items (${ITEMS.length})`, link: '/items/' };
+        : { label: 'Items', link: '/items/' };
     const next =
       idx < ITEMS.length - 1
         ? { label: ITEMS[idx + 1].nameEn, link: `/items/${ITEMS[idx + 1].slug}/` }
