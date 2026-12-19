@@ -21,7 +21,7 @@ export const PLAYBOOK_TACTICS: readonly PlaybookTacticEntry[] = [
     headlineStat: '13.49–14.40 bits, -0.092 HP',
     whyItWorks: [
       'Scouting is a means to survival and Score, not a goal to reveal all 25 slots. You test unknown Wands only to uncover combat tools and rule out backfires efficiently, then save Charges once key roles are clear.',
-      'Over half of the 50 Wand Effects trigger and reveal only when the Beam crosses an Animal. Firing down an empty lane leaves every offensive and control Effect untested.',
+      'Over half of the 50 Wand Effects trigger and reveal only when the Beam crosses an Animal. Firing along an empty lane leaves every offensive and control Effect untested.',
       'Firing at an Animal at distance 2 or greater tests both terrain Effects and Animal-targeted Effects in one Action. Because the target is non-adjacent, a dud does not cause immediate melee damage.',
       'A dud through a non-adjacent Animal eliminates 2.77–3.05 bits of offensive Effects immediately, and a positive hit kills or disables the Foe. Across 500 procedural Zones, safe-range Animal shots dominate empty lanes on both test efficiency (EIG) and Health preserved.',
     ],
@@ -326,7 +326,7 @@ Effect::LeftRoot =>
     slug: '3hp-blind-fire-crossover-and-1hp-lizard',
     phase: 'Combat & AI',
     title: 'Blind-Fire at 3+ Health, Melee Below 3 Health',
-    rule: 'At 2+ Health, melee Shrimps, Ghosts, and Lizards, and blind-fire Frogs and Roosters; at 1 Health beside a healthy Lizard, blind-fire down an open lane instead of wall-backed.',
+    rule: 'At 2+ Health, melee Shrimps, Ghosts, and Lizards, and blind-fire Frogs and Roosters; at 1 Health beside a healthy Lizard, blind-fire along an open lane instead of wall-backed.',
     headlineStat: '3 HP flip, 62.49% at 1 HP',
     whyItWorks: [
       'Across 50,000 fresh-Wand casts per species, point-blank blind-fire versus melee exhibits an exact break-even at 3 Health.',
@@ -369,7 +369,7 @@ Effect::LeftRoot =>
     inPractice: [
       'Melee adjacent Shrimps, cornered Ghosts, and healthy Lizards whenever Wizard Health is 2 or higher.',
       'Blind-fire adjacent Frogs (3 HP) and Roosters (4 HP); at 2+ Health, prefer wall-backed angles so Exact Target (13) and Debris (2) add +0.09 expected HP.',
-      'At 1 Health beside a 2-HP Lizard, abandon melee (0%) and cast down an open lane (62.49% survival) rather than wall-backed (56.86%).',
+      'At 1 Health beside a 2-HP Lizard, abandon melee (0%) and cast along an open lane (62.49% survival) rather than wall-backed (56.86%).',
       'Treat Roosters as zero-risk Polymorph (23) targets because every other species has strictly lower Health (1–3).',
     ],
     traceIds: ['effects', 'turn_basics', 'wand_sampling'],

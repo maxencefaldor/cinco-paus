@@ -764,7 +764,7 @@ trigger = (adj_foes >= 2)
     hook: 'Casting an unknown Explosion Wand near floor Thorns removes every Thorns tile in the 3×3 square and reveals Explosion.',
     setup: [
       'Floor Thorns (Effect 33) sit in the middle of the Zone from an earlier turn.',
-      'Standing 3 tiles away, you cast an unknown Wand down an empty lane whose end tile is diagonally adjacent to one Thorns tile, with 0 Animals in the 3×3 square.',
+      'Standing 3 tiles away, you cast an unknown Wand along an empty lane whose end tile is diagonally adjacent to one Thorns tile, with 0 Animals in the 3×3 square.',
     ],
     expected:
       'Because 0 Animals and no Wizard occupy the 3×3 area around the end tile, Explosion (Effect 3) should not trigger or reveal.',

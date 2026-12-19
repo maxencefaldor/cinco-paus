@@ -285,7 +285,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
               [
                 '[[effect:0]] Attack (#0)',
                 'Beam passes through at least one Animal (Foe, Friend, or Scarecrow).',
-                'Beam travels down an empty lane with no Animals.',
+                'Beam travels along an empty lane with no Animals.',
               ],
               [
                 '[[effect:5]] Shrimp Cocktail (#5)',
@@ -329,7 +329,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
             tone: 'example',
             title: 'Reading a Dud Cast',
             paragraphs: [
-              'Suppose an unknown Wand fired East down a 3-tile lane through a full-Health Lizard to the East border does nothing. None of its five slots can be Attack, Lizard Death, Strong Right Arm, Sleep, Toxic, Polymorph, Teleport Other, Time Warp, Duplicate, Short Beam, New Shrimp (if end tile was empty), Build (if valid), or The Exit (unless already there).',
+              'Suppose an unknown Wand fired East along a 3-tile lane through a full-Health Lizard to the East border does nothing. None of its five slots can be Attack, Lizard Death, Strong Right Arm, Sleep, Toxic, Polymorph, Teleport Other, Time Warp, Duplicate, Short Beam, New Shrimp (if end tile was empty), Build (if valid), or The Exit (unless already there).',
               'Two or three dud casts across a Zone narrow down Wand contents much faster than waiting for Books.',
             ],
           },

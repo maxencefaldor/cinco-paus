@@ -71,7 +71,7 @@ export const EFFECTS: readonly EffectEntry[] = [
       'Damages Friends and Scarecrows beside the Beam, and never damages the Wizard.',
     ],
     strategy: [
-      'Fire down an empty lane parallel to approaching Foes to damage multiple targets without entering melee range.',
+      'Fire along an empty lane parallel to approaching Foes to damage multiple targets without entering melee range.',
       'With Reflection, bend a Fire Beam around a Lizard, Frog, or Rooster on an inside corner for 2 damage in one Charge.',
       'Because Fire has few pairing restrictions, it often stacks with Attack or Explosion on high-damage Wands.',
     ],
@@ -1393,7 +1393,7 @@ else if wand has Savings and wand.charges < 6:
       'Does not trigger if the final tile holds an Item or if 10 extra Treasures have already spawned in the Zone.',
     ],
     strategy: [
-      'Fire Lost Treasure down an empty lane before exiting each Zone to collect free Gems, Potions, Books, and Chests.',
+      'Fire Lost Treasure along an empty lane before exiting each Zone to collect free Gems, Potions, Books, and Chests.',
       'Combine with Energy or Recharge Lantern to approach the 10-extra-Treasure cap while monitoring the reinforcement Frog timer.',
     ],
     traceIds: ['eff_o48_36_lost_treasure'],
@@ -1581,7 +1581,7 @@ else:
       'Combined with Penetration on a clear row or column, Wrap hits all four other tiles in that line and stops directly behind the Wizard.',
     ],
     strategy: [
-      'Fire away from a pursuing Foe down an open lane to wrap behind it, or align Exact Target so the Beam stops on its tile behind you.',
+      'Fire away from a pursuing Foe along an open lane to wrap behind it, or align Exact Target so the Beam stops on its tile behind you.',
       'Watch for Left Root or Explosion on Wrap Wands, because wrapping around an open lane ends one tile behind the Wizard.',
     ],
     traceIds: ['beam_o45_wrap_full', 'beam_o45_wrap_blocked', 'beam_o51_41_adj_border', 'beam_o51_41_wrap_17'],
