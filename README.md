@@ -46,22 +46,24 @@ cargo test --release
 cargo clippy --all-targets -- -D warnings
 
 # 2. Build Python extension and run Python tests
-uv venv && uv pip install maturin numpy jax pytest
-.venv/bin/maturin develop --release
-.venv/bin/pytest -v
+uv venv
+source .venv/bin/activate
+uv pip install maturin numpy jax pytest
+maturin develop --release
+pytest -v
 
 # 3. Reproduce all quantitative theorems in docs/THEOREMS.md
-.venv/bin/python scripts/verify_theorems.py
+python scripts/verify_theorems.py
 
 # 4. Benchmark vectorized throughput
-.venv/bin/python scripts/benchmark_environment.py
+python scripts/benchmark_environment.py
 
 # 5. Run the turn tracer and Wand belief inspector CLI
-.venv/bin/python -m cinco_paus.inspector --seed 7 --steps 4
+python -m cinco_paus.inspector --seed 7 --steps 4
 
 # 6. Launch the local Astro Starlight documentation site
-.venv/bin/python scripts/extract_game_assets.py   # extracts official sprites from /Applications/CincoPaus.app (gitignored)
-cd web && pnpm install && pnpm dev                # opens http://127.0.0.1:5173
+python scripts/extract_game_assets.py   # optional: re-extract sprites or local audio from /Applications/CincoPaus.app
+cd web && pnpm install && pnpm dev      # opens http://127.0.0.1:5173
 ```
 
 ### JAX Rollout

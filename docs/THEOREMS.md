@@ -3,7 +3,7 @@
 > **Reproducibility Standard:** Every constant, probability, information-gain measurement, and mechanical rule in this document is derived directly from the bit-for-bit Rust and PyO3 v1.10 (`1.91`) simulator (`cinco-core`, verified 100% against live `CincoPaus.app` v1.10 traces in `spec/traces/*.jsonl`) and computed reproducibly by [`scripts/verify_theorems.py`](../scripts/verify_theorems.py):
 >
 > ```bash
-> .venv/bin/python scripts/verify_theorems.py
+> python scripts/verify_theorems.py
 > ```
 >
 > All terminology follows the strict v1.10 ontology (`Game`, `Zone`, `Wizard`, `Animal`, `Friend`/`Foe`, `Wand`, `Effect`, `Charge`, `Beam`, `Wall`/`Lock`, `Door`, `Item`, `Treasure`, `Artifact`, `Health`, `Action`, `Score`, `Streak`).

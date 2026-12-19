@@ -656,14 +656,13 @@ function writeDoc(relPath: string, content: string): void {
    ========================================================================== */
 
 function generateHomePage(): void {
-  const orderedChapters = [...CHAPTERS].sort((a, b) => a.order - b.order);
   const firstCodeDoc = CODE_DOCS[0];
   const totalArtifactUpgrades = ARTIFACTS.reduce((acc, a) => acc + a.upgrades.length, 0);
 
   const fm = buildFrontmatter({
-    title: 'Home',
+    title: 'Cinco Paus',
     description:
-      'Deterministic simulator, Python bindings, heuristic solver, and complete game reference for Cinco Paus v1.10.',
+      'Deterministic Rust simulator, Python bindings, lookahead solver, oracle verification suite, and game reference for Cinco Paus v1.10.',
     prev: false,
     next: firstCodeDoc
       ? {
@@ -673,122 +672,37 @@ function generateHomePage(): void {
       : false,
   });
 
-  const homeCodeDescriptions: Readonly<Record<string, string>> = {
-    'project/quickstart': 'Install the toolchain, build the workspace, run tests, and preview the docs locally.',
-    'project/architecture': 'See how the Rust crates, Python package, and game glossary fit together.',
-    'api/rust-core': 'Inspect the pure Rust simulator, turn loop, beam geometry, and trace hooks.',
-    'api/python': 'Use single-game or vectorized environments with action masks and observation arrays.',
-    'api/solver': 'Use the Bayesian wand tracker, lookahead planner, and turn inspector CLI.',
-    'api/oracle': 'Verify simulator behavior against live game saves, recorded traces, and fuzzers.',
-  };
-
-  const codeDocRows: string[][] = CODE_DOCS.map((doc) => [
-    `<span class="cp-badge">${doc.sectionGroup === 'getting-started' ? 'Start' : 'API'}</span>`,
-    `<span class="cp-nowrap">[${doc.sidebarLabel}](${withBase(`/${doc.slug}/`)})</span>`,
-    toMdxInline(homeCodeDescriptions[doc.slug] ?? doc.description, true),
-  ]);
-
-  const ruleOfFiveRows = [
-    [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.wands[0], 'Wand', 30)} **5 × 5 Wands**</span>`,
-      'Five Wands, each holding five hidden Effects drawn from a pool of 50 with exact slot and ban rules.',
-    ],
-    [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.ui.exitDoor, 'Exit Door', 30)} **5 Zones**</span>`,
-      'Five 5×5 rooms with distinct Wall densities and Animal waves, plus an optional Secret Room.',
-    ],
-    [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['1'], 'Gem', 30)} **5 Gems**</span>`,
-      'Collect 5 Gems to claim a persistent Artifact, upgrade an existing one, or take a bonus reward.',
-    ],
-    [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['0'], 'Key', 30)} **5 Keys**</span>`,
-      'Carry 5 spare Keys to a Secret Door to enter the Secret Room without advancing the Zone.',
-    ],
-    [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.wizard, 'Wizard', 30)} **5 Health**</span>`,
-      'Maximum 5 Health carried across all five Zones — every point of first-hit tempo and healing matters.',
-    ],
-  ];
-
-  const docRows: string[][] = [
-    ...orderedChapters.map((ch) => [
-      `<span class="cp-mono-val">${String(ch.order).padStart(2, '0')}</span>`,
-      `<span class="cp-nowrap">[${ch.title}](${withBase(`/guide/${ch.slug}/`)})</span>`,
-      toMdxInline(ch.summary, true),
-    ]),
-    [
-      '<span class="cp-mono-val">06</span>',
-      `<span class="cp-nowrap">[Tactics](${withBase('/playbook/')})</span>`,
-      `All ${PLAYBOOK_TACTICS.length} verified tactical rules covering scouting, combat parity, Treasure counting, Artifacts, and 50-Game Streaks.`,
-    ],
-    [
-      '<span class="cp-mono-val">07</span>',
-      `<span class="cp-nowrap">[Theorems](${withBase('/theorems/')})</span>`,
-      `All ${THEOREMS.length} exact theorems derived from 60,000+ simulated Zones, paired with interactive calculators.`,
-    ],
-    [
-      '<span class="cp-mono-val">08</span>',
-      `<span class="cp-nowrap">[Edge Cases](${withBase('/field-guide/')})</span>`,
-      `${MYTHS.length} common misconceptions corrected against v1.10 plus ${WEIRD_SITUATIONS.length} step-by-step board edge cases.`,
-    ],
-  ];
-
-  const refRows: string[][] = [
-    [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.effects['0'], 'Attack', 30)} [Wand Effects](${withBase('/effects/')})</span>`,
-      `<span class="cp-mono-val cp-nowrap">${EFFECTS.length}</span>`,
-      'Every Effect from #0 Attack to #49 The Earthquake — reveal conditions, sampling bans, target scopes, and logic.',
-    ],
-    [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.artifacts['0'], 'Haruspex', 30)} [Artifacts](${withBase('/artifacts/')})</span>`,
-      `<span class="cp-mono-val cp-nowrap">${ARTIFACTS.length}</span>`,
-      `All ${ARTIFACTS.length} persistent Artifacts and all ${totalArtifactUpgrades} upgrades, including queue order and Gem rules.`,
-    ],
-    [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.animals['4'], 'Rooster', 30)} [Animals](${withBase('/animals/')})</span>`,
-      `<span class="cp-mono-val cp-nowrap">${ANIMALS.length + STREAK_UPGRADES.length}</span>`,
-      `The Wizard, Scarecrow, all 5 Animal species with official spawn waves, and all ${STREAK_UPGRADES.length} Streak Animal upgrades.`,
-    ],
-    [
-      `<span class="cp-nowrap">${inlineImgTag(ASSETS.items['4'], 'Chest', 30)} [Items](${withBase('/items/')})</span>`,
-      `<span class="cp-mono-val cp-nowrap">${ITEMS.length}</span>`,
-      `The Key, the 4 official Treasures, and all ${MODALS.length} choice modals triggered by 5 Gems or the Secret Room.`,
-    ],
-  ];
-
   const body = [
     fm,
     '',
-    `<div class="cp-hero-logo-wrap not-content"><img src="${escAttr(withBase(ASSETS.title))}" alt="Cinco Paus" class="cp-hero-logo pixel-art" /></div>`,
+    'Cinco Paus is a turn-based tactical roguelike by Michael Brough (target version `v1.10` / `1.91`).',
     '',
-    'Cinco Paus is a turn-based tactical roguelike by Michael Brough. You play as a Wizard exploring five 5×5 Zones with five unidentified Wands, each holding five hidden Effects.',
+    'This repository contains an exact deterministic Rust simulator, Python bindings for reinforcement learning, a lookahead solver, an oracle verification suite, and a complete game guide and reference.',
     '',
-    'This project provides a deterministic simulator for Cinco Paus v1.10 (1.91), Python bindings for reinforcement learning, a heuristic solver, and a complete game reference.',
+    '## About the Game',
     '',
-    '## The Rule of Five',
+    'You play as a Wizard exploring a dungeon built around fives:',
     '',
-    '| Pillar | Rule |',
-    '| --- | --- |',
-    ...ruleOfFiveRows.map((r) => `| ${r[0]} | ${r[1]} |`),
+    `- **5 Zones:** Each Game consists of five 5×5 rooms (Zone 1 through Zone 5) with distinct Wall densities and Animal waves, plus an optional Secret Room entered with 5 spare Keys.`,
+    `- **5 Wands:** You carry 5 active Wands, each holding 5 hidden Effects drawn from a pool of ${EFFECTS.length} official Effects. An Effect stays hidden until its trigger condition happens or a Book reveals it.`,
+    `- **5 Health:** The Wizard starts with 5 Health carried across all five Zones, so every point of damage and healing persists until Zone 5 Victory.`,
+    `- **5 Animals:** Five species populate the dungeon (Shrimp, Ghost, Lizard, Frog, Rooster), gaining ${STREAK_UPGRADES.length} Streak upgrades as your win count rises.`,
+    `- **5 Items:** Five floor pickups appear on tiles (Key, Gem, Potion, Book, Chest). Four are official Treasures; Keys open purple Locks or bank toward a Secret Door.`,
+    `- **50-Game Streak:** Winning Zone 5 increments your Streak up to 50 consecutive Games. Every 5 Gems unlocks or upgrades one of ${ARTIFACTS.length} persistent Artifacts (${totalArtifactUpgrades} upgrades total).`,
     '',
-    '## Codebase',
+    '## About the Repository',
     '',
-    '| Section | Page | Scope |',
-    '| --- | --- | --- |',
-    ...codeDocRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
+    `- **\`crates/cinco-core\`:** Pure Rust simulator with zero external dependencies. Implements all v1.10 rules, Bayesian wand belief tracking, observation tensors, and lookahead search.`,
+    `- **\`crates/cinco-oracle\`:** Lossless \`.monkeystate\` save codec and parity test suite verifying the simulator bit-for-bit against recorded \`CincoPaus.app\` traces in \`spec/traces/\`.`,
+    `- **\`crates/cinco-python\` and \`python/cinco_paus\`:** Native Python bindings exposing single-game (\`Environment\`), parallel (\`VectorizedEnvironment\`), and pre-buffered JAX (\`BufferedVectorizedEnvironment\`) environments plus the \`cinco_paus.inspector\` CLI.`,
+    `- **\`spec/\` and \`docs/\`:** Formal v1.10 rules specification, official Portuguese and English game tables, recorded traces, and reproducible theorem verification scripts.`,
+    `- **\`web/\`:** This site, combining the API documentation, ${CHAPTERS.length} mechanics chapters, ${PLAYBOOK_TACTICS.length} tactical rules, ${THEOREMS.length} quantitative proofs, ${MYTHS.length + WEIRD_SITUATIONS.length} edge cases, and full game catalogs.`,
     '',
-    '## Game Guide',
+    '## Starting Points',
     '',
-    '| # | Chapter | Scope |',
-    '| --- | --- | --- |',
-    ...docRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
-    '',
-    '## Reference',
-    '',
-    '| Catalog | Entries | Contents |',
-    '| --- | --- | --- |',
-    ...refRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
+    `- [Quickstart](${withBase('/project/quickstart/')}) — install the toolchain, build Rust and Python, and run your first game.`,
+    `- [Architecture](${withBase('/project/architecture/')}) — see how the crates, Python package, and game glossary fit together.`,
+    `- [01. Turn Structure](${withBase('/guide/turn-structure/')}) — start reading the game guide.`,
   ].join('\n');
 
   writeDoc('index.mdx', body);

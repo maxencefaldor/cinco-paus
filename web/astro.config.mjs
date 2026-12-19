@@ -95,6 +95,7 @@ export default defineConfig({
           }
         : {}),
       components: {
+        PageTitle: './src/components/PageTitle.astro',
         ThemeSelect: './src/components/EmptyThemeSelect.astro',
         ThemeProvider: './src/components/ForceLightTheme.astro',
       },

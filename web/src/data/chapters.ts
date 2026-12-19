@@ -41,7 +41,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
             ],
             doors: [
               { kind: 'entrance', side: 'west', slot: 2 },
-              { kind: 'exit', side: 'south', slot: 3 },
+              { kind: 'exit', side: 'east', slot: 4 },
             ],
             walls: [
               [1, 0, 'south'],
@@ -56,7 +56,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
             legend: [
               '→ West Entrance Door beside (0, 2)',
               '[[wizard]] Wizard starting at (0, 2)',
-              '[[ui:exitDoor]] Exit Door on the South outer border below (3, 4)',
+              '[[ui:exitDoor]] Exit Door on the East outer border beside (4, 4)',
               '[[item:0]] Key on an open floor tile at (2, 1)',
               '[[item:4]] Locked Treasure at (4, 0)',
               '[[ui:lock]] Purple Locks sealing (4, 0) on West and South',

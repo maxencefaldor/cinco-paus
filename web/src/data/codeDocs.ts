@@ -79,9 +79,10 @@ cargo clippy --all-targets -- -D warnings`,
             lang: 'bash',
             caption: 'Build the Python extension',
             code: `uv venv
+source .venv/bin/activate
 uv pip install maturin numpy jax pytest
-.venv/bin/maturin develop --release
-.venv/bin/pytest -v`,
+maturin develop --release
+pytest -v`,
           },
           {
             type: 'paragraph',
@@ -154,10 +155,10 @@ println!("score={} outcome={:?}", state.score, state.outcome);`,
             lang: 'bash',
             caption: 'Benchmark CLI commands',
             code: `# Benchmark parallel simulator throughput across observation modes (2048 games)
-.venv/bin/python scripts/benchmark_environment.py
+python scripts/benchmark_environment.py
 
 # Reproduce all quantitative proofs in docs/THEOREMS.md
-.venv/bin/python scripts/verify_theorems.py`,
+python scripts/verify_theorems.py`,
           },
           {
             type: 'paragraph',
@@ -178,7 +179,7 @@ println!("score={} outcome={:?}", state.score, state.outcome);`,
             lang: 'bash',
             caption: 'Serve or build the documentation site',
             code: `# Optional: re-extract sprites or optional sound effects from /Applications/CincoPaus.app
-.venv/bin/python scripts/extract_game_assets.py
+python scripts/extract_game_assets.py
 
 # Install Node dependencies and start dev server on 127.0.0.1:5173
 pnpm --dir web install
@@ -1347,14 +1348,14 @@ print(describe_wand(environment, 0, top_k=5))
             lang: 'bash',
             caption: 'Differential fuzzer commands',
             code: `# 1. Zero-GUI validation (safe to run headless or in CI)
-.venv/bin/python scripts/differential_fuzzer.py --dry-run --suite all
+python scripts/differential_fuzzer.py --dry-run --suite all
 
 # 2. Live GUI adversarial suite against CincoPaus.app
-.venv/bin/python scripts/differential_fuzzer.py \\
+python scripts/differential_fuzzer.py \\
   --mode adversarial --suite redteam --resume
 
 # 3. Live GUI multi-turn differential games driven by the lookahead solver
-.venv/bin/python scripts/differential_fuzzer.py \\
+python scripts/differential_fuzzer.py \\
   --mode live-games --policy gofai --games 5 --max-turns 60`,
           },
         ],
@@ -1371,7 +1372,7 @@ print(describe_wand(environment, 0, top_k=5))
             type: 'code',
             lang: 'bash',
             caption: 'Recompute all theorems',
-            code: `.venv/bin/python scripts/verify_theorems.py`,
+            code: `python scripts/verify_theorems.py`,
           },
           {
             type: 'bullets',
