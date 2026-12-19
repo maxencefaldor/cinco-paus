@@ -859,6 +859,51 @@ img[src*="/ui4.png"] {
   border-color: var(--cp-accent);
 }
 
+.cp-table-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.cp-table-filter-input {
+  flex: 1 1 260px;
+  max-width: 360px;
+}
+
+.cp-table-filter-input .cp-search-input {
+  padding-right: 2rem;
+}
+
+.cp-search-clear {
+  position: absolute;
+  right: 0.45rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cp-ink-muted);
+  cursor: pointer;
+}
+
+.cp-search-clear:hover {
+  background: var(--cp-surface);
+  color: var(--cp-ink);
+}
+
+.cp-table-filter-status {
+  font-size: 0.82rem;
+  color: var(--cp-ink-muted);
+}
+
 .cp-table-scroll {
   width: 100%;
   overflow-x: auto;

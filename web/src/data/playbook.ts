@@ -1,11 +1,11 @@
 import type { PlaybookPhase, PlaybookTacticEntry } from './types';
 
 export const PLAYBOOK_PHASES: readonly PlaybookPhase[] = [
-  'Opening & Scouting',
-  'Combat & AI',
-  'Economy & Zones',
-  'Artifacts & Queue',
-  '50-Game Streak',
+  'Scouting',
+  'Combat',
+  'Economy',
+  'Artifacts',
+  'Streaks',
 ];
 
 export const PLAYBOOK_TACTICS: readonly PlaybookTacticEntry[] = [
@@ -15,9 +15,9 @@ export const PLAYBOOK_TACTICS: readonly PlaybookTacticEntry[] = [
   {
     id: 'scout-safe-range-animal',
     slug: 'scout-safe-range-animal',
-    phase: 'Opening & Scouting',
+    phase: 'Scouting',
     title: 'Blind-Scout Safe-Range Animals Over Empty Lanes',
-    rule: 'When identifying an unknown Wand, fire down a lane containing a non-adjacent Animal instead of an empty lane.',
+    rule: 'When identifying an unknown Wand, fire along a lane containing a non-adjacent Animal instead of an empty lane.',
     headlineStat: '13.49–14.40 bits, -0.092 HP',
     whyItWorks: [
       'Scouting is a means to survival and Score, not a goal to reveal all 25 slots. You test unknown Wands only to uncover combat tools and rule out backfires efficiently, then save Charges once key roles are clear.',
@@ -60,7 +60,7 @@ export const PLAYBOOK_TACTICS: readonly PlaybookTacticEntry[] = [
   {
     id: 'scout-avoid-3wall-niche',
     slug: 'scout-avoid-3wall-niche',
-    phase: 'Opening & Scouting',
+    phase: 'Scouting',
     title: 'Never Blind-Scout a 1-Tile East 3-Wall Niche',
     rule: 'On empty lanes at full 5/5 Health, fire through the center tile or into an East L-corner instead of a 1-tile three-walled niche.',
     headlineStat: '-1.27 to -1.30 bits lost',
@@ -114,7 +114,7 @@ export const PLAYBOOK_TACTICS: readonly PlaybookTacticEntry[] = [
   {
     id: 'scout-south-when-wounded',
     slug: 'scout-south-when-wounded',
-    phase: 'Opening & Scouting',
+    phase: 'Scouting',
     title: 'Pivot Empty-Lane Scouting South Below 5 Health',
     rule: 'Skip empty South and North scouts at 5/5 Health with full Charges; once Health drops below 5, make South your primary empty-lane scout.',
     headlineStat: '+0.985 bits, +0.151 HP',
@@ -156,7 +156,7 @@ export const PLAYBOOK_TACTICS: readonly PlaybookTacticEntry[] = [
   {
     id: 'deduce-k6-and-top-heavy-skew',
     slug: 'deduce-k6-and-top-heavy-skew',
-    phase: 'Opening & Scouting',
+    phase: 'Scouting',
     title: 'Collapse Slots via the K6 Economy Clique',
     rule: 'Revealing any one of the six economy Effects rules out the other five on that Wand; revealing Time Warp or Teleport Other in slot 0 rules out all direct beam killers below it.',
     headlineStat: '207 HardBans, 3.34× top-heavy',
@@ -209,7 +209,7 @@ export const PLAYBOOK_TACTICS: readonly PlaybookTacticEntry[] = [
   {
     id: 'golden-forget-terminal-slot',
     slug: 'golden-forget-terminal-slot',
-    phase: 'Opening & Scouting',
+    phase: 'Scouting',
     title: 'Check Slot 4 Before Forget-Fishing for Golden (39)',
     rule: 'Only use Forget (47) or Haruspex +2 to re-roll slots 0–3 for Golden (39) when slot 4 holds one of the 19 Golden-unlocking kill Effects (excluding Rooster Death).',
     headlineStat: '31.11% eligible, 68.89% = 0%',
@@ -257,7 +257,7 @@ for i in (y + 1)..5:
   {
     id: 'energy-self-recharge-and-last-charge-left-root',
     slug: 'energy-self-recharge-and-last-charge-left-root',
-    phase: 'Opening & Scouting',
+    phase: 'Scouting',
     title: 'Energy (18) Column Self-Recharge',
     rule: 'Fire a 1-Charge Energy Wand North in its own column to loop 1 → 0 → 1 Charges indefinitely, and fire a Left Root Wand West as your final active Charge to cancel Root completely.',
     headlineStat: '1 → 0 → 1 loop, 0% root',
@@ -324,7 +324,7 @@ Effect::LeftRoot =>
   {
     id: '3hp-blind-fire-crossover-and-1hp-lizard',
     slug: '3hp-blind-fire-crossover-and-1hp-lizard',
-    phase: 'Combat & AI',
+    phase: 'Combat',
     title: 'Blind-Fire at 3+ Health, Melee Below 3 Health',
     rule: 'At 2+ Health, melee Shrimps, Ghosts, and Lizards, and blind-fire Frogs and Roosters; at 1 Health beside a healthy Lizard, blind-fire along an open lane instead of wall-backed.',
     headlineStat: '3 HP flip, 62.49% at 1 HP',
@@ -377,7 +377,7 @@ Effect::LeftRoot =>
   {
     id: 'bipartite-parity-stall',
     slug: 'bipartite-parity-stall',
-    phase: 'Combat & AI',
+    phase: 'Combat',
     title: 'Burn One Dud Charge on Even Parity',
     rule: 'Before closing on a Lizard or Frog, check whether both actors share checkerboard color; if so, burn one dud Charge or non-Instant Artifact at graph distance 2 instead of stepping adjacent.',
     headlineStat: '1,258 / 1,258 save 1.00 HP',
@@ -438,7 +438,7 @@ Effect::LeftRoot =>
   {
     id: 'ghost-instant-kill-tools',
     slug: 'ghost-instant-kill-tools',
-    phase: 'Combat & AI',
+    phase: 'Combat',
     title: 'Kill Uncornered Ghosts with Strong Right Arm',
     rule: 'Use armed Strong Right Arm or Sleep (22) to kill awake Ghosts in open rooms, carry Strong Right Arm through Zone Exits, and remember killed corpses still block Teleport and New Shrimp on the same cast.',
     headlineStat: '0 flee, persists across Zones',
@@ -489,7 +489,7 @@ Effect::Teleport | Effect::NewShrimp =>
   {
     id: 'animais-vs-inimigos-safety',
     slug: 'animais-vs-inimigos-safety',
-    phase: 'Combat & AI',
+    phase: 'Combat',
     title: 'Keep Offensive Wands Clear of Friends or Scarecrow',
     rule: 'Assume every damaging or status Wand Effect hits your Friends and Scarecrow unless it is one of the four strictly Foe-only Effects: Password, The Mirror’s off-beam strike, Additional, or Expensive Kill.',
     headlineStat: 'Only 4 Foe-only Effects',
@@ -546,7 +546,7 @@ Effect::Teleport | Effect::NewShrimp =>
   {
     id: 'wave-bfs-ally-steering-and-phasewalls-melee',
     slug: 'wave-bfs-ally-steering-and-phasewalls-melee',
-    phase: 'Combat & AI',
+    phase: 'Combat',
     title: 'Steer Animals with Ally-Block Path Costs',
     rule: 'Use sleeping Foes (+55 cost) and awake Foes (+25 cost, +100 when adjacent) to detour pursuers, and stand directly across an inner Wall from a Phase Walls Foe because melee still requires an Open edge.',
     headlineStat: '+25 awake, +55 sleep, +100 adj',
@@ -607,7 +607,7 @@ if edge_wall(h_walls, v_walls, cur, dir) == WallKind::Open
   {
     id: 'escape-cloak-active-foe-filter-and-ghost-acted-mask',
     slug: 'escape-cloak-active-foe-filter-and-ghost-acted-mask',
-    phase: 'Combat & AI',
+    phase: 'Combat',
     title: 'Trigger Escape Cloak Only Against Active Foes',
     rule: 'Count only active open-adjacent Foes when relying on Escape Cloak (7) — never sleeping, entering, newly spawned, or Toxic-skipping Foes — and use Friends to kill any Ghost that already acted once this turn.',
     headlineStat: 'Active Foes only, max 1 flee/turn',
@@ -670,7 +670,7 @@ wakes_up = open_adjacent_to_any(
   {
     id: 'reserve-cap10-and-timewarp-overflow',
     slug: 'reserve-cap10-and-timewarp-overflow',
-    phase: 'Economy & Zones',
+    phase: 'Economy',
     title: 'Reserve the 10-Treasure Cap for Duplicate Chests',
     rule: 'When holding Duplicate (24) with a floor Chest, spend your 10-Treasure per-Zone budget copying the Chest before random drops; at 10/10, Time Warp (27) spare Roosters or Chests into the next Zone.',
     headlineStat: '2.22×–2.50×, +50 pts/Zone ceiling',
@@ -717,7 +717,7 @@ if extra_treasures_spawned < MAX_EXTRA_TREASURES
   {
     id: 'card-count-extra-deck',
     slug: 'card-count-extra-deck',
-    phase: 'Economy & Zones',
+    phase: 'Economy',
     title: 'Count the 5-Bag Deck for Guaranteed Chests',
     rule: 'Count every extra Treasure drop in cycles of 5: after four non-Chests in a bag, save Long Hand +12 (Riches) or Duplicate (24) for the 100% Chest on draw 5; after two Chests in one bag, stop farming that bag.',
     headlineStat: '25% → 100%, 5× lower variance',
@@ -761,7 +761,7 @@ if extra_treasures_spawned < MAX_EXTRA_TREASURES
   {
     id: 'zone4-key-sequencing',
     slug: 'zone4-key-sequencing',
-    phase: 'Economy & Zones',
+    phase: 'Economy',
     title: 'Sequence Zone 4 Casts Around Key Pickup',
     rule: 'Sequence Zone 4 around Lock collapse: cast Hidden Treasure (37) before picking up the Key while 3-wall niches peak, and cast The Pillar (38) after picking up the Key once vanishing Locks isolate Walls.',
     headlineStat: '3.98 Locks, -48.8% niches',
@@ -803,7 +803,7 @@ if extra_treasures_spawned < MAX_EXTRA_TREASURES
   {
     id: 'zone2-secret-clock',
     slug: 'zone2-secret-clock',
-    phase: 'Economy & Zones',
+    phase: 'Economy',
     title: 'Take Direct Loot Tours in Tight-Clock Rooms',
     rule: 'In Zone 2 and the Secret Room, trace Wizard → Key → Treasure → Exit on Turn 1 without speculative detours and budget explicitly for the 24-action reinforcement Frog.',
     headlineStat: '9.60% / 14.03% > 24 steps',
@@ -844,7 +844,7 @@ if extra_treasures_spawned < MAX_EXTRA_TREASURES
   {
     id: 'unlock-without-key-hoarding',
     slug: 'unlock-without-key-hoarding',
-    phase: 'Economy & Zones',
+    phase: 'Economy',
     title: 'Auto-Unlock Zones First to Bank Floor Keys',
     rule: 'Whenever you can grab, warp, or breach a locked Treasure without touching the Zone’s floor Key, do that first so auto-unlock clears all Locks and turns the floor Key into a banked Secret Room Key.',
     headlineStat: '0 → 5 banked Keys',
@@ -895,7 +895,7 @@ function collect_key():
   {
     id: 'zone3-and-late-secret-skip',
     slug: 'zone3-and-late-secret-skip',
-    phase: 'Economy & Zones',
+    phase: 'Economy',
     title: 'Rush the Zone 3 Exit When Wounded',
     rule: 'When arriving in Zone 3 wounded or low on Wands, rush the Exit (5.26 mean steps vs. 17.36 full tour); in Games 40–50 once all 5 Artifacts are maxed (20/20), skip risky Secret Rooms.',
     headlineStat: '5.26 vs. 17.36 steps, 0 Roosters',
@@ -932,7 +932,7 @@ function collect_key():
   {
     id: 'mushrooms-treasure-engines',
     slug: 'mushrooms-treasure-engines',
-    phase: 'Artifacts & Queue',
+    phase: 'Artifacts',
     title: 'Overshoot the 10-Treasure Cap with Mushrooms +53',
     rule: 'Build a Zone to 7–9/10 extra Treasures before activating Mushrooms +53 (Treasure of Five) to overshoot up to 14/10; stand adjacent to one Animal with +54/+55 to heal the Wizard and spawn 2 Treasures simultaneously.',
     headlineStat: '9 → 14 cap, +11.25 EV',
@@ -1002,7 +1002,7 @@ if has_upgrade(53) && hit_len >= 5:
   {
     id: 'trashrod-77-deterministic',
     slug: 'trashrod-77-deterministic',
-    phase: 'Artifacts & Queue',
+    phase: 'Artifacts',
     title: 'Build a 2-Artifact Discard Pool for Trash Rod +77',
     rule: 'Before activating Trash Rod +77 (Expensive Recycle) with at least 1 Gem, spend only your two highest-value Artifacts so the random second recycle becomes 100% deterministic.',
     headlineStat: '100% deterministic, +3.50 to +10.25 pts/Gem',
@@ -1053,7 +1053,7 @@ if has_upgrade(77) && gems > 0:
   {
     id: 'longhand-upgrade-triad',
     slug: 'longhand-upgrade-triad',
-    phase: 'Artifacts & Queue',
+    phase: 'Artifacts',
     title: 'Maximize Long Hand’s Core Upgrade Suite',
     rule: 'Target Roosters standing on floor Items with Long Hand +8 to collect both Items, fire +9 (Drunkenness) freely for a Wizard-only full heal to 5/5 Health, and target any Book with +10 (Deep Study) to reveal all 5 slots of one Wand.',
     headlineStat: '2 items, 5/5 Wizard heal, 5-slot Book',
@@ -1096,7 +1096,7 @@ if has_upgrade(77) && gems > 0:
   {
     id: 'scarecrow-45-diagonal-hazard',
     slug: 'scarecrow-45-diagonal-hazard',
-    phase: 'Artifacts & Queue',
+    phase: 'Artifacts',
     title: 'Keep a 2-Tile Cushion from Dying Scarecrow +45',
     rule: 'Stay at Chebyshev distance ≥ 2 (including diagonals) when a Scarecrow +45 (Explosion) is near death, and draft Upgrade +47 (Retaliation) only against hostile Streak Wands — never melee.',
     headlineStat: '3×3 Moore blast, Wand-only +47',
@@ -1159,7 +1159,7 @@ if has_upgrade(77) && gems > 0:
   {
     id: 'lantern-free-savings-radar',
     slug: 'lantern-free-savings-radar',
-    phase: 'Artifacts & Queue',
+    phase: 'Artifacts',
     title: 'Use Recharge Lantern as a Free Savings (34) Radar',
     rule: 'When Recharge Lantern (2) sits at the front of your queue, inspect which charged Wands accept targeting: every highlighted 1–5 Charge Wand carries Savings (34), and firing Recharge Lantern reveals Savings on every charged Savings Wand in hand.',
     headlineStat: '0 < charges < 6 revealed, cap = 6',
@@ -1209,7 +1209,7 @@ for w in wands[0..5]:
   {
     id: 'artifact-queue-control-and-personal-wand-recharge',
     slug: 'artifact-queue-control-and-personal-wand-recharge',
-    phase: 'Artifacts & Queue',
+    phase: 'Artifacts',
     title: 'Control Queue Order with the Four Engine Laws',
     rule: 'Because Artifacts cannot be manually reordered, control queue order through the 4 exact engine mechanisms — including drafting Poupança (#68–71) for a discarded Personal Wand to recharge it and jump it straight to active[0].',
     headlineStat: '4 exact laws, 0/27 front Trash Rod',
@@ -1279,7 +1279,7 @@ if active.len >= 2 && active[0].kind == TrashRod:
   {
     id: 'streak-species-weighting',
     slug: 'streak-species-weighting',
-    phase: '50-Game Streak',
+    phase: 'Streaks',
     title: 'Weight Early-Zone Species Upgrades 3.75× Higher',
     rule: 'Shape your Artifact draft, Drain (25) usage, and defensive counters around Streak upgrades on Shrimps and Lizards rather than Roosters.',
     headlineStat: '7.50 vs. 2.00 / Game, 3.75×',
@@ -1321,7 +1321,7 @@ if active.len >= 2 && active[0].kind == TrashRod:
   {
     id: 'streak-step-adjacent-suppress-wand',
     slug: 'streak-step-adjacent-suppress-wand',
-    phase: '50-Game Streak',
+    phase: 'Streaks',
     title: 'Step Open-Adjacent to Suppress Animal Wands',
     rule: 'Against high-impact Streak Wands (Wand Sleep, Wand Discard Artifact, Wand Forget, Wand Teleport), step open-adjacent to the Foe or drop a Scarecrow open-adjacent instead of kiting in line of sight.',
     headlineStat: '0 draws, Open edges only',
@@ -1377,7 +1377,7 @@ if adj_melee:
   {
     id: 'streak-eatcorpses-bait',
     slug: 'streak-eatcorpses-bait',
-    phase: '50-Game Streak',
+    phase: 'Streaks',
     title: 'Cancel Melee with Eat Corpses (12) Blood Bait',
     rule: 'When fighting an injured Eat Corpses (12) Frog or Rooster, leave blood directly beneath it before stepping adjacent so it spends its turn eating blood instead of attacking.',
     headlineStat: 'Pre-melee, 0 RNG draws',
@@ -1431,7 +1431,7 @@ if actor_has_trait(actor, EatCorpses)
   {
     id: 'streak-wizard-toxic-universal-cure',
     slug: 'streak-wizard-toxic-universal-cure',
-    phase: '50-Game Streak',
+    phase: 'Streaks',
     title: 'Cure Wizard Toxic with Any Heal at 5/5 Health',
     rule: 'Do not panic-spend a Potion for Wizard Toxic: it ticks only every 10 Actions, and every unconditional Wizard heal (Artifact Heals, Mushrooms +54, Long Hand +9, or Foe Wand Heal) cures it even at 5/5 Health.',
     headlineStat: '10-action tick, any heal cures',
@@ -1471,7 +1471,7 @@ if actor_has_trait(actor, EatCorpses)
   {
     id: 'streak-zone5-smuggling',
     slug: 'streak-zone5-smuggling',
-    phase: '50-Game Streak',
+    phase: 'Streaks',
     title: 'Smuggle Valuables Across Zone 5 Victory',
     rule: 'Before stepping through Zone 5’s Exit Door, Time Warp (27) spare Chests or charmed Friends into Game k+1 Zone 1, keep Scarecrow +44 alive, and kill every hostile Follow Next Zone (19) Foe.',
     headlineStat: 'Zone 5 → Game k+1 Zone 1',
@@ -1507,7 +1507,7 @@ if actor_has_trait(actor, EatCorpses)
   {
     id: 'pass0-friendly-fire-and-toxic-cancel',
     slug: 'pass0-friendly-fire-and-toxic-cancel',
-    phase: '50-Game Streak',
+    phase: 'Streaks',
     title: 'Cancel Pass-0 Animal Wands with Turn-5 Toxic',
     rule: 'Use a poisoned Foe’s 5th-turn Toxic tick to cancel both its Pass-0 Wand and movement, line up intervening Foes for Hostile friendly fire, and guard against Hostile 2-pass Wand Teleport combos.',
     headlineStat: 'Hostiles: 2 passes; Friends: 1',

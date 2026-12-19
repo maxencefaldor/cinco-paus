@@ -242,7 +242,7 @@ for each tile in beam.tiles:
     nameEn: 'Mask',
     textPt: 'A Fantasma é tua amiga.',
     textEn: 'The Ghost is your friend.',
-    category: 'Control & Status',
+    category: 'Status',
     targetScope: 'Foes Only (inimigos)',
     summary:
       'Converts every hostile Ghost along the Beam into a permanent Friend that attacks Foes.',
@@ -554,7 +554,7 @@ if end exists and non-Wizard actor stands on end:
     nameEn: 'New Shrimp',
     textPt: 'Faz um Camarão.',
     textEn: 'Creates a Shrimp.',
-    category: 'Control & Status',
+    category: 'Status',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Spawns a hostile 1-Health Shrimp on the Beam’s final tile when that tile has no living actor or fresh corpse.',
@@ -589,7 +589,7 @@ if end exists and no actor or fresh corpse on end:
     nameEn: 'Earth Heal',
     textPt: 'Toca fundo: Cura o Bruxo.',
     textEn: 'Hits bottom wall: Heals the Wizard.',
-    category: 'Defense & Utility',
+    category: 'Utility',
     targetScope: 'Wizard',
     summary:
       'When the Beam touches the South outer border and Wizard Health is below 5, restores 1 Health and cures Wizard Toxic.',
@@ -623,7 +623,7 @@ if end exists and no actor or fresh corpse on end:
     nameEn: 'Strong Right Arm',
     textPt: 'Toca direita: Aumente seu próximo ataque.',
     textEn: 'Hits right wall: Strengthens your next attack.',
-    category: 'Defense & Utility',
+    category: 'Utility',
     targetScope: 'Wizard',
     summary:
       'When the Beam touches the East outer border, empowers the Wizard’s next melee strike to kill any Animal, including an awake Ghost.',
@@ -657,7 +657,7 @@ if end exists and no actor or fresh corpse on end:
     nameEn: 'Energy',
     textPt: 'Toca teto: Recarrega a varinha lá.',
     textEn: 'Hits top wall: Recharges the wand there.',
-    category: 'Economy & Wand Meta',
+    category: 'Economy',
     targetScope: 'Wands & Charges',
     summary:
       'When the Beam touches the North outer border, adds +1 Charge to the active Wand above that column, including the cast Wand itself.',
@@ -697,7 +697,7 @@ if end exists and no actor or fresh corpse on end:
     nameEn: 'Left Root',
     textPt: 'Toca esquerda: Não moves até usar varinha.',
     textEn: 'Hits left wall: You cannot move until you use a wand.',
-    category: 'Control & Status',
+    category: 'Status',
     targetScope: 'Wizard',
     summary:
       'When the Beam touches the West outer border and at least one active Wand still has a Charge, disables movement until you cast any Wand.',
@@ -731,7 +731,7 @@ if end exists and no actor or fresh corpse on end:
     nameEn: 'Teleport',
     textPt: 'Teletransporte o Bruxo para o fim.',
     textEn: 'Teleports the Wizard to the end.',
-    category: 'Movement & Terrain',
+    category: 'Terrain',
     targetScope: 'Wizard',
     summary:
       'Moves the Wizard to the Beam’s final tile if that tile was unoccupied before the cast, collecting any floor Item and triggering any Thorns there.',
@@ -771,7 +771,7 @@ if end exists and end was empty before cast
     nameEn: 'Teleport Other',
     textPt: 'Mova coisas para outros lugares.',
     textEn: 'Moves things to other places.',
-    category: 'Movement & Terrain',
+    category: 'Terrain',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Teleports every Animal, Scarecrow, and floor Item along the Beam to random unoccupied tiles outside the Beam and not adjacent to the Wizard.',
@@ -813,7 +813,7 @@ for each floor Item along beam (in beam order):
     nameEn: 'Sleep',
     textPt: 'Impede os animais.',
     textEn: 'Immobilizes animals.',
-    category: 'Control & Status',
+    category: 'Status',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Puts every awake Animal and Scarecrow along the Beam to sleep, skipping their turns until woken by proximity or a melee hit.',
@@ -849,7 +849,7 @@ for each floor Item along beam (in beam order):
     nameEn: 'Polymorph',
     textPt: 'Muda as coisas para outros tipos.',
     textEn: 'Changes things into other types.',
-    category: 'Control & Status',
+    category: 'Status',
     targetScope: 'Animals, Scarecrow & Floor Items',
     summary:
       'Transforms every non-Wizard actor (Animals and Scarecrows) along the Beam into a different Animal species (preserving damage taken) and every floor Item into a different Item, including Keys.',
@@ -895,7 +895,7 @@ for each floor Item along beam:
     nameEn: 'Duplicate',
     textPt: 'Copia as coisas.',
     textEn: 'Copies things.',
-    category: 'Economy & Wand Meta',
+    category: 'Economy',
     targetScope: 'Animals, Scarecrow & Floor Items',
     summary:
       'Copies every Animal, Scarecrow, and floor Item along the Beam onto an open neighboring tile perpendicular to the Beam.',
@@ -942,7 +942,7 @@ for each floor Item on beam (with local beam dir d):
     nameEn: 'Drain',
     textPt: 'Remova as melhorias dos animais.',
     textEn: 'Removes upgrades from animals.',
-    category: 'Control & Status',
+    category: 'Status',
     targetScope: 'Animals Only (skips Scarecrow)',
     summary:
       'Removes all active Streak Wand and Trait upgrades from every upgraded Animal along the Beam. Appears only in Streak Games with upgraded Animals.',
@@ -978,7 +978,7 @@ for each floor Item on beam (with local beam dir d):
     nameEn: 'Toxic',
     textPt: 'Bate um animal cada cinco ações.',
     textEn: 'Hits an animal every five actions.',
-    category: 'Control & Status',
+    category: 'Status',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Poisons every non-poisoned Animal and Scarecrow along the Beam so they take 1 damage and skip their turn every 5th turn, even while asleep.',
@@ -1023,7 +1023,7 @@ else:
     nameEn: 'Time Warp',
     textPt: 'Mova coisas para próxima zona.',
     textEn: 'Moves things to the next zone.',
-    category: 'Movement & Terrain',
+    category: 'Terrain',
     targetScope: 'All Animals (Foes, Friends & Scarecrow)',
     summary:
       'Removes every Animal, Scarecrow, and floor Item along the Beam from the current Zone and places them in the next Zone (or Zone 1 of the next Game after Zone 5).',
@@ -1146,7 +1146,7 @@ if cands is non-empty:
     nameEn: 'Build',
     textPt: 'Cria uma parede se não separa.',
     textEn: 'Creates a wall if it does not split the room.',
-    category: 'Movement & Terrain',
+    category: 'Terrain',
     targetScope: 'Terrain & Doors',
     summary:
       'Places a permanent inner Wall directly in front of the Wizard in the cast direction, provided doing so does not reduce the Wizard’s reachable tiles.',
@@ -1183,7 +1183,7 @@ if edge is Open:
     nameEn: 'Demolition',
     textPt: 'Destrói a parede.',
     textEn: 'Destroys the wall.',
-    category: 'Movement & Terrain',
+    category: 'Terrain',
     targetScope: 'Terrain & Doors',
     summary:
       'Destroys every inner Wall that the Beam stops against, pierces via Penetration, or bounces off via Reflection. Never destroys outer borders or purple Locks.',
@@ -1219,7 +1219,7 @@ if edge is Open:
     nameEn: 'The Exit',
     textPt: 'Mova a porta aqui.',
     textEn: 'Moves the door here.',
-    category: 'Movement & Terrain',
+    category: 'Terrain',
     targetScope: 'Terrain & Doors',
     summary:
       'When the Beam touches an outer border edge anywhere along its path (including Reflection or Wrap), moves the Zone’s Exit Door to the last outer border touched.',
@@ -1255,7 +1255,7 @@ if edge is Open:
     nameEn: 'Thorns',
     textPt: 'Faz espinhos em espaços sem paredes.',
     textEn: 'Creates thorns in spaces with no walls.',
-    category: 'Movement & Terrain',
+    category: 'Terrain',
     targetScope: 'Terrain & Doors',
     summary:
       'Places floor Thorns on every unoccupied Beam tile that has all four edges open. Any actor entering Thorns takes 1 damage and clears them.',
@@ -1294,7 +1294,7 @@ deal 1 dmg to actor (if non-Wizard dies, trigger source Golden)`,
     nameEn: 'Savings',
     textPt: 'Essa varinha pode acomodar cargas adicionais.',
     textEn: 'This wand can hold additional charges.',
-    category: 'Economy & Wand Meta',
+    category: 'Economy',
     targetScope: 'Wands & Charges',
     summary:
       'Passive. Allows this Wand to store up to 6 Charges instead of capping at 1 when recharged by Zone Exits, Energy, or Recharge Lantern.',
@@ -1330,7 +1330,7 @@ else if wand has Savings and wand.charges < 6:
     nameEn: 'Collection',
     textPt: 'Toma o tesouro.',
     textEn: 'Takes the treasure.',
-    category: 'Economy & Wand Meta',
+    category: 'Economy',
     targetScope: 'Items & Economy',
     summary:
       'Immediately collects every floor Item along the Beam, including Keys, Gems, Potions, Books, and Chests.',
@@ -1366,7 +1366,7 @@ else if wand has Savings and wand.charges < 6:
     nameEn: 'Lost Treasure',
     textPt: 'Se o raio não toca animais, faz tesouro.',
     textEn: 'If the beam touches no animals, creates treasure.',
-    category: 'Economy & Wand Meta',
+    category: 'Economy',
     targetScope: 'Items & Economy',
     summary:
       'Spawns one extra Treasure on the Beam’s final tile if zero Animals or Scarecrows stood on the Beam before the cast.',
@@ -1404,7 +1404,7 @@ else if wand has Savings and wand.charges < 6:
     nameEn: 'Hidden Treasure',
     textPt: 'Com três paredes, faz tesouro.',
     textEn: 'With three walls, creates treasure.',
-    category: 'Economy & Wand Meta',
+    category: 'Economy',
     targetScope: 'Items & Economy',
     summary:
       'Spawns an extra Treasure on every item-free Beam tile bordered on exactly three sides by Walls, Locks, or outer borders.',
@@ -1442,7 +1442,7 @@ else if wand has Savings and wand.charges < 6:
     nameEn: 'The Pillar',
     textPt: 'Faz tesouro atrás da parede isolada.',
     textEn: 'Creates treasure behind an isolated wall.',
-    category: 'Economy & Wand Meta',
+    category: 'Economy',
     targetScope: 'Items & Economy',
     summary:
       'Spawns an extra Treasure behind every isolated inner Wall segment struck, pierced, or bounced off by the Beam.',
@@ -1479,7 +1479,7 @@ for each step i along beam:
     nameEn: 'Golden',
     textPt: 'Quando um animal morre, faz tesouro.',
     textEn: 'When an animal dies, creates treasure.',
-    category: 'Economy & Wand Meta',
+    category: 'Economy',
     targetScope: 'Items & Economy',
     summary:
       'Passive. Every Animal or Scarecrow killed by this Wand (including delayed kills from its Thorns or Toxic) drops an extra Treasure on its tile.',
@@ -1671,7 +1671,7 @@ if non-Wizard actor stands on current tile:
     nameEn: 'Instant',
     textPt: 'Move de novo.',
     textEn: 'Move again.',
-    category: 'Defense & Utility',
+    category: 'Utility',
     targetScope: 'Wizard',
     summary:
       'Passive. When at least one non-Scarecrow Animal would act on this turn after casting, skips the Animal phase, Wizard Toxic tick, and reinforcement timer so you act again immediately.',
@@ -1710,7 +1710,7 @@ if this Wand has Instant and any non-Scarecrow Animal
     nameEn: 'Protect',
     textPt: 'Reflete ataques na próxima ação.',
     textEn: 'Reflects attacks on the next action.',
-    category: 'Defense & Utility',
+    category: 'Utility',
     targetScope: 'Wizard',
     summary:
       'Passive. Shields the Wizard during the next Animal phase, preventing adjacent melee damage and reflecting that melee damage back onto every attacker.',
@@ -1753,7 +1753,7 @@ after Animal phase:
     nameEn: 'Identify',
     textPt: 'Revela o efeito pela posição do Bruxo.',
     textEn: "Reveals the effect at the Wizard's position.",
-    category: 'Economy & Wand Meta',
+    category: 'Economy',
     targetScope: 'Wands & Charges',
     summary:
       'Reveals the hidden active Wand Effect slot matching the Wizard’s current board tile (column selects Wand 1–5, row selects slot 1–5).',
@@ -1789,7 +1789,7 @@ if active_wand[col].slot[row] is not revealed:
     nameEn: 'Forget',
     textPt: 'Muda o efeito pela posição do Bruxo.',
     textEn: "Changes the effect at the Wizard's position.",
-    category: 'Economy & Wand Meta',
+    category: 'Economy',
     targetScope: 'Wands & Charges',
     summary:
       'Makes the Wizard forget a revealed active Wand Effect slot matching the Wizard’s current board tile, replacing it with a newly rolled hidden Effect.',

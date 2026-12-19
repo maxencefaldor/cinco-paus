@@ -1,10 +1,10 @@
 export type EffectCategory =
   | 'Offense'
-  | 'Control & Status'
-  | 'Movement & Terrain'
-  | 'Defense & Utility'
+  | 'Status'
+  | 'Terrain'
+  | 'Utility'
   | 'Beam Modifier'
-  | 'Economy & Wand Meta';
+  | 'Economy';
 
 export type EffectTargetScope =
   | 'All Animals (Foes, Friends & Scarecrow)'
@@ -183,7 +183,7 @@ export interface MythEntry {
 export interface WeirdSituationEntry {
   readonly id: string;
   readonly slug: string;
-  readonly category: 'Beams & Effects' | 'Combat & AI' | 'Artifacts' | 'Locks & Economy' | 'Zones & Carryover';
+  readonly category: 'Beams' | 'Combat' | 'Artifacts' | 'Economy' | 'Zones';
   readonly title: string;
   /** One-sentence hook for the clean index list. */
   readonly hook: string;
@@ -247,11 +247,11 @@ export type ChapterBlock =
     };
 
 export type PlaybookPhase =
-  | 'Opening & Scouting'
-  | 'Combat & AI'
-  | 'Economy & Zones'
-  | 'Artifacts & Queue'
-  | '50-Game Streak';
+  | 'Scouting'
+  | 'Combat'
+  | 'Economy'
+  | 'Artifacts'
+  | 'Streaks';
 
 export interface PlaybookTacticEntry {
   readonly id: string;

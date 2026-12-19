@@ -8,10 +8,10 @@ import { ARTIFACTS } from '../src/data/artifacts';
 import { ANIMALS, STREAK_UPGRADES } from '../src/data/animals';
 import { ITEMS, MODALS } from '../src/data/items';
 import { MYTHS, WEIRD_SITUATIONS } from '../src/data/fieldGuide';
-import { PLAYBOOK_TACTICS } from '../src/data/playbook';
+import { PLAYBOOK_PHASES, PLAYBOOK_TACTICS } from '../src/data/playbook';
 import { THEOREMS } from '../src/data/theorems';
 import spriteMapRaw from '../src/data/sprite_map.json';
-import type { ChapterBlock, SpriteMap } from '../src/data/types';
+import type { ChapterBlock, EffectCategory, SpriteMap, StreakUpgradeEntry } from '../src/data/types';
 import { generateCleanRoomAssets, type CleanAssetManifest } from './clean_icons';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -871,10 +871,26 @@ function generatePlaybookPages(): void {
         }
       : false,
     next: { label: `07. Theorems (${THEOREMS.length})`, link: '/theorems/' },
-    tableOfContents: false,
   });
 
-  const overviewImport = buildComponentImports(1, { catalogs: ['PlaybookCatalog'] });
+  const overviewImport = buildComponentImports(1, { catalogs: ['TableFilter'] });
+  const numberedTactics = PLAYBOOK_TACTICS.map((tactic, idx) => ({ tactic, num: idx + 1 }));
+  const phaseSections = PLAYBOOK_PHASES.map((phase) => {
+    const group = numberedTactics.filter(({ tactic }) => tactic.phase === phase);
+    const rows = group.map(({ tactic, num }) => [
+      `<span class="cp-mono-val cp-nowrap">${String(num).padStart(2, '0')}</span>`,
+      `[${tactic.title}](${withBase(`/playbook/${tactic.slug}/`)})<span class="cp-pt-line"><span class="cp-mono-val">${escHtmlText(tactic.headlineStat)}</span></span>`,
+      toMdxInline(tactic.rule, true),
+    ]);
+    return [
+      `## ${phase} (${group.length})`,
+      '',
+      '| # | Tactic | Core Rule |',
+      '| --- | --- | --- |',
+      ...rows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
+    ].join('\n');
+  }).join('\n\n');
+
   writeDoc(
     'playbook/index.mdx',
     [
@@ -882,9 +898,11 @@ function generatePlaybookPages(): void {
       '',
       overviewImport,
       '',
-      'Thirty empirically verified tactical rules for Cinco Paus v1.10, spanning Shannon-optimal scouting, bipartite combat parity, Treasure deck counting, Artifact queue engineering, and 50-Game Streak survival. Select any rule for its mechanical proof and checklist.',
+      'Thirty empirically verified tactical rules for Cinco Paus v1.10, organized across five gameplay phases. Select any rule for its mechanical proof and checklist.',
       '',
-      '<PlaybookCatalog client:load />',
+      '<TableFilter client:load placeholder="Filter tactics by title, number, or rule..." label="Filter Tactics" />',
+      '',
+      phaseSections,
     ].join('\n'),
   );
 
@@ -953,7 +971,6 @@ function generateTheoremPages(): void {
       label: `08. Edge Cases (${MYTHS.length + WEIRD_SITUATIONS.length})`,
       link: '/field-guide/',
     },
-    tableOfContents: false,
   });
 
   const rows = ordered.map((t) => [
@@ -968,11 +985,26 @@ function generateTheoremPages(): void {
     [
       overviewFm,
       '',
-      'Seven exact theorems derived from our bit-faithful Cinco Paus v1.10 simulator and live oracle traces. Each proof pairs formal math and exact tables with interactive tools.',
+      'Seven exact theorems derived from our bit-faithful Cinco Paus v1.10 simulator and live oracle traces. Select any theorem for its full proof, tables, and interactive widgets.',
+      '',
+      '## Summary',
       '',
       '| # | Theorem | Key Result | Summary |',
       '| --- | --- | --- | --- |',
       ...rows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} |`),
+      '',
+      '## Methodology',
+      '',
+      'Each theorem rests directly on the v1.10 rules verified against live `CincoPaus.app` execution traces in `spec/traces/`.',
+      '',
+      '- **Analytical derivations (T1, T4, T5, T7):** Computed directly from the ban-graph sampling rules, bipartite grid parity invariant, five-item Treasure bag distributions, and Streak upgrade formulas.',
+      '- **Fixed-seed simulations (T2, T3, T6):** Evaluated on the Rust simulator across large procedural samples (500 procedural Zones for T2 scouting entropy, 50,000 casts per species for T3 blind-fire crossovers, and 60,000 generated rooms for T6 Zone topology).',
+      '',
+      '## Reproduction',
+      '',
+      'Reproduce every table and constant locally against the compiled Rust engine:',
+      '',
+      renderCodeFence('source .venv/bin/activate\npython scripts/verify_theorems.py', 'Reproduce all seven theorems', 'bash'),
     ].join('\n'),
   );
 
@@ -1031,10 +1063,20 @@ function generateFieldGuidePages(): void {
     description: `${MYTHS.length} common misconceptions corrected against Cinco Paus v1.10 plus ${WEIRD_SITUATIONS.length} step-by-step edge-case walkthroughs.`,
     prev: { label: `07. Theorems (${THEOREMS.length})`, link: '/theorems/' },
     next: { label: `Wand Effects (${EFFECTS.length})`, link: '/effects/' },
-    tableOfContents: false,
   });
 
-  const overviewImport = buildComponentImports(1, { catalogs: ['FieldGuideCatalog'] });
+  const overviewImport = buildComponentImports(1, { catalogs: ['TableFilter'] });
+  const mythRows = MYTHS.map((m) => [
+    `<span class="cp-badge cp-badge-accent cp-nowrap">${escHtmlText(m.topic)}</span>`,
+    `[${toMdxInline(m.title, true)}](${withBase(`/field-guide/myths/${m.slug}/`)})`,
+    toMdxInline(m.hook, true),
+  ]);
+  const weirdRows = WEIRD_SITUATIONS.map((w) => [
+    `<span class="cp-badge cp-nowrap">${escHtmlText(w.category)}</span>`,
+    `[${toMdxInline(w.title, true)}](${withBase(`/field-guide/weird/${w.slug}/`)})`,
+    toMdxInline(w.hook, true),
+  ]);
+
   writeDoc(
     'field-guide/index.mdx',
     [
@@ -1044,7 +1086,19 @@ function generateFieldGuidePages(): void {
       '',
       `${MYTHS.length} common misconceptions and ${WEIRD_SITUATIONS.length} engine edge cases verified against Cinco Paus v1.10.`,
       '',
-      '<FieldGuideCatalog client:load />',
+      '<TableFilter client:load placeholder="Filter misconceptions and edge cases..." label="Filter Edge Cases" />',
+      '',
+      `## Misconceptions (${MYTHS.length})`,
+      '',
+      '| Topic | Entry | Summary |',
+      '| --- | --- | --- |',
+      ...mythRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
+      '',
+      `## Edge Cases (${WEIRD_SITUATIONS.length})`,
+      '',
+      '| Category | Entry | Summary |',
+      '| --- | --- | --- |',
+      ...weirdRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
     ].join('\n'),
   );
 
@@ -1174,10 +1228,42 @@ function generateEffectPages(): void {
       link: '/field-guide/',
     },
     next: { label: `Artifacts (${ARTIFACTS.length})`, link: '/artifacts/' },
-    tableOfContents: false,
   });
 
-  const overviewImport = buildComponentImports(1, { catalogs: ['EffectsCatalog'] });
+  const overviewImport = buildComponentImports(1, { catalogs: ['TableFilter'] });
+  const effectCategorySections: readonly { readonly key: EffectCategory; readonly label: string }[] = [
+    { key: 'Offense', label: 'Offense' },
+    { key: 'Status', label: 'Status' },
+    { key: 'Terrain', label: 'Terrain' },
+    { key: 'Utility', label: 'Utility' },
+    { key: 'Beam Modifier', label: 'Beam Modifiers' },
+    { key: 'Economy', label: 'Economy' },
+  ];
+
+  const categoryBlocks = effectCategorySections
+    .map(({ key, label }) => {
+      const group = EFFECTS.filter((e) => e.category === key);
+      const rows = group.map((eff) => {
+        const sprite = inlineImgTag(ASSETS.effects[String(eff.id)] ?? ASSETS.ui.emblem, eff.nameEn, 34);
+        const ptLine = !sameName(eff.nameEn, eff.namePt)
+          ? `<span class="cp-pt-line">${escHtmlText(cleanName(eff.namePt))}</span>`
+          : '';
+        return [
+          `<span class="cp-mono-val cp-nowrap">#${eff.id}</span>`,
+          `<span class="cp-nowrap">${sprite} [${eff.nameEn}](${withBase(`/effects/${eff.id}/`)})</span>${ptLine}`,
+          toMdxInline(eff.summary, true),
+        ];
+      });
+      return [
+        `## ${label} (${group.length})`,
+        '',
+        '| ID | Effect | Summary |',
+        '| --- | --- | --- |',
+        ...rows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} |`),
+      ].join('\n');
+    })
+    .join('\n\n');
+
   writeDoc(
     'effects/index.mdx',
     [
@@ -1185,9 +1271,11 @@ function generateEffectPages(): void {
       '',
       overviewImport,
       '',
-      `Every Wand holds five sequential Effects sampled from this catalog of ${EFFECTS.length}. Filter by category or search by English name, Portuguese name, or numeric ID.`,
+      `Every Wand holds five sequential Effects sampled from this catalog of ${EFFECTS.length}, organized into six functional groups. Select any Effect to inspect its reveal condition, ban constraints, and exact engine logic.`,
       '',
-      '<EffectsCatalog client:load />',
+      '<TableFilter client:load placeholder="Filter by name, #id, or Portuguese..." label="Filter Wand Effects" />',
+      '',
+      categoryBlocks,
     ].join('\n'),
   );
 
@@ -1278,7 +1366,6 @@ function generateArtifactPages(): void {
       label: `Animals (${ANIMALS.length + STREAK_UPGRADES.length})`,
       link: '/animals/',
     },
-    tableOfContents: false,
   });
 
   const rows = ARTIFACTS.map((art) => {
@@ -1307,9 +1394,24 @@ function generateArtifactPages(): void {
       '',
       `Earned by banking 5 Gems or entering the Secret Room, Artifacts persist across a Streak and queue once per Game. Select any Artifact below to inspect its exact mechanics and all ${totalUpgrades} upgrades.`,
       '',
+      '## Catalog',
+      '',
       '| ID | Artifact | Activation | Upgrades | Summary |',
       '| --- | --- | --- | --- | --- |',
       ...rows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} | ${r[4]} |`),
+      '',
+      '## Acquisition',
+      '',
+      '- **Stage 1 (0 to 4 Artifacts):** At the start of a Streak, all 10 Artifacts are shuffled into five fixed pairs. Every 5 stored Gems opens the next pair; the chosen Artifact joins your owned set permanently and the declined Artifact never reappears during that Streak.',
+      '- **Stage 2 (Upgrades):** Reaching 5 Gems with 5 owned Artifacts, or entering a Secret Room while owning at least 1 unmaxed Artifact, attaches 1 permanent upgrade. Each Artifact accepts up to 4 upgrades chosen from pairs drawn out of its 8-upgrade pool; declined upgrades are removed for the rest of the Streak.',
+      '- **Stage 3 (20 of 20 Maxed):** Once all 5 owned Artifacts hold 4 upgrades, every 5 Gems or Secret Room entry offers a three-card Treasure choice: Two Potions (+2 Health, cures Toxic, +2 Score), Two Books (reveals 2 hidden slots, +2 Score), or The Chest (+5 Score).',
+      '',
+      '## Active Queue',
+      '',
+      '- **Once-per-Game tray:** At the start of each 5-Zone Game, your owned Artifacts are shuffled into your active queue. Only the front slot (`active[0]`) can be activated or triggered passively; using an Artifact moves it to your discarded pile until the next Game.',
+      '- **Start-of-Game pin rules:** Haruspex Upgrade `#0` pins Haruspex to `active[0]`, Recharge Lantern Upgrade `#19` pins Lantern to the second-to-last slot, and Trash Rod Upgrade `#79` pins Trash Rod to the last slot. Even without `#79`, Trash Rod never starts at `active[0]` when you own 2 or more Artifacts.',
+      '- **Mid-Game insertion:** Acquiring a new Artifact from 5 Gems never disturbs `active[0]`. If your active queue is empty it enters `active[0]`; otherwise it inserts uniformly into `active[1..]`.',
+      '- **Restoration:** Trash Rod consumes itself to return any discarded Artifact back to `active[0]` (and a second discarded Artifact to `active[1]` with Upgrade `#77`).',
     ].join('\n'),
   );
 
@@ -1432,7 +1534,7 @@ function generateAnimalPages(): void {
     next: { label: `Items (${ITEMS.length})`, link: '/items/' },
   });
 
-  const overviewImport = buildComponentImports(1, { catalogs: ['StreakUpgradesCatalog'] });
+  const overviewImport = buildComponentImports(1, { catalogs: ['TableFilter'] });
 
   const actorRows = ANIMALS.map((c) => {
     const spriteSrc =
@@ -1453,6 +1555,33 @@ function generateAnimalPages(): void {
     ];
   });
 
+  const renderUpgradeRows = (list: readonly StreakUpgradeEntry[]) =>
+    list.map((upg) => {
+      const sprite = inlineImgTag(
+        ASSETS.animalUpgrades[String(upg.id)] ?? ASSETS.ui.emblem,
+        cleanName(upg.nameEn),
+        34,
+      );
+      const ptLine = !sameName(upg.nameEn, upg.namePt)
+        ? `<span class="cp-pt-line">${escHtmlText(cleanName(upg.namePt))}</span>`
+        : '';
+      const threatCls =
+        upg.threat === 'High'
+          ? 'cp-badge cp-badge-high'
+          : upg.threat === 'Medium'
+            ? 'cp-badge cp-badge-medium'
+            : 'cp-badge cp-badge-low';
+      return [
+        `<span class="cp-mono-val cp-nowrap">#${upg.id}</span>`,
+        `<span class="cp-nowrap">${sprite} [${cleanName(upg.nameEn)}](${withBase(`/animals/upgrades/${upg.id}/`)})</span>${ptLine}`,
+        `<span class="${threatCls} cp-nowrap">${escHtmlText(upg.threat)}</span>`,
+        toMdxInline(upg.summary, true),
+      ];
+    });
+
+  const streakWands = STREAK_UPGRADES.filter((u) => u.kind === 'Wand');
+  const streakTraits = STREAK_UPGRADES.filter((u) => u.kind === 'Trait');
+
   writeDoc(
     'animals/index.mdx',
     [
@@ -1462,15 +1591,25 @@ function generateAnimalPages(): void {
       '',
       `All ${ANIMALS.length} board actors — the Wizard, the Scarecrow, and the five Animal species — alongside all ${STREAK_UPGRADES.length} Streak Animal upgrades acquired across consecutive Game victories.`,
       '',
-      '## Actors',
+      '<TableFilter client:load placeholder="Filter actors, wands, or traits..." label="Filter Animals and Upgrades" />',
+      '',
+      `## Actors (${ANIMALS.length})`,
       '',
       '| Actor | Role | Max Health | Behavior Summary |',
       '| --- | --- | --- | --- |',
       ...actorRows.map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} |`),
       '',
-      `## Streak Upgrades (${STREAK_UPGRADES.length})`,
+      `## Streak Wands (${streakWands.length})`,
       '',
-      '<StreakUpgradesCatalog client:load />',
+      '| ID | Upgrade | Threat | Summary |',
+      '| --- | --- | --- | --- |',
+      ...renderUpgradeRows(streakWands).map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} |`),
+      '',
+      `## Streak Traits (${streakTraits.length})`,
+      '',
+      '| ID | Upgrade | Threat | Summary |',
+      '| --- | --- | --- | --- |',
+      ...renderUpgradeRows(streakTraits).map((r) => `| ${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} |`),
     ].join('\n'),
   );
 
@@ -1758,7 +1897,7 @@ function generateItemPages(): void {
       '',
       'Five floor pickups — one non-Treasure Key and four official Treasures — alongside the four choice modals triggered by 5 Gems or the Secret Room.',
       '',
-      '## Floor Items',
+      `## Floor Items (${ITEMS.length})`,
       '',
       '| Item | Portuguese | Class | Score | Immediate Effect |',
       '| --- | --- | --- | --- | --- |',

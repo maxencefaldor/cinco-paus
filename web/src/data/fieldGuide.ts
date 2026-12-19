@@ -4,7 +4,7 @@ export const MYTHS: readonly MythEntry[] = [
   {
     id: 'myth-01',
     slug: 'teleport-other-vs-attack-teleport-corpse-blocking',
-    topic: 'Beams & Effects',
+    topic: 'Beams',
     title: 'Teleport always fails on an initially occupied end tile',
     hook: 'Teleport Other or Time Warp above Teleport succeeds, whereas Attack above Teleport or New Shrimp fails due to corpse blocking.',
     commonBelief:
@@ -32,7 +32,7 @@ if non_wizard_at(end).is_some()
   {
     id: 'myth-02',
     slug: 'phase-walls-prefers-walls-but-melee-needs-open',
-    topic: 'Streak Upgrades',
+    topic: 'Streaks',
     title: 'Phase Walls lets Animals melee through Walls',
     hook: 'Phase Walls prefers wall-crossing pursuit routes over equal-length open paths, yet still requires an Open edge to melee.',
     commonBelief:
@@ -91,7 +91,7 @@ if PersonalWand not in active:
   {
     id: 'myth-04',
     slug: 'energy-recharges-the-very-wand-that-fired-it',
-    topic: 'Wands & Charges',
+    topic: 'Wands',
     title: 'Energy cannot recharge the Wand that fired it',
     hook: 'Casting an Energy Wand North in its own column spends its Charge in Phase 0 and recharges it back to 1 in Phase 2c.',
     commonBelief:
@@ -116,7 +116,7 @@ if let Some(col) = beam.north_hit_col:
   {
     id: 'myth-05',
     slug: 'forget-can-roll-golden-with-any-killer',
-    topic: 'Wands & Charges',
+    topic: 'Wands',
     title: 'Forget rolls Golden if any lower slot kills Animals',
     hook: 'Because the v1.10 slot check overwrites on each iteration, 68.89% of Wands have 0.00% chance of rolling Golden via Forget.',
     commonBelief:
@@ -137,7 +137,7 @@ allow_golden = (y < 4) and (slots[4] in GOLDEN_UNLOCK)
   {
     id: 'myth-06',
     slug: 'fire-radiates-from-every-beam-tile',
-    topic: 'Beams & Effects',
+    topic: 'Beams',
     title: 'Fire hits every adjacent tile around the Beam',
     hook: 'Fire checks only perpendicular open edges from empty, corpse-free beam tiles, can hit another Reflection leg, and double-hits inside L-corners.',
     commonBelief:
@@ -170,7 +170,7 @@ for dir in dirs:
   {
     id: 'myth-07',
     slug: 'sleeping-ghosts-still-flee-melee',
-    topic: 'Combat & AI',
+    topic: 'Combat',
     title: 'Sleeping Ghosts still flee when bumped in open space',
     hook: 'Sleeping Ghosts cannot flee, sleep waking is symmetric across factions, awake Ghosts stay quiet, and waking disables Ghost fleeing for that turn.',
     commonBelief:
@@ -202,7 +202,7 @@ if actor.asleep:
   {
     id: 'myth-08',
     slug: 'demolition-only-breaks-end-wall',
-    topic: 'Beams & Effects',
+    topic: 'Beams',
     title: 'Wall-hit Effects check only the final stopping wall',
     hook: 'Both Effects trigger on every struck inner wall: stopping walls, Penetration-pierced walls, Reflection bounce walls, and Build entry walls.',
     commonBelief:
@@ -232,7 +232,7 @@ if edge is inner Wall:
   {
     id: 'myth-09',
     slug: 'protect-and-instant-waste-each-other',
-    topic: 'Beams & Effects',
+    topic: 'Beams',
     title: 'Instant cancels Protect on the same Wand',
     hook: 'Instant skips the current Animal phase, and Protect remains armed until the next Animal phase runs.',
     commonBelief:
@@ -256,7 +256,7 @@ if has_instant and any_animal_can_act():
   {
     id: 'myth-10',
     slug: 'golden-only-triggers-on-instant-kills',
-    topic: 'Beams & Effects',
+    topic: 'Beams',
     title: 'Golden drops Treasure only on immediate Wand kills',
     hook: 'Floor Thorns and Toxic store their originating Wand index, triggering and revealing Golden turns later.',
     commonBelief:
@@ -279,7 +279,7 @@ if killed and has_golden and treasure_spawned:
   {
     id: 'myth-11',
     slug: 'east-three-wall-niche-is-best-scout',
-    topic: 'Scouting & Strategy',
+    topic: 'Scouting',
     title: 'East 3-wall niches are the best empty-lane scout',
     hook: 'Exact information-gain math shows a 1-tile East 3-wall niche loses over 1.2 bits versus an East L-corner.',
     commonBelief:
@@ -302,7 +302,7 @@ East 3-wall niche empty:  9.31 -  9.51 bits (blocks 3 Effects)`,
   {
     id: 'myth-12',
     slug: 'looping-around-pillar-flips-melee-parity',
-    topic: 'Combat & AI',
+    topic: 'Combat',
     title: 'Walking around a pillar flips melee parity',
     hook: 'Every 5×5 Zone is bipartite, so pure walking moves never change relative checkerboard parity.',
     commonBelief:
@@ -347,7 +347,7 @@ if gems > 0 and other_discarded_slots exist:
   {
     id: 'myth-14',
     slug: 'all-wand-effects-spare-friends',
-    topic: 'Combat & AI',
+    topic: 'Combat',
     title: 'Your Wand Effects never hit allied actors',
     hook: 'Only four Wand Effects restrict targeting to Foes; almost all other combat Effects hit Friends and Scarecrow too.',
     commonBelief:
@@ -432,7 +432,7 @@ if owned.has_upgrade(9) and item.kind == Potion:
   {
     id: 'myth-17',
     slug: 'shrimp-cocktail-kills-at-full-health',
-    topic: 'Beams & Effects',
+    topic: 'Beams',
     title: 'Shrimp Cocktail kills Shrimps at full Health',
     hook: 'At 5 Health, Shrimp Cocktail skips every Shrimp on the Beam, deals 0 damage, and stays hidden.',
     commonBelief:
@@ -455,7 +455,7 @@ if owned.has_upgrade(9) and item.kind == Potion:
   {
     id: 'myth-18',
     slug: 'left-root-always-roots-on-west-wall',
-    topic: 'Beams & Effects',
+    topic: 'Beams',
     title: 'Left Root always triggers on the West border',
     hook: 'On your final remaining active Wand Charge, Left Root refuses to root you and stays hidden.',
     commonBelief:
@@ -478,7 +478,7 @@ return false   // no root and no reveal on last active Charge`,
   {
     id: 'myth-19',
     slug: 'strong-right-arm-only-boosts-damage',
-    topic: 'Combat & AI',
+    topic: 'Combat',
     title: 'Strong Right Arm still lets awake Ghosts flee',
     hook: 'An armed Strong Right Arm bypasses Ghost fleeing to kill open-field Ghosts and persists across Zone Exits.',
     commonBelief:
@@ -502,7 +502,7 @@ return false   // no root and no reveal on last active Charge`,
   {
     id: 'myth-20',
     slug: 'wizard-toxic-matches-animal-toxic',
-    topic: 'Streak Upgrades',
+    topic: 'Streaks',
     title: 'Wizard Toxic ticks every 5 turns like Animal Toxic',
     hook: 'Wizard Toxic ticks every 10 Actions, persists across Zone Exits, and is cured by any Wizard heal even at 5 Health.',
     commonBelief:
@@ -534,7 +534,7 @@ function heal_wizard(amount):
   {
     id: 'myth-21',
     slug: 'adjacent-animal-wakes-sleeping-wizard',
-    topic: 'Streak Upgrades',
+    topic: 'Streaks',
     title: 'An adjacent Foe wakes a sleeping Wizard',
     hook: 'Sleeping Animals wake from adjacency, whereas a sleeping Wizard wakes early only after losing Health.',
     commonBelief:
@@ -558,7 +558,7 @@ function heal_wizard(amount):
   {
     id: 'myth-22',
     slug: 'polymorph-never-rolls-key',
-    topic: 'Locks & Economy',
+    topic: 'Economy',
     title: 'Polymorph turns floor Items only into Treasures',
     hook: 'Polymorph rolls uniformly across all five floor Item IDs excluding the current one, giving a 25% chance to create a Key.',
     commonBelief:
@@ -582,7 +582,7 @@ loop:
   {
     id: 'myth-23',
     slug: 'rooster-drops-ignore-treasure-cap',
-    topic: 'Locks & Economy',
+    topic: 'Economy',
     title: 'Rooster drops ignore the 10-Treasure per-Zone cap',
     hook: 'Every extra Treasure source in a Zone shares one counter capped at 10, including Roosters and Duplicate.',
     commonBelief:
@@ -611,7 +611,7 @@ if extra_treasures_spawned < 10 and tile has no Item:
   {
     id: 'myth-24',
     slug: 'savings-unlimited-charges',
-    topic: 'Wands & Charges',
+    topic: 'Wands',
     title: 'Savings lets a Wand hold unlimited or 10 Charges',
     hook: 'In v1.10, Savings caps strictly at 6 Charges across Zone Exits, Energy, and Recharge Lantern.',
     commonBelief:
@@ -641,7 +641,7 @@ function recharge_wand(wand):
   {
     id: 'myth-25',
     slug: 'short-beam-always-reveals-on-hit',
-    topic: 'Beams & Effects',
+    topic: 'Beams',
     title: 'Short Beam reveals whenever the Beam hits an Animal',
     hook: 'In v1.10, Short Beam stays hidden if the Animal sits on the tile where the Beam would have stopped anyway.',
     commonBelief:
@@ -690,7 +690,7 @@ export const WEIRD_SITUATIONS: readonly WeirdSituationEntry[] = [
   {
     id: 'weird-01',
     slug: 'pass-0-friendly-fire-and-toxic-cancel',
-    category: 'Combat & AI',
+    category: 'Combat',
     title: 'Pass-0 Animal Wand resolution order',
     hook: 'Before movement starts in Streak play, pre-Pass-0 Toxic cancels casting, hostile beams hit allies, and Hostile Pass 0 runs twice.',
     setup: [
@@ -759,7 +759,7 @@ trigger = (adj_foes >= 2)
   {
     id: 'weird-03',
     slug: 'explosion-clears-thorns-and-reveals-empty',
-    category: 'Beams & Effects',
+    category: 'Beams',
     title: 'Explosion reveals on empty Thorns with 0 Animals hit',
     hook: 'Casting an unknown Explosion Wand near floor Thorns removes every Thorns tile in the 3×3 square and reveals Explosion.',
     setup: [
@@ -789,7 +789,7 @@ for dx in [+1, 0, -1]:
   {
     id: 'weird-04',
     slug: 'wand-teleport-invisible-shadow',
-    category: 'Combat & AI',
+    category: 'Combat',
     title: 'Wand with Teleport keeps failed scan rays excluded',
     hook: 'Empty directions scanned before firing stay excluded from landing pools, while floor Items can still land directly under the caster.',
     setup: [
@@ -915,7 +915,7 @@ apply_long_hand_item(dropped_item)`,
   {
     id: 'weird-08',
     slug: 'instant-stays-hidden-unless-animal-can-act',
-    category: 'Beams & Effects',
+    category: 'Beams',
     title: 'Instant stays hidden if only Scarecrow or sleepers remain',
     hook: 'Instant checks whether any non-Scarecrow Animal can actually act, ignoring Scarecrow, skipped spawns, and immobile sleepers.',
     setup: [
@@ -949,7 +949,7 @@ function animal_can_act(idx):
   {
     id: 'weird-09',
     slug: 'personal-wand-never-recharges-between-zones',
-    category: 'Zones & Carryover',
+    category: 'Zones',
     title: 'Personal Wand skips Zone recharge, revived by Savings',
     hook: 'Personal Wand does not recharge on Zone Exits, yet taking Savings (68–71) on a discarded Personal Wand restores it to the front slot.',
     setup: [
@@ -979,7 +979,7 @@ if PersonalWand not in active:
   {
     id: 'weird-10',
     slug: 'eat-corpses-skips-adjacent-lethal-melee',
-    category: 'Combat & AI',
+    category: 'Combat',
     title: 'Injured Eat Corpses Foe skips lethal melee to eat blood',
     hook: 'Healing on a bloodstained tile runs before adjacent melee checks in the Animal AI checklist.',
     setup: [
@@ -1008,7 +1008,7 @@ if has_trait(12) and tile.blood > 0 and health < max_health:
   {
     id: 'weird-11',
     slug: 'foe-wand-heal-cures-wizard-toxic',
-    category: 'Combat & AI',
+    category: 'Combat',
     title: 'Hostile Wand with Heal cures Wizard Toxic',
     hook: 'Stepping between a hostile healer and a wounded Foe heals you by 1 Health and clears Wizard Toxic.',
     setup: [
@@ -1036,7 +1036,7 @@ for pos in beam_tiles:
   {
     id: 'weird-12',
     slug: 'ghost-vs-ghost-and-acted-mask-flee-law',
-    category: 'Combat & AI',
+    category: 'Combat',
     title: 'Ghosts that already acted cannot flee melee',
     hook: 'A Ghost that moved, woke up, cast a Pass-0 Wand, or fled earlier on the same turn cannot flee again.',
     setup: [
@@ -1067,7 +1067,7 @@ if target is awake Ghost:
   {
     id: 'weird-13',
     slug: 'reflection-double-fire-l-corner',
-    category: 'Beams & Effects',
+    category: 'Beams',
     title: 'Reflection bends double-hit L-corners with Fire or Debris',
     hook: 'An Animal tucked inside a 90-degree Reflection bend takes 2 damage from one Fire or Debris slot.',
     setup: [
@@ -1092,7 +1092,7 @@ if target is awake Ghost:
   {
     id: 'weird-14',
     slug: 'reflection-rotates-duplicate-axis',
-    category: 'Beams & Effects',
+    category: 'Beams',
     title: 'Reflection rotates the perpendicular axis of Duplicate',
     hook: 'Duplicate uses each tile’s local Beam direction, not the direction you originally cast.',
     setup: [
@@ -1117,7 +1117,7 @@ if target is awake Ghost:
   {
     id: 'weird-15',
     slug: 'thorns-and-toxic-delayed-golden-reveal',
-    category: 'Beams & Effects',
+    category: 'Beams',
     title: 'Delayed Thorns or Toxic kill reveals Golden turns later',
     hook: 'A Wand cast turns earlier can spawn a Treasure and flip Golden face-up on a routine walking turn.',
     setup: [
@@ -1143,7 +1143,7 @@ if killed and has_golden and item_spawned:
   {
     id: 'weird-16',
     slug: 'zone-5-victory-time-warp-carryover',
-    category: 'Zones & Carryover',
+    category: 'Zones',
     title: 'Warped entities carry across Zone 5 Victory',
     hook: 'Finishing Zone 5 preserves warped Items, warped Friends, Follow Next Zone Foes, and Scarecrow +44 into Game k+1 Zone 1.',
     setup: [
@@ -1208,7 +1208,7 @@ if has_upgrade(3):
   {
     id: 'weird-18',
     slug: 'stop-beams-creates-mid-corridor-exact-target',
-    category: 'Beams & Effects',
+    category: 'Beams',
     title: 'Stop Beams enables mid-corridor Exact Target kills',
     hook: 'Trait #13 ends the Beam directly on the Animal’s tile in open space, enabling Exact Target and centering Explosion.',
     setup: [
@@ -1234,7 +1234,7 @@ if cur in stop_mask:
   {
     id: 'weird-19',
     slug: 'reinforcement-frog-detours-to-exit',
-    category: 'Zones & Carryover',
+    category: 'Zones',
     title: 'Blocking Entrance redirects the 2nd Frog to Exit',
     hook: 'When an entering Reinforcement Frog is already queued at Entrance, the next Frog spawns in the Exit doorway.',
     setup: [
@@ -1260,7 +1260,7 @@ push_actor(entering Frog at spawn_pos)`,
   {
     id: 'weird-20',
     slug: 'wand-with-collection-unlocks-your-zone',
-    category: 'Locks & Economy',
+    category: 'Economy',
     title: 'Hostile Wand with Collection unlocks your Zone',
     hook: 'If a Foe destroys the locked Treasure from across the Zone, auto-unlock opens every purple Lock and frees the floor Key.',
     setup: [
@@ -1282,7 +1282,7 @@ push_actor(entering Frog at spawn_pos)`,
   {
     id: 'weird-21',
     slug: 'zone-4-collapse-paradox',
-    category: 'Locks & Economy',
+    category: 'Economy',
     title: 'Zone 4 Collapse: dense maze becomes the shortest tour',
     hook: 'Unlocking Zone 4 deletes nearly four shortcut Locks at once, cutting its loot tour to the shortest in the game.',
     setup: [
@@ -1304,7 +1304,7 @@ push_actor(entering Frog at spawn_pos)`,
   {
     id: 'weird-22',
     slug: 'auto-unlock-without-ever-touching-key',
-    category: 'Locks & Economy',
+    category: 'Economy',
     title: 'Bypassing a locked Treasure auto-unlocks the Zone',
     hook: 'Reaching or removing the locked Treasure before touching the Key opens every Lock and lets the Key bank for Secret Doors.',
     setup: [
@@ -1332,7 +1332,7 @@ push_actor(entering Frog at spawn_pos)`,
   {
     id: 'weird-23',
     slug: 'sleeping-wizard-watches-rooster-walk-up',
-    category: 'Combat & AI',
+    category: 'Combat',
     title: 'Sleeping Wizard stays asleep when a Rooster walks adjacent',
     hook: 'Unlike sleeping Animals, a sleeping Wizard wakes early only after taking damage, never from adjacency.',
     setup: [
@@ -1360,7 +1360,7 @@ push_actor(entering Frog at spawn_pos)`,
   {
     id: 'weird-24',
     slug: 'teleport-other-forbids-wizard-neighbors',
-    category: 'Beams & Effects',
+    category: 'Beams',
     title: 'Teleport Other forbids tiles adjacent to the Wizard',
     hook: 'Teleport Other excludes the Beam and all four orthogonal Wizard neighbors unless every safer tile is occupied.',
     setup: [

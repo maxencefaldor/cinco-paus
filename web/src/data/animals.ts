@@ -977,26 +977,35 @@ melee_edge_passable(pos, dir):
     textPt: 'Varinha continua pela parede.',
     textEn: 'Wand passes through walls.',
     summary:
-      'Allows this species’s Streak Wand Beams to pass through all inner Walls and purple Locks to the outer border.',
+      'Allows this species’s Streak Wand Beams to pass through inner Walls and purple Locks after leaving the Animal’s tile. The edge directly in front of the Animal must still be open.',
     explanation: [
-      'Wand Passes Through Walls acts like Penetration (Effect 40) for Animal Streak Wands. Whenever a holder fires its Streak Wand, the Beam passes straight through interior Walls and Locks until the opposite outer border.',
+      'Wand Passes Through Walls acts like Penetration (Effect 40) for Animal Streak Wands. Once the Beam leaves the caster’s tile across an open edge, it passes straight through interior Walls and purple Locks until reaching the opposite outer border or an Animal with Beams Stop Here (#13).',
+      'Just like the Wizard casting with Penetration, an Animal standing directly against a Wall or purple Lock cannot fire through that immediately adjacent edge. The first step out of the Animal’s tile must be open; only inner Walls and Locks further along the Beam are pierced.',
       'On its own, this trait does nothing until the same species also receives a Streak Wand upgrade (0–9). Because the 10-upgrade Streak order is shuffled, Trait 14 is dormant half the time when first unlocked.',
     ],
     pseudocode: `trace_animal_beam(origin, dir, pierce_walls):
+  len = 0
   while next = cur.step(dir):
-    if not pierce_walls and edge_wall(cur, dir) != Open:
+    if (len == 0 or not pierce_walls) and edge_wall(cur, dir) != Open:
       break
-    append next to beam`,
+    append next to beam
+    len += 1`,
     quirks: [
+      'Cannot initiate a Beam through a Wall or purple Lock directly bordering the Animal’s own tile. The first edge leaving the caster’s tile must be open, matching the Wizard’s Penetration (Effect 40) rule.',
       'Completely inactive until the same species unlocks its Streak Wand upgrade, which happens after Trait 14 in 50% of Streaks.',
-      'With Wand with Collection (#8), a caster can destroy the locked Treasure through its purple Locks from across the Zone (which then unlocks the Locks).',
-      'With Wand with Sleep (#4), a caster behind Walls can put the Wizard to sleep for all 5 automatic turns even when no Foe can reach the Wizard, advancing the reinforcement Frog timer by 5.',
+      'With Wand with Collection (#8), a caster with an open first edge can destroy the locked Treasure through its purple Locks from across the Zone (which then unlocks the Locks).',
+      'With Wand with Sleep (#4), a caster behind interior Walls (at least one open tile away from the Wall) can put the Wizard to sleep for all 5 automatic turns even when no Foe can reach the Wizard, advancing the reinforcement Frog timer by 5.',
     ],
     counterplay: [
-      'Once the species has both Trait 14 and a hostile Wand, treat its entire row and column as live fire lanes regardless of Walls.',
+      'Once the species has both Trait 14 and a hostile Wand, treat any row or column where the caster has an open edge in your direction as a live fire lane regardless of further Walls.',
+      'Walls directly adjacent to the caster still block its shot in that direction, giving safe shelter until it steps away from the Wall.',
       'Move off the caster’s row and column early, or strip both upgrades at once with Drain (Effect 25).',
     ],
-    traceIds: ['animal_trait14_wand_pierces_wall', 'a3a_wand4_sleep_walled_full'],
+    traceIds: [
+      'animal_trait14_wand_pierces_wall',
+      'a3a_wand4_sleep_walled_full',
+      'stk_08_wandpierceswalls_adj_wall_blocks',
+    ],
   },
   {
     id: 15,
