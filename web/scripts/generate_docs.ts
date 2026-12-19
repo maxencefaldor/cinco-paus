@@ -697,12 +697,6 @@ function generateHomePage(): void {
     `- **\`crates/cinco-python\` and \`python/cinco_paus\`:** Native Python bindings exposing single-game (\`Environment\`), parallel (\`VectorizedEnvironment\`), and pre-buffered JAX (\`BufferedVectorizedEnvironment\`) environments plus the \`cinco_paus.inspector\` CLI.`,
     `- **\`spec/\` and \`docs/\`:** Formal v1.10 rules specification, official Portuguese and English game tables, recorded traces, and reproducible theorem verification scripts.`,
     `- **\`web/\`:** This site, combining the API documentation, ${CHAPTERS.length} mechanics chapters, ${PLAYBOOK_TACTICS.length} tactical rules, ${THEOREMS.length} quantitative proofs, ${MYTHS.length + WEIRD_SITUATIONS.length} edge cases, and full game catalogs.`,
-    '',
-    '## Starting Points',
-    '',
-    `- [Quickstart](${withBase('/project/quickstart/')}) — install the toolchain, build Rust and Python, and run your first game.`,
-    `- [Architecture](${withBase('/project/architecture/')}) — see how the crates, Python package, and game glossary fit together.`,
-    `- [01. Turn Structure](${withBase('/guide/turn-structure/')}) — start reading the game guide.`,
   ].join('\n');
 
   writeDoc('index.mdx', body);
