@@ -133,7 +133,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
           },
           {
             type: 'paragraph',
-            text: 'After Foe Pass 0 ends, passive Escape Cloak checks adjacent Foes. Then Foes run their movement pass, followed by Friends and Scarecrow.',
+            text: 'Every Animal species (Shrimp, Ghost, Lizard, Frog, and Rooster) can exist as either a hostile Foe or an allied Friend (created via Mask, Frog Statue, or alignment-preserving Effects such as Polymorph and Duplicate). After Foe Pass 0 ends, passive Escape Cloak checks adjacent Foes; Foes then run their movement pass, followed by Friends and the Scarecrow.',
           },
           {
             type: 'code',

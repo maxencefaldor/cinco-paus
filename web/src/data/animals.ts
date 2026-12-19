@@ -98,7 +98,8 @@ export const ANIMALS: readonly AnimalEntry[] = [
   if poisoned:
     tick Toxic (every 5 turns -> 1 dmg & skip turn, even asleep)
   if asleep:
-    remain asleep (Friends never wake from proximity)
+    if open-adjacent to awake non-Ghost Foe: wake up
+    return Done
   if owning any of Upgrades 40..=43 (Attacks species):
     shuffle ai_dirs once
     for each open adjacent Foe matching an owned attack upgrade:
@@ -250,7 +251,7 @@ when Ghost attacks on its own turn:
       'A sleeping Ghost cannot flee. Bumping a sleeping Ghost in open space kills it in one strike.',
       'Armed Strong Right Arm (Effect 17 or any Artifact Strong Arm upgrade) bypasses fleeing and kills an awake, non-cornered Ghost on contact.',
       'When a Friendly Ghost (charmed by Mask or Frog Statue Upgrade 33) attacks an awake hostile Ghost, or vice versa, it kills the target Ghost directly without pushing it.',
-      'Charming a sleeping Ghost with Mask (Effect 6) makes it a Friend without waking it. Sleeping Friends never wake from proximity.',
+      'Charming a sleeping Ghost with Mask (Effect 6) makes it a Friend without waking it. Walking next to a sleeping Friend does not wake it; only an open-adjacent awake non-Ghost Foe (or taking damage) wakes a sleeping Friend.',
       'Bumping an awake Ghost moves the Wizard onto its vacated tile, which collects any floor Item and triggers any floor Thorns there.',
       'Because a bumped Ghost skips its turn, chasing a Ghost in a straight line prevents it from striking back. However, other Foes still act and the reinforcement Frog timer still ticks.',
     ],
