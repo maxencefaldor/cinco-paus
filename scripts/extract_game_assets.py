@@ -333,7 +333,8 @@ def build_sprite_map(zone_palettes: dict[int, dict[str, str]]) -> dict[str, obje
         "title": "/assets/official/title.png",
         "title2": "/assets/official/title2.png",
         "wizard": "/assets/official/sprites/char0.png",
-        "scarecrow": "/assets/official/sprites/char6.png",
+        # In CincoPaus.app, a placed Scarecrow renders char0 rotated 180° (char6 is unused).
+        "scarecrow": "/assets/official/sprites/scarecrow.png",
         "animals": {
             "0": "/assets/official/sprites/char1.png",
             "1": "/assets/official/sprites/char2.png",
@@ -449,6 +450,10 @@ def extract_all(contact_sheets_dir: Path | None = None) -> None:
         APP_DATA_DIR / "creature-ui.txt",
         sprites_dir,
     )
+    # Placed Scarecrow renders the Wizard sprite rotated 180° upside down (char6 is unused).
+    scarecrow_path = sprites_dir / "scarecrow.png"
+    Image.open(sprites_dir / "char0.png").convert("RGBA").rotate(180).save(scarecrow_path)
+    creature_sprites["scarecrow"] = scarecrow_path
 
     zone_slices: dict[int, dict[str, Path]] = {}
     zone_palettes: dict[int, dict[str, str]] = {}

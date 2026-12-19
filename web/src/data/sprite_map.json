@@ -2,7 +2,7 @@
   "title": "/assets/official/title.png",
   "title2": "/assets/official/title2.png",
   "wizard": "/assets/official/sprites/char0.png",
-  "scarecrow": "/assets/official/sprites/char6.png",
+  "scarecrow": "/assets/official/sprites/scarecrow.png",
   "animals": {
     "0": "/assets/official/sprites/char1.png",
     "1": "/assets/official/sprites/char2.png",
