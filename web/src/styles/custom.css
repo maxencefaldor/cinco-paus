@@ -444,28 +444,104 @@ header.header {
 
 /* Static 5x5 Board Diagram */
 .cp-board {
-  margin: 1.25rem 0;
-  padding: 1rem;
+  margin: 1.35rem auto;
+  padding: 1.25rem 1.5rem 1.15rem;
+  width: fit-content;
+  max-width: 100%;
   background: var(--cp-surface);
   border: 1px solid var(--cp-border);
   border-radius: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.9rem;
+}
+
+.cp-board-stage {
+  position: relative;
+  padding: 22px 24px 10px 24px;
+  flex-shrink: 0;
+}
+
+.cp-board-stage.has-north-door {
+  padding-top: 58px;
+}
+
+.cp-board-stage.has-south-door {
+  padding-bottom: 48px;
+}
+
+.cp-board-stage.has-west-door {
+  padding-left: 58px;
+  padding-right: 58px;
+}
+
+.cp-board-stage.has-east-door {
+  padding-left: 58px;
+  padding-right: 58px;
+}
+
+.cp-board-coords-x {
+  position: absolute;
+  top: 2px;
+  left: 28px;
+  width: 300px;
+  display: grid;
+  grid-template-columns: repeat(5, 60px);
+  text-align: center;
+  font-family: var(--sl-font-mono);
+  font-size: 0.68rem;
+  color: var(--cp-ink-muted);
+  user-select: none;
+}
+
+.cp-board-stage.has-west-door .cp-board-coords-x,
+.cp-board-stage.has-east-door .cp-board-coords-x {
+  left: 62px;
+}
+
+.cp-board-coords-y {
+  position: absolute;
+  top: 26px;
+  left: 6px;
+  height: 300px;
+  display: grid;
+  grid-template-rows: repeat(5, 60px);
+  align-items: center;
+  font-family: var(--sl-font-mono);
+  font-size: 0.68rem;
+  color: var(--cp-ink-muted);
+  user-select: none;
+}
+
+.cp-board-stage.has-east-door:not(.has-west-door) .cp-board-coords-y {
+  left: 38px;
+}
+
+.cp-board-stage.has-north-door .cp-board-coords-y {
+  top: 62px;
+}
+
+.cp-board-shell {
+  position: relative;
+  box-sizing: content-box;
+  border: 4px solid #3c2f1f;
+  border-radius: 6px;
+  background: #3c2f1f;
+  overflow: visible;
 }
 
 .cp-board-grid {
   display: grid;
-  grid-template-columns: repeat(5, 56px);
-  grid-template-rows: repeat(5, 56px);
-  border: 2px solid var(--cp-border-strong);
-  border-radius: 6px;
+  grid-template-columns: repeat(5, 60px);
+  grid-template-rows: repeat(5, 60px);
+  border-radius: 2px;
   overflow: hidden;
   background: var(--cp-bg);
 }
 
 .cp-board-cell {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -473,7 +549,7 @@ header.header {
   font-size: 0.86rem;
   font-weight: 600;
   color: var(--cp-ink);
-  border: 1px solid rgba(148, 163, 184, 0.25);
+  border: 1px solid rgba(118, 96, 68, 0.22);
 }
 
 .cp-board-cell.light {
@@ -489,38 +565,216 @@ header.header {
   font-weight: 400;
 }
 
+.cp-board-cell.has-blast {
+  box-shadow: inset 0 0 0 2px rgba(220, 38, 38, 0.55);
+}
+
+.cp-board-cell.has-blast::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(220, 38, 38, 0.14);
+  pointer-events: none;
+}
+
+.cp-board-blood {
+  position: absolute;
+  width: 34px;
+  height: 22px;
+  bottom: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(185, 28, 28, 0.58) 0%, rgba(153, 27, 27, 0.35) 65%, transparent 100%);
+  pointer-events: none;
+}
+
+.cp-board-sprite {
+  position: relative;
+  z-index: 1;
+}
+
+.cp-board-wall {
+  position: absolute;
+  background: #3c2f1f;
+  border-radius: 2px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.cp-board-wall-h {
+  height: 6px;
+}
+
+.cp-board-wall-v {
+  width: 6px;
+}
+
+.cp-board-lock {
+  position: absolute;
+  background: #7c3aed;
+  box-shadow: 0 0 0 1px rgba(76, 29, 149, 0.55);
+  border-radius: 3px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cp-board-lock-h {
+  height: 6px;
+}
+
+.cp-board-lock-v {
+  width: 6px;
+}
+
+.cp-board-lock-icon {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  image-rendering: auto;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+
+.cp-board-lock-icon.is-vertical {
+  transform: rotate(90deg);
+}
+
+.cp-board-door {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--cp-surface);
+  border: 2px solid #3c2f1f;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+.cp-board-door-sprite {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+.cp-board-door-entrance {
+  background: #ede4d1;
+  border-color: #6b5842;
+}
+
+.cp-board-entrance-badge {
+  font-family: var(--sl-font-mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--cp-accent);
+  line-height: 1;
+}
+
 .cp-board-arrow {
+  position: relative;
+  z-index: 1;
   color: var(--cp-accent);
   font-size: 1.1rem;
   font-weight: 700;
 }
 
 .cp-board-mark {
+  position: relative;
+  z-index: 1;
   color: var(--cp-warn);
   font-size: 1.05rem;
   font-weight: 700;
 }
 
 .cp-board-bit {
+  position: relative;
+  z-index: 1;
   color: var(--cp-ink-muted);
   font-weight: 500;
 }
 
 .cp-board-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0.75rem 0 0;
+  width: 340px;
+  max-width: 100%;
+  border-top: 1px solid var(--cp-border);
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.45rem 1rem;
-  font-size: 0.8rem;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.cp-board-legend-row {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.38;
   color: var(--cp-ink-secondary);
 }
 
+.cp-board-legend-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+}
+
+.cp-board-legend-sprite {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  image-rendering: auto;
+  flex-shrink: 0;
+}
+
+.cp-board-legend-sym {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--cp-surface-2);
+  border: 1px solid var(--cp-border);
+  font-family: var(--sl-font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.cp-board-legend-sym-accent {
+  color: var(--cp-accent);
+}
+
+.cp-board-legend-sym-warn {
+  color: var(--cp-warn);
+}
+
+.cp-board-legend-sym-mono {
+  color: var(--cp-ink);
+}
+
+.cp-board-legend-text {
+  text-align: left;
+}
+
 .cp-board-caption {
-  font-size: 0.82rem;
+  width: 340px;
+  max-width: 100%;
+  font-size: 0.8rem;
   color: var(--cp-ink-muted);
-  text-align: center;
-  max-width: 56ch;
+  text-align: left;
   line-height: 1.45;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--cp-border);
 }
 
 /* Interactive Filter Bars & Catalog Tables */

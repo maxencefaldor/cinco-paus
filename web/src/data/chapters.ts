@@ -31,20 +31,36 @@ export const CHAPTERS: readonly GuideChapter[] = [
           {
             type: 'board',
             caption:
-              'Typical Zone 1 layout on Turn 1. The Wizard starts at the Entrance Door, every Animal spawns beyond walking distance 2, and the locked Treasure sits far from the Key and Exit.',
+              'Typical Zone 1 layout on Turn 1. Doors sit on the outer border, inner Walls divide tiles, purple Locks seal the locked Treasure, and every Animal spawns beyond walking distance 2.',
             cells: [
               ['.', '.', '.', '.', 'T'],
               ['.', '.', 'K', 'G', '.'],
               ['W', '.', '.', 'S', '.'],
               ['.', '.', 'S', '.', 'L'],
-              ['.', 'L', '.', 'E', '.'],
+              ['.', 'L', '.', '.', '.'],
+            ],
+            doors: [
+              { kind: 'entrance', side: 'west', slot: 2 },
+              { kind: 'exit', side: 'south', slot: 3 },
+            ],
+            walls: [
+              [1, 0, 'south'],
+              [2, 2, 'south'],
+              [0, 3, 'south'],
+              [3, 3, 'east'],
+            ],
+            locks: [
+              [4, 0, 'west'],
+              [4, 0, 'south'],
             ],
             legend: [
-              '[[wizard]] Wizard at the West Entrance Door (0, 2)',
-              '[[ui:exitDoor]] Exit Door on the South border (3, 4)',
-              '[[item:0]] Key on an open floor tile',
-              '[[item:4]] Locked Treasure sealed by [[ui:lock]] Locks at (4, 0)',
-              '[[animal:0]] [[animal:1]] [[animal:2]] Five Animals spawned beyond distance 2 from the Wizard',
+              '→ West Entrance Door beside (0, 2)',
+              '[[wizard]] Wizard starting at (0, 2)',
+              '[[ui:exitDoor]] Exit Door on the South outer border below (3, 4)',
+              '[[item:0]] Key on an open floor tile at (2, 1)',
+              '[[item:4]] Locked Treasure at (4, 0)',
+              '[[ui:lock]] Purple Locks sealing (4, 0) on West and South',
+              '[[animal:0]] Five Animals spawned beyond distance 2',
             ],
           },
           {
@@ -80,8 +96,8 @@ export const CHAPTERS: readonly GuideChapter[] = [
             tone: 'rule',
             title: 'Ghost Melee Rules',
             paragraphs: [
-              'Bumping an awake Ghost does not damage it if it has an escape tile. The Ghost flees to a random open, unoccupied neighbor (never onto the Wizard), the Wizard steps into its former tile, and the Ghost skips its turn. If 0 escape tiles exist, the bump deals 1 damage and kills the Ghost.',
-              'Two rules override Ghost fleeing: a sleeping Ghost cannot flee, and an armed Strong Right Arm bypasses fleeing to kill an awake Ghost in open space.',
+              'Moving into an awake Ghost pushes it onto a random open, empty neighbor tile (never onto the Wizard). The Wizard takes the Ghost’s old spot, takes 0 damage, and the Ghost skips its turn.',
+              'If the Ghost has no open, empty neighbor tile, moving into it deals 1 damage and kills it. A sleeping Ghost cannot flee, and Strong Right Arm kills an awake Ghost without letting it flee.',
             ],
           },
           {
@@ -390,7 +406,7 @@ export const CHAPTERS: readonly GuideChapter[] = [
           {
             type: 'callout',
             tone: 'insight',
-            title: 'What Expected Information Gain Measures',
+            title: 'Expected Information Gain',
             paragraphs: [
               'When you already plan to spend a safe early-Zone Charge testing an unknown Wand, Expected Information Gain (bits) is a proxy score for how many candidate Effects that shot rules out at once, finding dangers and kill tools in fewer wasted Charges.',
             ],
@@ -409,6 +425,14 @@ export const CHAPTERS: readonly GuideChapter[] = [
               ['.', 'W', '→', 'F', '★'],
               ['.', '.', '.', '×', '×'],
               ['.', '.', '.', '.', '.'],
+            ],
+            blast: [
+              [3, 1],
+              [4, 1],
+              [3, 2],
+              [4, 2],
+              [3, 3],
+              [4, 3],
             ],
             legend: [
               '[[wizard]] Wizard at (1, 2), 2 tiles from Frog and 3 tiles from ★',
@@ -511,11 +535,16 @@ Short Beam (#43, v1.10):
               ['.', '.', '.', '.', '.'],
               ['.', '.', '.', '.', '.'],
             ],
+            walls: [
+              [3, 1, 'north'],
+              [3, 1, 'east'],
+              [3, 2, 'south'],
+            ],
             legend: [
               '[[wizard]] Wizard at (0, 1) casting East with Reflection',
               '→ Straight horizontal leg through (1, 1) and (2, 1)',
-              '┐ L-corner at (3, 1): only South is open, turns 90° South',
-              '★ Stops at (3, 2): South blocked, both West and East open',
+              '┐ L-corner at (3, 1): North and East walls force a 90° South turn',
+              '★ Stops at (3, 2): South wall blocks forward travel while West and East stay open',
               '[[animal:2]] Lizard at (2, 2): adjacent to two empty legs (2, 1) and (3, 2), takes 2 Fire damage',
             ],
           },
@@ -530,6 +559,7 @@ Short Beam (#43, v1.10):
               ['.', '.', '.', '.', '.'],
               ['.', '.', '.', '.', '.'],
             ],
+            walls: [[3, 2, 'east']],
             legend: [
               '[[wizard]] Wizard at (2, 2) casting East with Penetration + Wrap',
               '→ Pierces wall (3, 2)|(4, 2), counts East border touch, wraps to (0, 2)',
@@ -733,19 +763,23 @@ Auto-Unlock (checked after every Move and Wand slot):
           {
             type: 'board',
             caption:
-              'Lock-bypass with Demolition (#31). Locked Treasure T at (4, 0) has a Wall on its West edge and a Lock on its South edge. Breaking the West wall auto-unlocks the Zone so Key K banks +1 Key.',
+              'Lock-bypass with Demolition (#31). Locked Treasure at (4, 0) has a solid Wall on its West edge and a purple Lock on its South edge. Breaking the West wall auto-unlocks the Zone so the Key banks +1 Key.',
             cells: [
               ['.', '.', 'W', '→', 'T'],
               ['.', '.', '.', '.', '.'],
               ['.', '.', '.', '.', '.'],
               ['.', 'K', '.', '.', '.'],
-              ['.', '.', '.', '.', 'E'],
+              ['.', '.', '.', '.', '.'],
             ],
+            doors: [{ kind: 'exit', side: 'south', slot: 4 }],
+            walls: [[4, 0, 'west']],
+            locks: [[4, 0, 'south']],
             legend: [
               '[[wizard]] Wizard at (2, 0) casting Demolition East into wall (3, 0)|(4, 0)',
-              '[[item:4]] Locked Treasure at (4, 0): breaking West wall auto-unlocks South Lock',
-              '[[item:0]] Key at (1, 3): collected after unlock to bank +1 Key (+1 Score)',
-              '[[ui:exitDoor]] Exit Door at (4, 4)',
+              '[[item:4]] Locked Treasure at (4, 0) behind a solid West wall',
+              '[[ui:lock]] Purple Lock on the South edge of (4, 0), auto-unlocked when the West wall breaks',
+              '[[item:0]] Key at (1, 3) collected after unlock to bank +1 Key (+1 Score)',
+              '[[ui:exitDoor]] Exit Door on the South outer border below (4, 4)',
             ],
           },
           {

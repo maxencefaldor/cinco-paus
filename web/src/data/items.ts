@@ -249,7 +249,7 @@ export const MODALS: readonly ModalGuideEntry[] = [
   },
   {
     id: 'artifact-upgrade',
-    title: 'Artifact Upgrade (Secret Room & 5-Gem Stage 2)',
+    title: 'Artifact Upgrade',
     titlePt: 'Melhora um artefato:',
     trigger:
       'Enter a Secret Room with an unmaxed Artifact, or end a turn at 5+ Gems with 5 Artifacts (1+ unmaxed).',

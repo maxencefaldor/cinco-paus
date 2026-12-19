@@ -223,7 +223,16 @@ export type ChapterBlock =
   | {
       readonly type: 'board';
       readonly caption: string;
-      readonly cells: readonly (readonly string[])[]; // 5x5 grid of short labels like 'W', 'L', '.', 'K', 'T'
+      readonly cells: readonly (readonly string[])[]; // 5x5 grid of floor tokens ('W', 'X', 'S', 'G', 'L', 'F', 'R', 'K', 'T', '.')
+      readonly doors?: readonly {
+        readonly kind: 'entrance' | 'exit' | 'secret';
+        readonly side: 'west' | 'north' | 'east' | 'south';
+        readonly slot: number;
+      }[];
+      readonly walls?: readonly (readonly [number, number, 'west' | 'north' | 'east' | 'south'])[];
+      readonly locks?: readonly (readonly [number, number, 'west' | 'north' | 'east' | 'south'])[];
+      readonly blood?: readonly (readonly [number, number])[];
+      readonly blast?: readonly (readonly [number, number])[];
       readonly legend: readonly string[];
     }
   | {

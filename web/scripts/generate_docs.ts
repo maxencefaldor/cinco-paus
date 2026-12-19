@@ -583,8 +583,25 @@ function renderBlocks(
         break;
       case 'board': {
         imports.board = true;
+        const extraProps: string[] = [];
+        if (block.doors && block.doors.length > 0) {
+          extraProps.push(`doors={${JSON.stringify(block.doors)}}`);
+        }
+        if (block.walls && block.walls.length > 0) {
+          extraProps.push(`walls={${JSON.stringify(block.walls)}}`);
+        }
+        if (block.locks && block.locks.length > 0) {
+          extraProps.push(`locks={${JSON.stringify(block.locks)}}`);
+        }
+        if (block.blood && block.blood.length > 0) {
+          extraProps.push(`blood={${JSON.stringify(block.blood)}}`);
+        }
+        if (block.blast && block.blast.length > 0) {
+          extraProps.push(`blast={${JSON.stringify(block.blast)}}`);
+        }
+        const extra = extraProps.length > 0 ? ' ' + extraProps.join(' ') : '';
         parts.push(
-          `<BoardDiagram cells={${JSON.stringify(block.cells)}} caption={${JSON.stringify(block.caption)}} legend={${JSON.stringify(block.legend)}} />`,
+          `<BoardDiagram cells={${JSON.stringify(block.cells)}}${extra} caption={${JSON.stringify(block.caption)}} legend={${JSON.stringify(block.legend)}} />`,
         );
         break;
       }

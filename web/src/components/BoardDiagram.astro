@@ -3,25 +3,50 @@ import { GENERATED_ASSETS } from '../generated/assets';
 import { withBase } from '../lib/base';
 import { resolveSpriteToken } from './Sprite';
 
+type Side = 'west' | 'north' | 'east' | 'south';
+type DoorSpec = { readonly kind: 'entrance' | 'exit' | 'secret'; readonly side: Side; readonly slot: number };
+type EdgeSpec = readonly [number, number, Side];
+type TileCoord = readonly [number, number];
+
 interface Props {
   cells: readonly (readonly string[])[];
   caption: string;
   legend?: readonly string[];
+  doors?: readonly DoorSpec[];
+  walls?: readonly EdgeSpec[];
+  locks?: readonly EdgeSpec[];
+  blood?: readonly TileCoord[];
+  blast?: readonly TileCoord[];
 }
 
-const { cells, caption, legend = [] } = Astro.props;
+const {
+  cells,
+  caption,
+  legend = [],
+  doors = [],
+  walls = [],
+  locks = [],
+  blood = [],
+  blast = [],
+} = Astro.props;
+
+const CELL_PX = 60;
+const GRID_PX = CELL_PX * 5;
 
 function cellSprite(token: string): { src: string; alt: string; size: number } | null {
   const upper = token.trim().toUpperCase();
   if (upper === 'W') return { src: GENERATED_ASSETS.wizard, alt: 'Wizard', size: 42 };
+  if (upper === 'X') return { src: GENERATED_ASSETS.scarecrow, alt: 'Scarecrow', size: 42 };
   if (upper === 'S') return { src: GENERATED_ASSETS.animals['0'], alt: 'Shrimp', size: 42 };
   if (upper === 'G') return { src: GENERATED_ASSETS.animals['1'], alt: 'Ghost', size: 42 };
   if (upper === 'L') return { src: GENERATED_ASSETS.animals['2'], alt: 'Lizard', size: 42 };
   if (upper === 'F') return { src: GENERATED_ASSETS.animals['3'], alt: 'Frog', size: 42 };
   if (upper === 'R') return { src: GENERATED_ASSETS.animals['4'], alt: 'Rooster', size: 42 };
   if (upper === 'K') return { src: GENERATED_ASSETS.items['0'], alt: 'Key', size: 36 };
-  if (upper === 'T' || upper === '$') return { src: GENERATED_ASSETS.items['4'], alt: 'Treasure', size: 36 };
-  if (upper === 'E') return { src: GENERATED_ASSETS.ui.exitDoor, alt: 'Exit Door', size: 36 };
+  if (upper === 'M') return { src: GENERATED_ASSETS.items['1'], alt: 'Gem', size: 34 };
+  if (upper === 'P') return { src: GENERATED_ASSETS.items['2'], alt: 'Potion', size: 34 };
+  if (upper === 'B') return { src: GENERATED_ASSETS.items['3'], alt: 'Book', size: 34 };
+  if (upper === 'T' || upper === '$') return { src: GENERATED_ASSETS.items['4'], alt: 'Chest', size: 38 };
   return null;
 }
 
@@ -33,8 +58,15 @@ function escapeHtml(raw: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function formatTextOnly(input: string): string {
+  let out = escapeHtml(input);
+  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  return out;
+}
+
 function formatInlineHtml(input: string): string {
-  // Replace inline sprite tokens first using placeholders, then escape HTML & format markdown.
   const placeholders: string[] = [];
   const withPlaceholders = input.replace(/\[\[([^\[\]]+)\]\]/g, (_m, body: string) => {
     const resolved = resolveSpriteToken(body);
@@ -43,70 +75,320 @@ function formatInlineHtml(input: string): string {
     const idx = placeholders.push(html) - 1;
     return `\uE000${idx}\uE001`;
   });
-
-  let out = escapeHtml(withPlaceholders);
-  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
-  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  let out = formatTextOnly(withPlaceholders);
   out = out.replace(/\uE000(\d+)\uE001/g, (_m, idxStr: string) => placeholders[Number(idxStr)] ?? '');
   return out;
 }
+
+interface ParsedLegendRow {
+  readonly sprites: readonly { readonly src: string; readonly alt: string }[];
+  readonly symbol: string | null;
+  readonly symbolClass: string;
+  readonly textHtml: string;
+}
+
+function parseLegendEntry(raw: string): ParsedLegendRow {
+  const trimmed = raw.trim();
+
+  // Case 1: Leading [[sprite]] tokens (one or more) followed by text
+  const leadingSprites: { src: string; alt: string }[] = [];
+  let rest = trimmed;
+  while (rest.startsWith('[[')) {
+    const closeIdx = rest.indexOf(']]');
+    if (closeIdx === -1) break;
+    const token = rest.slice(2, closeIdx);
+    const resolved = resolveSpriteToken(token);
+    if (resolved && resolved.src) {
+      leadingSprites.push({ src: resolved.src, alt: resolved.alt });
+    }
+    rest = rest.slice(closeIdx + 2).trimStart();
+  }
+  if (leadingSprites.length > 0) {
+    rest = rest.replace(/^[-—:]\s*/, '');
+    return {
+      sprites: leadingSprites,
+      symbol: null,
+      symbolClass: '',
+      textHtml: formatInlineHtml(rest),
+    };
+  }
+
+  // Case 2: Symbol prefix separated by em-dash or space (e.g. "W — ...", "→ ...", "0 / 1 ...")
+  const dashMatch = rest.match(/^([^\s]+(?:\s*\/\s*[^\s]+)?)\s+[—-]\s+(.+)$/);
+  if (dashMatch) {
+    const sym = dashMatch[1].trim();
+    const text = dashMatch[2].trim();
+    const mapped = cellSprite(sym);
+    if (mapped) {
+      return {
+        sprites: [{ src: mapped.src, alt: mapped.alt }],
+        symbol: null,
+        symbolClass: '',
+        textHtml: formatInlineHtml(text),
+      };
+    }
+    const symClass =
+      sym === '×'
+        ? 'cp-legend-sym-warn'
+        : sym === '→' || sym === '←' || sym === '↑' || sym === '↓' || sym === '┐' || sym === '★'
+          ? 'cp-legend-sym-accent'
+          : 'cp-legend-sym-mono';
+    return { sprites: [], symbol: sym, symbolClass: symClass, textHtml: formatInlineHtml(text) };
+  }
+
+  // Case 3: Single special symbol followed by space (e.g. "→ Straight...", "★ Stops...", "× 3x3...")
+  const iconPrefixMatch = rest.match(/^([→←↑↓┐★×]|0\s*\/\s*1)\s+(.+)$/);
+  if (iconPrefixMatch) {
+    const sym = iconPrefixMatch[1].trim();
+    const text = iconPrefixMatch[2].trim();
+    const symClass =
+      sym === '×'
+        ? 'cp-legend-sym-warn'
+        : sym === '0 / 1' || sym === '0/1'
+          ? 'cp-legend-sym-mono'
+          : 'cp-legend-sym-accent';
+    return { sprites: [], symbol: sym, symbolClass: symClass, textHtml: formatInlineHtml(text) };
+  }
+
+  return { sprites: [], symbol: '•', symbolClass: 'cp-legend-sym-mono', textHtml: formatInlineHtml(rest) };
+}
+
+interface NormalizedEdge {
+  readonly orientation: 'h' | 'v';
+  readonly leftPx: number;
+  readonly topPx: number;
+}
+
+function normalizeEdge(edge: EdgeSpec): NormalizedEdge {
+  const [x, y, side] = edge;
+  if (side === 'north') {
+    return { orientation: 'h', leftPx: x * CELL_PX, topPx: y * CELL_PX };
+  }
+  if (side === 'south') {
+    return { orientation: 'h', leftPx: x * CELL_PX, topPx: (y + 1) * CELL_PX };
+  }
+  if (side === 'west') {
+    return { orientation: 'v', leftPx: x * CELL_PX, topPx: y * CELL_PX };
+  }
+  return { orientation: 'v', leftPx: (x + 1) * CELL_PX, topPx: y * CELL_PX };
+}
+
+function doorPositionStyle(door: DoorSpec): string {
+  const center = door.slot * CELL_PX + CELL_PX / 2;
+  if (door.side === 'west') {
+    return `left: -38px; top: ${center - 20}px;`;
+  }
+  if (door.side === 'east') {
+    return `right: -38px; top: ${center - 20}px;`;
+  }
+  if (door.side === 'north') {
+    return `top: -38px; left: ${center - 20}px;`;
+  }
+  return `bottom: -38px; left: ${center - 20}px;`;
+}
+
+function entranceArrow(side: Side): string {
+  if (side === 'west') return '→';
+  if (side === 'east') return '←';
+  if (side === 'north') return '↓';
+  return '↑';
+}
+
+const bloodSet = new Set(blood.map(([x, y]) => `${x},${y}`));
+const blastSet = new Set(blast.map(([x, y]) => `${x},${y}`));
+const normalizedWalls = walls.map(normalizeEdge);
+const normalizedLocks = locks.map(normalizeEdge);
+const hasNorthDoor = doors.some((d) => d.side === 'north');
+const hasSouthDoor = doors.some((d) => d.side === 'south');
+const hasWestDoor = doors.some((d) => d.side === 'west');
+const hasEastDoor = doors.some((d) => d.side === 'east');
+const parsedLegend = legend.map(parseLegendEntry);
 ---
 
 <figure class="cp-board not-content">
-  <div class="cp-board-grid" role="img" aria-label={caption}>
-    {cells.map((row, y) =>
-      row.map((cell, x) => {
-        const trimmed = cell.trim();
-        const isEmpty = trimmed === '' || trimmed === '.';
-        const shade = (x + y) % 2 === 0 ? 'light' : 'dark';
-        const sprite = cellSprite(trimmed);
-        const isArrow =
-          trimmed === '→' ||
-          trimmed === '←' ||
-          trimmed === '↑' ||
-          trimmed === '↓' ||
-          trimmed === '┐' ||
-          trimmed === '★';
-        const isMark = trimmed === '×';
-        const isBit = trimmed === '0' || trimmed === '1';
-
-        return (
-          <div class:list={['cp-board-cell', shade, { empty: isEmpty }]}>
-            {isEmpty ? (
-              <span aria-hidden="true" />
-            ) : sprite ? (
-              <img
-                src={withBase(sprite.src)}
-                alt={sprite.alt}
-                width={sprite.size}
-                height={sprite.size}
-                class="pixel-art"
-                style={`width:${sprite.size}px;height:${sprite.size}px;object-fit:contain;`}
-                loading="lazy"
-                decoding="async"
-              />
-            ) : isArrow ? (
-              <span class="cp-board-arrow">{trimmed}</span>
-            ) : isMark ? (
-              <span class="cp-board-mark">{trimmed}</span>
-            ) : isBit ? (
-              <span class="cp-board-bit">{trimmed}</span>
-            ) : (
-              <span>{trimmed}</span>
-            )}
-          </div>
-        );
-      }),
-    )}
-  </div>
-
-  {legend.length > 0 && (
-    <div class="cp-board-legend">
-      {legend.map((entry) => (
-        <span set:html={formatInlineHtml(entry)} />
+  <div
+    class:list={[
+      'cp-board-stage',
+      {
+        'has-north-door': hasNorthDoor,
+        'has-south-door': hasSouthDoor,
+        'has-west-door': hasWestDoor,
+        'has-east-door': hasEastDoor,
+      },
+    ]}
+  >
+    <div class="cp-board-coords-x" aria-hidden="true">
+      {[0, 1, 2, 3, 4].map((x) => (
+        <span>{x}</span>
       ))}
     </div>
+    <div class="cp-board-coords-y" aria-hidden="true">
+      {[0, 1, 2, 3, 4].map((y) => (
+        <span>{y}</span>
+      ))}
+    </div>
+
+    <div class="cp-board-shell" style={`width:${GRID_PX}px;height:${GRID_PX}px;`}>
+      <div class="cp-board-grid" role="img" aria-label={caption}>
+        {cells.map((row, y) =>
+          row.map((cell, x) => {
+            const trimmed = cell.trim();
+            const isEmpty = trimmed === '' || trimmed === '.';
+            const shade = (x + y) % 2 === 0 ? 'light' : 'dark';
+            const sprite = cellSprite(trimmed);
+            const isArrow =
+              trimmed === '→' ||
+              trimmed === '←' ||
+              trimmed === '↑' ||
+              trimmed === '↓' ||
+              trimmed === '┐' ||
+              trimmed === '★';
+            const isMark = trimmed === '×';
+            const isBit = trimmed === '0' || trimmed === '1';
+            const hasBlood = bloodSet.has(`${x},${y}`);
+            const hasBlast = blastSet.has(`${x},${y}`);
+
+            return (
+              <div
+                class:list={[
+                  'cp-board-cell',
+                  shade,
+                  { empty: isEmpty, 'has-blood': hasBlood, 'has-blast': hasBlast },
+                ]}
+              >
+                {hasBlood && <span class="cp-board-blood" aria-hidden="true" />}
+                {isEmpty ? (
+                  <span aria-hidden="true" />
+                ) : sprite ? (
+                  <img
+                    src={withBase(sprite.src)}
+                    alt={sprite.alt}
+                    width={sprite.size}
+                    height={sprite.size}
+                    class="pixel-art cp-board-sprite"
+                    style={`width:${sprite.size}px;height:${sprite.size}px;object-fit:contain;`}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                ) : isArrow ? (
+                  <span class="cp-board-arrow">{trimmed}</span>
+                ) : isMark ? (
+                  <span class="cp-board-mark">{trimmed}</span>
+                ) : isBit ? (
+                  <span class="cp-board-bit">{trimmed}</span>
+                ) : (
+                  <span>{trimmed}</span>
+                )}
+              </div>
+            );
+          }),
+        )}
+      </div>
+
+      {/* Inner solid Walls rendered directly on tile edges */}
+      {normalizedWalls.map((edge) => (
+        <span
+          class:list={['cp-board-wall', edge.orientation === 'h' ? 'cp-board-wall-h' : 'cp-board-wall-v']}
+          style={
+            edge.orientation === 'h'
+              ? `left:${edge.leftPx - 3}px;top:${edge.topPx - 3}px;width:${CELL_PX + 6}px;`
+              : `left:${edge.leftPx - 3}px;top:${edge.topPx - 3}px;height:${CELL_PX + 6}px;`
+          }
+          aria-hidden="true"
+        />
+      ))}
+
+      {/* Purple Locks rendered directly on tile edges with official Lock sprite */}
+      {normalizedLocks.map((edge) => (
+        <span
+          class:list={['cp-board-lock', edge.orientation === 'h' ? 'cp-board-lock-h' : 'cp-board-lock-v']}
+          style={
+            edge.orientation === 'h'
+              ? `left:${edge.leftPx - 3}px;top:${edge.topPx - 3}px;width:${CELL_PX + 6}px;`
+              : `left:${edge.leftPx - 3}px;top:${edge.topPx - 3}px;height:${CELL_PX + 6}px;`
+          }
+          title="Purple Lock"
+        >
+          <img
+            src={withBase(GENERATED_ASSETS.ui.lock)}
+            alt="Lock"
+            width="24"
+            height="24"
+            class:list={['cp-board-lock-icon', { 'is-vertical': edge.orientation === 'v' }]}
+            loading="lazy"
+            decoding="async"
+          />
+        </span>
+      ))}
+
+      {/* Outer-border Doors rendered ON the outer wall outside the 5x5 floor */}
+      {doors.map((door) => (
+        <div
+          class:list={['cp-board-door', `cp-board-door-${door.kind}`, `cp-board-door-${door.side}`]}
+          style={doorPositionStyle(door)}
+          title={
+            door.kind === 'exit'
+              ? 'Exit Door'
+              : door.kind === 'secret'
+                ? 'Secret Door'
+                : 'Entrance Door'
+          }
+        >
+          {door.kind === 'exit' ? (
+            <img
+              src={withBase(GENERATED_ASSETS.ui.exitDoor)}
+              alt="Exit Door"
+              width="34"
+              height="34"
+              class="cp-board-door-sprite"
+              loading="lazy"
+              decoding="async"
+            />
+          ) : door.kind === 'secret' ? (
+            <img
+              src={withBase(GENERATED_ASSETS.ui.secretDoor)}
+              alt="Secret Door"
+              width="34"
+              height="34"
+              class="cp-board-door-sprite"
+              loading="lazy"
+              decoding="async"
+            />
+          ) : (
+            <span class="cp-board-entrance-badge" aria-label="Entrance Door">
+              {entranceArrow(door.side)}
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  </div>
+
+  {parsedLegend.length > 0 && (
+    <ul class="cp-board-legend">
+      {parsedLegend.map((row) => (
+        <li class="cp-board-legend-row">
+          <span class="cp-board-legend-key" aria-hidden="true">
+            {row.sprites.length > 0 ? (
+              row.sprites.map((sp) => (
+                <img
+                  src={withBase(sp.src)}
+                  alt={sp.alt}
+                  width="24"
+                  height="24"
+                  class="cp-board-legend-sprite"
+                  loading="lazy"
+                  decoding="async"
+                />
+              ))
+            ) : (
+              <span class:list={['cp-board-legend-sym', row.symbolClass]}>{row.symbol}</span>
+            )}
+          </span>
+          <span class="cp-board-legend-text" set:html={row.textHtml} />
+        </li>
+      ))}
+    </ul>
   )}
 
   <figcaption class="cp-board-caption" set:html={formatInlineHtml(caption)} />

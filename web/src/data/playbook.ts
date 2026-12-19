@@ -74,7 +74,7 @@ export const PLAYBOOK_TACTICS: readonly PlaybookTacticEntry[] = [
       {
         type: 'board',
         caption:
-          'East L-corner versus 1-tile East 3-wall niche. Top row: open lane into an L-corner keeps Build, Thorns, Reflection, and Strong Right Arm active. Bottom row: a 1-tile dead end disables three of them.',
+          'East L-corner versus 1-tile East 3-wall niche. Top row: open lane into an L-corner keeps Build, Thorns, Reflection, and Strong Right Arm active. Bottom row: walls North and South of (4, 3) create a 3-wall dead end.',
         cells: [
           ['.', '.', 'W', '→', '┐'],
           ['.', '.', '.', '.', '↓'],
@@ -82,9 +82,13 @@ export const PLAYBOOK_TACTICS: readonly PlaybookTacticEntry[] = [
           ['.', '.', '.', 'W', '×'],
           ['.', '.', '.', '.', '.'],
         ],
+        walls: [
+          [4, 3, 'north'],
+          [4, 3, 'south'],
+        ],
         legend: [
-          'Top (W → ┐ ↓) — East L-corner: 10.61–10.78 bits; tests Reflection, Build, Thorns, and East border',
-          'Bottom (W ×) — 1-tile East 3-wall U-niche: 9.31–9.51 bits; loses 1.27–1.30 bits',
+          '┐ — East L-corner at (4, 0): 10.61–10.78 bits; tests Reflection, Build, Thorns, and East border',
+          '× — 1-tile East 3-wall U-niche at (4, 3): 9.31–9.51 bits; loses 1.27–1.30 bits',
         ],
       },
       {
@@ -254,7 +258,7 @@ for i in (y + 1)..5:
     id: 'energy-self-recharge-and-last-charge-left-root',
     slug: 'energy-self-recharge-and-last-charge-left-root',
     phase: 'Opening & Scouting',
-    title: 'Self-Recharge Energy (18) on Its Own Column',
+    title: 'Energy (18) Column Self-Recharge',
     rule: 'Fire a 1-Charge Energy Wand North in its own column to loop 1 → 0 → 1 Charges indefinitely, and fire a Left Root Wand West as your final active Charge to cancel Root completely.',
     headlineStat: '1 → 0 → 1 loop, 0% root',
     whyItWorks: [
@@ -394,18 +398,18 @@ Effect::LeftRoot =>
       {
         type: 'board',
         caption:
-          'Even-parity duel at graph distance 2 (W and L both on color 0). Stepping onto 1 lets L hit first (2 dmg). Burning 1 dud Charge at (1, 2) pulls L onto 1 so W strikes first (1 dmg).',
+          'Even-parity duel at graph distance 2 (Wizard and Lizard both on color 1). Stepping onto color 0 at (2, 2) lets the Lizard hit first (2 damage). Burning 1 dud Charge at (1, 2) pulls the Lizard onto color 0 so the Wizard strikes first (1 damage).',
         cells: [
           ['0', '1', '0', '1', '0'],
           ['1', '0', '1', '0', '1'],
-          ['0', 'W', '1', 'L', '0'],
+          ['0', 'W', '0', 'L', '0'],
           ['1', '0', '1', '0', '1'],
           ['0', '1', '0', '1', '0'],
         ],
         legend: [
           '0 / 1 — Checkerboard parity (x + y) mod 2',
-          'W — Wizard on color 0 at (1, 2) (distance 2 from Lizard)',
-          'L — Lizard on color 0 at (3, 2); stall 1 turn to flip parity 0 → 1',
+          'W — Wizard on color 1 at (1, 2), distance 2 from Lizard',
+          'L — Lizard on color 1 at (3, 2); stall 1 turn to pull it onto color 0',
         ],
       },
       {
@@ -568,7 +572,7 @@ Effect::Teleport | Effect::NewShrimp =>
       {
         type: 'board',
         caption:
-          'Left: W at (1, 1) behind an inner Wall from a Phase Walls Frog F at (2, 1) is melee-safe because melee requires Open edges. Right: sleeping Lizard L adds +55 BFS cost, steering Shrimp S around.',
+          'Left: Wizard at (1, 1) behind an inner Wall from a Phase Walls Frog at (2, 1) is melee-safe because melee requires an Open edge. Right: sleeping Lizard at (3, 2) adds +55 BFS cost, steering the Shrimp around.',
         cells: [
           ['.', '.', '.', '.', '.'],
           ['.', 'W', 'F', '.', '.'],
@@ -576,10 +580,11 @@ Effect::Teleport | Effect::NewShrimp =>
           ['.', '.', '.', '.', 'S'],
           ['.', '.', '.', '.', '.'],
         ],
+        walls: [[1, 1, 'east']],
         legend: [
-          'W — Wizard at (1, 1) behind an inner Wall separating (1, 1) and (2, 1)',
+          'W — Wizard at (1, 1) separated from (2, 1) by an inner Wall',
           'F — Phase Walls Frog at (2, 1): must spend a turn phasing around to an open-adjacent tile',
-          'L — Sleeping Lizard at (3, 2) imposing +55 BFS cost that detours Shrimp S',
+          'L — Sleeping Lizard at (3, 2) imposing +55 BFS cost that detours Shrimp',
         ],
       },
       {
@@ -781,7 +786,7 @@ if extra_treasures_spawned < MAX_EXTRA_TREASURES
       {
         type: 'callout',
         tone: 'insight',
-        title: 'Why Zone 4 Has the Shortest Loot Tour Once Unlocked',
+        title: 'Zone 4 Post-Unlock Tour',
         paragraphs: [
           'Zone 4’s 3.98 purple Locks provide 5.10 mean 3-wall niches before unlock, then vanish together on Key pickup (only 2.50% exceed 24 walking steps, safer than Zones 2, 3, and 5).',
           'Hidden Treasure (37) counts purple Locks as blocking edges (`WallKind != Open`), whereas The Pillar (38) requires a solid inner Wall with zero perpendicular Walls or Locks at either endpoint.',
@@ -1105,18 +1110,29 @@ if has_upgrade(77) && gems > 0:
       {
         type: 'board',
         caption:
-          'Exact Scarecrow +45 (Explosion) 3×3 death blast zone. Every × tile — including all four diagonals — takes 1 damage when the Scarecrow at (2, 2) dies, hitting W and Friends alike.',
+          'Exact Scarecrow +45 (Explosion) 3×3 death blast zone. Every shaded tile — including all four diagonals — takes 1 damage when the Scarecrow at (2, 2) dies, hitting the Wizard and Friends alike.',
         cells: [
           ['.', '.', '.', '.', '.'],
           ['.', '×', '×', '×', '.'],
-          ['.', '×', '★', '×', '.'],
+          ['.', '×', 'X', '×', '.'],
           ['.', 'W', '×', '×', '.'],
           ['.', '.', '.', '.', '.'],
         ],
+        blast: [
+          [1, 1],
+          [2, 1],
+          [3, 1],
+          [1, 2],
+          [2, 2],
+          [3, 2],
+          [1, 3],
+          [2, 3],
+          [3, 3],
+        ],
         legend: [
-          '★ — Dying Scarecrow +45 at (2, 2) (1 HP remaining)',
-          '× — All 8 tiles within Chebyshev distance 1 (orthogonal and diagonal) take 1 dmg',
-          'W — Wizard at diagonal (1, 3) is hit by the death blast; step to distance ≥ 2 first',
+          '[[scarecrow]] Dying Scarecrow +45 at (2, 2) (1 Health remaining)',
+          '× — All 8 surrounding tiles within Chebyshev distance 1 (orthogonal and diagonal) take 1 damage',
+          'W — Wizard at diagonal (1, 3) is inside the blast zone; step to distance ≥ 2 first',
         ],
       },
       {
@@ -1385,7 +1401,7 @@ if actor_has_trait(actor, EatCorpses)
       {
         type: 'board',
         caption:
-          'Canceling melee with blood splatter: W at (2, 2) kills Shrimp S or chips injured Eat Corpses Frog F at (3, 2) onto blood. Because F is injured on blood, F eats blood and skips attacking W.',
+          'Canceling melee with blood splatter: Wizard at (2, 2) kills the Shrimp or chips an injured Eat Corpses Frog at (3, 2) onto blood. Because the Frog is injured on blood, it eats blood and skips attacking.',
         cells: [
           ['.', '.', '.', '.', '.'],
           ['.', '.', '.', '.', '.'],
@@ -1393,10 +1409,14 @@ if actor_has_trait(actor, EatCorpses)
           ['.', '.', '.', 'S', '.'],
           ['.', '.', '.', '.', '.'],
         ],
+        blood: [
+          [3, 2],
+          [3, 3],
+        ],
         legend: [
           'W — Wizard at (2, 2), safe from melee counter-attack for 1 turn',
-          'F — Injured Eat Corpses Frog on blood at (3, 2): eats blood and skips attack',
-          'S — Adjacent Shrimp killed on bloody tile, splashing blood under F',
+          'F — Injured Eat Corpses Frog standing on blood at (3, 2): eats blood and skips attack',
+          'S — Adjacent Shrimp killed at (3, 3), splashing blood onto (3, 2)',
         ],
       },
     ],
@@ -1542,7 +1562,7 @@ for friendly_phase in [false, true]:
       {
         type: 'callout',
         tone: 'warning',
-        title: 'Why Friendly Pass-0 Cannot Interrupt Hostile Pass-0',
+        title: 'Pass-0 Faction Priority',
         paragraphs: [
           'Hostiles complete both Pass-0 loops before Friendlies run their single pass. A charmed Friend carrying Wand Attack, Wand Sleep, or Wand Teleport never cancels an undrained Hostile caster on the same turn.',
           'Because Friendly Pass 0 executes only 1 pass, a Friend’s Wand Teleport opening line of sight will not enable a second Friend to cast until the next turn.',
