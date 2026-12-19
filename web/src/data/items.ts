@@ -218,8 +218,8 @@ at end of turn (if gems >= 5 and no modal is open):
 export const MODALS: readonly ModalGuideEntry[] = [
   {
     id: 'five-gem-artifact-choice',
-    title: '5-Gem Artifact Choice (Stage 1)',
-    titlePt: 'Escolha um artefato:',
+    title: 'Artifact Choice',
+    titlePt: 'Escolha um artefato',
     trigger:
       'End a turn with 5+ Gems while owning fewer than 5 Artifacts and no modal is open.',
     summary:
@@ -250,7 +250,7 @@ export const MODALS: readonly ModalGuideEntry[] = [
   {
     id: 'artifact-upgrade',
     title: 'Artifact Upgrade',
-    titlePt: 'Melhora um artefato:',
+    titlePt: 'Melhora um artefato',
     trigger:
       'Enter a Secret Room with an unmaxed Artifact, or end a turn at 5+ Gems with 5 Artifacts (1+ unmaxed).',
     summary:
@@ -281,8 +281,8 @@ export const MODALS: readonly ModalGuideEntry[] = [
   },
   {
     id: 'secret-room-treasure-choice',
-    title: '0-Artifact Secret Room Treasure Choice',
-    titlePt: 'Escolha tesouro:',
+    title: 'Secret Room Treasure',
+    titlePt: 'Escolha tesouro',
     trigger:
       'Step through a Secret Door with 5 Keys while owning 0 Artifacts.',
     summary:
@@ -316,8 +316,8 @@ export const MODALS: readonly ModalGuideEntry[] = [
   },
   {
     id: 'maxed-five-gem-treasure-choice',
-    title: '5-Maxed-Artifacts Treasure Choice (Stage 3)',
-    titlePt: 'Escolha tesouro:',
+    title: 'Maxed Treasure',
+    titlePt: 'Escolha tesouro',
     trigger:
       'End a turn at 5+ Gems, or enter a Secret Room, when all 5 Artifacts have 4 upgrades.',
     summary:

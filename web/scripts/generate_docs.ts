@@ -1453,12 +1453,15 @@ function generateArtifactPages(): void {
     const upgradesMdx = art.upgrades
       .map((upg) => {
         const upgEn = cleanName(upg.nameEn);
-        const upgPt = !sameName(upg.nameEn, upg.namePt) ? ` (${toMdxInline(cleanName(upg.namePt))})` : '';
+        const upgPtLine = !sameName(upg.nameEn, upg.namePt)
+          ? `<div class="cp-detail-pt not-content">${escHtmlText(cleanName(upg.namePt))}</div>`
+          : '';
         const upgIconSrc = ASSETS.artifactUpgrades[String(upg.id)] ?? ASSETS.ui.emblem;
         const quoteHtml = renderQuote(upg.textPt, upg.textEn);
         const upgHeader = `<div class="cp-upgrade-row not-content">${wellImgTag(upgIconSrc, upgEn, 40)}${quoteHtml}</div>`;
         return [
-          `### #${upg.id} ${toMdxInline(upgEn)}${upgPt}`,
+          `### #${upg.id} ${toMdxInline(upgEn)}`,
+          ...(upgPtLine ? ['', upgPtLine] : []),
           '',
           upgHeader,
           '',
@@ -1842,20 +1845,21 @@ function generateItemPages(): void {
     ],
     'secret-room-treasure-choice': [
       { src: ASSETS.ui.secretDoor, alt: 'Secret Door' },
-      { src: ASSETS.items['4'], alt: 'Chest' },
+      { src: ASSETS.items['2'], alt: 'Potion' },
+      { src: ASSETS.items['3'], alt: 'Book' },
       { src: ASSETS.items['1'], alt: 'Gem' },
     ],
     'maxed-five-gem-treasure-choice': [
       { src: ASSETS.items['1'], alt: 'Gem' },
-      { src: ASSETS.items['4'], alt: 'Chest' },
       { src: ASSETS.items['2'], alt: 'Potion' },
       { src: ASSETS.items['3'], alt: 'Book' },
+      { src: ASSETS.items['4'], alt: 'Chest' },
     ],
   };
 
   const modalsMdx = MODALS.map((modal) => {
-    const ptSuffix = !sameName(modal.title, modal.titlePt)
-      ? ` *(${toMdxInline(modal.titlePt)})*`
+    const ptLine = !sameName(modal.title, modal.titlePt)
+      ? `<div class="cp-detail-pt not-content">${escHtmlText(cleanName(modal.titlePt))}</div>`
       : '';
     const icons = modalSpriteStrips[modal.id] ?? [];
     const stripHtml =
@@ -1865,7 +1869,8 @@ function generateItemPages(): void {
             .join('')}</div>`
         : '';
     return [
-      `### ${toMdxInline(modal.title)}${ptSuffix}`,
+      `### ${toMdxInline(modal.title)}`,
+      ...(ptLine ? ['', ptLine] : []),
       ...(stripHtml ? ['', stripHtml] : []),
       '',
       `**Trigger:** ${toMdxInline(modal.trigger)}`,
