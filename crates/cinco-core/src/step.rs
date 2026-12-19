@@ -367,9 +367,9 @@ pub(crate) fn apply_collected_item<T: Trace>(
     defer_book_reveal: bool,
     trace: &mut T,
 ) {
-    if state.locked_treasure == Some(item.position) {
-        unlock_all_locks(state, trace);
-    }
+    // Only picking up a `Key` unlocks `Lock`s immediately mid-cast (`[VERIFIED: pht_33]`).
+    // Picking up the locked Treasure itself leaves `Lock`s intact during the rest of the beam
+    // until Phase 3 `auto_unlock_if_treasure_gone` runs (`[VERIFIED: pht_32]`).
     trace.on_event(TraceEvent::ItemCollected {
         kind: item.kind,
         position: item.position,
@@ -919,7 +919,13 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dire
                         outer_side.is_some_and(|side| apply_the_exit_at(state, pos, side))
                     }
                     Effect::Demolition if hit_edge => {
-                        let ok = apply_demolition_edge(state, pos, step_dir);
+                        // Defer removing the wall until after this step's `0..5` edge-effect loop
+                        // so `ThePillar (38)` in a later slot on the same wall still sees it intact
+                        // (`[VERIFIED: pht_12, pht_31]`), while subsequent beam steps see `Open`
+                        // (`[VERIFIED: pht_13, pht_14, pht_24, pht_25]`).
+                        let ok = pos.step(step_dir).is_some()
+                            && edge_wall(&state.h_walls, &state.v_walls, pos, step_dir)
+                                == WallKind::Wall;
                         demolished |= ok;
                         ok
                     }
@@ -939,7 +945,16 @@ pub(crate) fn step_cast<T: Trace>(state: &mut GameState, wand_idx: u8, dir: Dire
                 edge_prev = triggered;
             }
             if demolished {
-                auto_unlock_if_treasure_gone(state, trace);
+                // Remove the demolished wall before `step_idx + 1`, without calling
+                // `auto_unlock_if_treasure_gone` mid-beam (Locks stay closed until Phase 3,
+                // `[VERIFIED: pht_16, pht_27]`).
+                set_edge_wall(
+                    &mut state.h_walls,
+                    &mut state.v_walls,
+                    pos,
+                    step_dir,
+                    WallKind::Open,
+                );
             }
         }
     }
@@ -1306,7 +1321,8 @@ fn apply_tile_effect<T: Trace>(
                 .iter()
                 .filter(|&&d| edge_wall(&state.h_walls, &state.v_walls, pos, d) != WallKind::Open)
                 .count();
-            u8::from(walls == 3 && spawn_extra_treasure(state, pos))
+            // Triggers on tiles with AT LEAST 3 blocked edges (3 or 4, `[VERIFIED: pht_23]`).
+            u8::from(walls >= 3 && spawn_extra_treasure(state, pos))
         }
         Effect::ExpensiveKill => {
             if state.gems > 0
@@ -1871,17 +1887,6 @@ fn apply_build(state: &mut GameState, ctx: &CastCtx) -> bool {
         .count();
     if after == before {
         set_edge_wall(&mut state.h_walls, &mut state.v_walls, wiz, ctx.dir, WallKind::Wall);
-        true
-    } else {
-        false
-    }
-}
-
-fn apply_demolition_edge(state: &mut GameState, pos: Position, dir: Direction) -> bool {
-    if pos.step(dir).is_some()
-        && edge_wall(&state.h_walls, &state.v_walls, pos, dir) == WallKind::Wall
-    {
-        set_edge_wall(&mut state.h_walls, &mut state.v_walls, pos, dir, WallKind::Open);
         true
     } else {
         false

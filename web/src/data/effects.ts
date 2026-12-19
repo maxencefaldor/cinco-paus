@@ -1168,14 +1168,15 @@ if edge is Open:
       'Max 2 copies across active Wands 1–5. No HardBan or SoftBan constraints.',
     quirks: [
       'Treats purple Locks as impassable during its connectivity check, preventing sealing the sole open path around a locked vault.',
-      'Places the Wall after the Beam is traced, so the current cast’s Beam still travels down the lane before the Wall closes behind it.',
-      'Can construct 3-wall dead ends for Hidden Treasure or isolated single-segment Walls for The Pillar.',
+      'Runs before the live Beam walk regardless of slot order (after Beam geometry is traced), so the current cast’s Beam still travels down the lane while the new beam-entry Wall immediately triggers Debris and The Pillar (before step 0) and counts toward Hidden Treasure on the first Beam tile.',
+      'Demolition skips the beam-entry edge directly in front of the Wizard, so a Wand with both Build and Demolition leaves the newly built Wall intact.',
+      'Checks connectivity before Demolition removes any downstream Wall, so Build still fails when placing the entry Wall would trap the first tile.',
     ],
     strategy: [
       'Place a Wall directly in front of an approaching Frog or Rooster to force a longer path.',
       'Combine Build with Debris, Hidden Treasure, or The Pillar to create useful Walls on demand.',
     ],
-    traceIds: ['eff_o48_30_build', 'eff_o49_30_build_split', 'eff_o55b_30_build_vs_lock'],
+    traceIds: ['eff_o48_30_build', 'eff_o49_30_build_split', 'eff_o55b_30_build_vs_lock', 'pht_01_build_then_pillar_isolated', 'pht_02_pillar_slot0_build_slot4_isolated'],
   },
   {
     id: 31,
@@ -1202,16 +1203,16 @@ if edge is Open:
     samplingNotes:
       'Max 2 copies across active Wands 1–5. Forbids The Pillar below it on the same Wand. No other HardBan or SoftBan constraints.',
     quirks: [
-      'Never destroys purple Locks or outer perimeter walls.',
+      'Never destroys purple Locks, outer perimeter walls, or the beam-entry Wall newly placed directly in front of the Wizard by Build.',
       'With Penetration or Reflection, destroys every pierced or bounced inner Wall even if Demolition sits above Penetration or Reflection, because Beam geometry is traced before Demolition runs.',
-      'Opening a walkable path to the locked Treasure triggers auto-unlock on all purple Locks without spending a Key.',
-      'Runs on step-exit edges after on-tile effects at that step, so Debris still hits across an intact Wall before Demolition removes it.',
+      'Runs on step-exit edges after on-tile effects at that step (so Debris and Hidden Treasure still read the intact Wall on the current tile regardless of slot order), and removes the Wall after the step’s edge-effect loop (so subsequent Beam tiles see the Wall gone while The Pillar on the same Wall still sees it intact).',
+      'Opening a walkable path to the locked Treasure triggers auto-unlock on all purple Locks at the end of the cast (not mid-beam), so remaining purple Locks stay intact for downstream The Pillar and Hidden Treasure checks during that same cast.',
     ],
     strategy: [
       'Check if the locked Treasure borders at least one inner Wall; breaking in with Demolition banks the Zone Key for the Secret Door.',
       'Remove choke-point Walls in Zones 3 and 4 to create loops for kiting Frogs and Roosters.',
     ],
-    traceIds: ['eff_o48_31_demolition', 'eff_o49_31_demo_wall', 'eff_o49_31_demo_lock', 'c12a_penetration_demolition_2walls', 'c12c_demolition_before_penetration_2walls'],
+    traceIds: ['eff_o48_31_demolition', 'eff_o49_31_demo_wall', 'eff_o49_31_demo_lock', 'c12a_penetration_demolition_2walls', 'c12c_demolition_before_penetration_2walls', 'pht_16_pen_demo_unlocks_lock_creates_pillar', 'pht_25_pen_hidden_demo_3wall_to_2wall'],
   },
   {
     id: 32,
@@ -1407,34 +1408,35 @@ else if wand has Savings and wand.charges < 6:
     category: 'Economy',
     targetScope: 'Items & Economy',
     summary:
-      'Spawns an extra Treasure on every item-free Beam tile bordered on exactly three sides by Walls, Locks, or outer borders.',
+      'Spawns an extra Treasure on every item-free Beam tile bordered on at least three sides (3 or 4) by Walls, Locks, or outer borders.',
     explanation: [
-      'Hidden Treasure checks every tile on the Beam and counts how many of its four sides are blocked by interior Walls, purple Locks, or outer borders. Any tile with exactly three blocked sides spawns one extra Treasure.',
-      'A plain Beam can enter a three-walled tile only at its end tile. However, with Penetration, a single Beam can pass through multiple three-walled alcoves and spawn a Treasure in each one.',
+      'Hidden Treasure checks every tile on the Beam and counts how many of its four sides are blocked by interior Walls, purple Locks, or outer borders. Any item-free tile with at least three blocked sides (3 or 4) spawns one extra Treasure.',
+      'A plain Beam can enter a three-walled tile only at its end tile. With Penetration, a single Beam can pierce multiple three-walled alcoves or empty four-walled rooms and spawn a Treasure in each one.',
       'Each spawn requires the tile to have no existing Item and respects the Zone 10-extra-Treasure cap.',
     ],
     pseudocode: `for each tile in beam.tiles:
   blocked = count of tile edges that are Wall, Lock, or outer
-  if blocked == 3 and no floor Item on tile
+  if blocked >= 3 and no floor Item on tile
      and extra_treasures_spawned < 10:
     pop next Treasure from extra_deck
     spawn Treasure on tile
     extra_treasures_spawned += 1
     mark Hidden Treasure as triggered`,
     revealCondition:
-      'Reveals when at least one three-walled Beam tile spawns an extra Treasure.',
+      'Reveals when at least one Beam tile with three or four blocked sides spawns an extra Treasure.',
     samplingNotes:
       'Max 2 copies across active Wands 1–5. Member of the 6-Effect treasure-economy clique: mutually hard-banned with Energy, Duplicate, Lost Treasure, The Pillar, and Golden. Forbids Teleport Other, Polymorph, Time Warp, and Collection below it. Soft-banned with Teleport in either order (1 in 3 pass rate).',
     quirks: [
-      'Counts interior Walls, purple Locks, and outer borders toward the 3-wall count, so a corner tile with one interior Wall qualifies.',
-      'Requires exactly 3 blocked sides; a 4-walled locked enclosure does not trigger Hidden Treasure.',
+      'Counts interior Walls, purple Locks, and outer borders, and triggers on 3 or 4 blocked sides (an empty 4-walled room pierced with Penetration qualifies; a 4-walled locked vault fails only while its Chest occupies the tile).',
+      'Build runs before the live Beam walk regardless of slot order, so closing a third Wall on the first Beam tile immediately triggers Hidden Treasure on that same cast.',
+      'Runs on-tile before step-exit Demolition, so [Demolition, Hidden Treasure] still triggers on a 3-wall dead end; however, with Penetration, Demolition on an earlier step removes the shared Wall before the next tile is checked, dropping a 3-wall downstream tile to 2 walls and preventing a spawn.',
       'Stops spawning once 10 extra Treasures have spawned in the Zone.',
     ],
     strategy: [
       'Check every Zone for dead-end alcoves and walled corners. Hidden Treasure still spawns when an Animal stands on that tile.',
-      'Use Build to add a third Wall to an open corner tile to create a Hidden Treasure target.',
+      'Use Build to add a third Wall to an open corner or corridor tile to create a Hidden Treasure target on the same cast.',
     ],
-    traceIds: ['eff_o48_37_hidden_treasure', 'c1_cap10_hidden_treasure'],
+    traceIds: ['eff_o48_37_hidden_treasure', 'c1_cap10_hidden_treasure', 'pht_22_demolition_before_hidden_3wall', 'pht_23_pen_hidden_4wall_no_demo', 'pht_25_pen_hidden_demo_3wall_to_2wall'],
   },
   {
     id: 38,
@@ -1464,14 +1466,15 @@ for each step i along beam:
       'Max 2 copies across active Wands 1–5. Member of the 6-Effect treasure-economy clique: mutually hard-banned with Energy, Duplicate, Lost Treasure, Hidden Treasure, and Golden. Forbids Collection below it. Forbidden below Demolition.',
     quirks: [
       'Both endpoints of the Wall segment must touch zero other Walls, Locks, or outer borders; a purple Lock touching one endpoint disqualifies it until unlocked.',
-      'Triggers behind every isolated inner Wall struck by the Beam: beam-end walls, Penetration-pierced walls, Reflection-bounced walls, and a newly isolated Wall placed in front of the Wizard by Build.',
-      'Unlocking purple Locks can turn a formerly connected Wall into an isolated Wall.',
+      'Because Build runs before the live Beam walk regardless of slot order, placing a new isolated Wall directly in front of the Wizard triggers The Pillar on the beam-entry edge before step 0 (so slot 0 Collection immediately picks up a Treasure spawned on an empty first tile, while an existing Item on that tile blocks The Pillar before Collection clears it). Conversely, if Build attaches to an existing isolated Wall further along the Beam, it disqualifies that Wall on the same cast.',
+      'Triggers alongside Demolition on the same struck Wall regardless of slot order (Demolition removes the Wall after the step’s edge loop), and earlier-step Demolition can turn a connected downstream Wall into an isolated Wall mid-beam (including at a pre-traced Reflection corner).',
+      'Collecting a Key mid-beam unlocks purple Locks immediately so a downstream Wall touching a Lock can become isolated on that cast; by contrast, auto-unlock from Demolition or collecting the locked Chest runs at the end of the cast, not mid-beam.',
     ],
     strategy: [
       'Zones 1 and 2 have sparse Walls where isolated segments occur frequently; fire unknown Wands at them to test for The Pillar.',
       'Create isolated Walls with Build in open space or with Demolition by removing attached neighboring Walls.',
     ],
-    traceIds: ['eff_o48_38_pillar', 'c12b_penetration_pillar_isolated'],
+    traceIds: ['eff_o48_38_pillar', 'c12b_penetration_pillar_isolated', 'pht_01_build_then_pillar_isolated', 'pht_11_pillar_then_demolition_isolated', 'pht_13_demo_creates_pillar_mid_beam', 'pht_33_collection_key_unlocks_mid_beam_pillar'],
   },
   {
     id: 39,
@@ -1617,7 +1620,7 @@ if exactly one of {left, right} is Open and in bounds:
       'Max 2 copies across active Wands 1–5. Mutually hard-banned with both Penetration and Wrap. No other HardBan or SoftBan constraints.',
     quirks: [
       'Turns only at an L-corner (one perpendicular edge open, one blocked); stops at T-junctions and dead ends.',
-      'Visited states are tracked per (tile, direction), so a reflected Beam can cross an earlier tile perpendicularly and hit an actor there twice, while stopping before repeating a direction or entering the Wizard’s tile.',
+      'Visited states are tracked per (tile, axis) (horizontal vs. vertical), so a reflected Beam can cross an earlier tile perpendicularly and hit an actor there twice, while stopping before re-entering a tile along the same or opposite direction or entering the Wizard’s tile.',
       'Outer-wall bounces trigger Earth Heal, Strong Right Arm, Energy, Left Root, and The Exit; inner-wall bounces trigger Demolition and The Pillar.',
       'With Additional directly below Reflection, every corner turn fires a separate Additional strike.',
       'At an L-corner, Fire and Debris both check the inside corner tile from two perpendicular Beam tiles, dealing 2 total damage there.',

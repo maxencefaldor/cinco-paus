@@ -262,28 +262,30 @@ fn diff_terminal(actual: &GameState, expected: &SaveState) -> Vec<String> {
     diffs
 }
 
+const TRACE_FILES: &[&str] = &[
+    "turn_basics.jsonl",
+    "beam.jsonl",
+    "animal_ai.jsonl",
+    "effects.jsonl",
+    "milestone2.jsonl",
+    "m2_oracle_batch.jsonl",
+    "fan_quirks.jsonl",
+    "artifact_upgrades.jsonl",
+    "full_game_replay.jsonl",
+    "fuzz_adversarial.jsonl",
+    "fuzz_live_games.jsonl",
+    "pillar_hidden_terrain.jsonl",
+];
+
 #[test]
 fn full_step_parity_audit() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let files = [
-        "turn_basics.jsonl",
-        "beam.jsonl",
-        "animal_ai.jsonl",
-        "effects.jsonl",
-        "milestone2.jsonl",
-        "m2_oracle_batch.jsonl",
-        "fan_quirks.jsonl",
-        "artifact_upgrades.jsonl",
-        "full_game_replay.jsonl",
-        "fuzz_adversarial.jsonl",
-        "fuzz_live_games.jsonl",
-    ];
 
     let mut total = 0usize;
     let mut passed = 0usize;
     let mut failures = Vec::new();
 
-    for file in files {
+    for file in TRACE_FILES {
         let traces = load_traces(&manifest_dir.join("../../spec/traces").join(file))
             .expect("load trace file");
         let mut prev_after: Option<String> = None;

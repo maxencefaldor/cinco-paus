@@ -283,6 +283,14 @@ fn next_step(
     }
 }
 
+#[inline]
+const fn axis_bit(direction: Direction) -> u8 {
+    match direction {
+        Direction::West | Direction::East => 1,
+        Direction::North | Direction::South => 2,
+    }
+}
+
 /// Trace a `Beam` fired from `origin` in initial direction `initial_dir`.
 ///
 /// `animal_mask` has bit `1 << pos.index()` set for every tile currently occupied
@@ -320,20 +328,22 @@ pub fn trace(
         return beam;
     };
 
-    // Track visited `(tile, dir)` states so a reflected beam can cross an earlier tile
-    // perpendicularly (`[VERIFIED: live g004_202704_t011]`), while `origin` blocks all
-    // 4 directions so the beam can never re-enter the Wizard's standing tile.
+    // Track visited `(tile, axis)` (`Horizontal = 1`, `Vertical = 2`) states so a reflected or
+    // wrapped beam may cross an earlier tile perpendicularly (`[VERIFIED: live g004_202704_t011,
+    // pht_35_wrap_into_perp_visited_tile]`) but terminates before re-entering a tile along the
+    // same OR opposite direction (`[VERIFIED: pht_17, pht_18, pht_36_wrap_into_antiparallel_visited_tile]`).
+    // `origin` blocks both axes (`0x03`) so the beam can never re-enter the Wizard's standing tile.
     let mut dir = initial_dir;
-    let mut visited_dir = [0u8; TILE_COUNT];
-    visited_dir[origin.index()] = 0x0F;
+    let mut visited_axis = [0u8; TILE_COUNT];
+    visited_axis[origin.index()] = 0x03;
 
     loop {
-        let dir_bit = 1u8 << (dir as u8);
-        if (visited_dir[cur.index()] & dir_bit) != 0 || (beam.len as usize) >= MAX_BEAM_LENGTH {
+        let ab = axis_bit(dir);
+        if (visited_axis[cur.index()] & ab) != 0 || (beam.len as usize) >= MAX_BEAM_LENGTH {
             break;
         }
         let step_idx = beam.len as usize;
-        visited_dir[cur.index()] |= dir_bit;
+        visited_axis[cur.index()] |= ab;
         beam.tiles[step_idx] = cur;
         beam.dirs[step_idx] = dir;
         beam.len += 1;
@@ -348,13 +358,13 @@ pub fn trace(
         let adv = next_step(h_walls, v_walls, cur, dir, mods);
 
         // `43` Short Beam stops on the first tile containing an Animal iff the beam would
-        // otherwise have advanced onto an unvisited `(tile, dir)` state (`[VERIFIED: v1.10, oracle #045]`).
+        // otherwise have advanced onto an unvisited `(tile, axis)` state (`[VERIFIED: v1.10, oracle #045]`).
         if mods.short_beam
             && (animal_mask & (1 << cur.index())) != 0
             && matches!(
                 adv,
                 Advance::Step { next, dir: next_dir, .. }
-                    if (visited_dir[next.index()] & (1u8 << (next_dir as u8))) == 0
+                    if (visited_axis[next.index()] & axis_bit(next_dir)) == 0
             )
         {
             beam.step_mods[step_idx] |= STEP_SHORT;
@@ -374,10 +384,10 @@ pub fn trace(
                 if let Some(side) = bounced_outer {
                     beam.record_outer(step_idx, cur, side);
                 }
-                if (visited_dir[next.index()] & (1u8 << (next_dir as u8))) != 0 {
-                    // Terminates right before re-entering Wizard / `(tile, dir)` loop without
+                if (visited_axis[next.index()] & axis_bit(next_dir)) != 0 {
+                    // Terminates right before re-entering Wizard / visited `(tile, axis)` without
                     // advancing onto a new state, so `41` Wrap is NOT revealed
-                    // (`[VERIFIED: full_game_replay full_game_unsynced_run1_01_z1]`).
+                    // (`[VERIFIED: full_game_replay full_game_unsynced_run1_01_z1, pht_17, pht_18, pht_36]`).
                     if refl {
                         beam.step_mods[step_idx] |= STEP_REFLECTION;
                         beam.used_reflection = true;

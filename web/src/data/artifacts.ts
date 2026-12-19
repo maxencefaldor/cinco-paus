@@ -33,7 +33,7 @@ if owning The Archive (+3):
   reveal all copies of old_effect and new_effect
   across active Wands 1..5
 if owning Hidden Treasure (+1)
-   and target has exactly 3 blocked edges:
+   and target has at least 3 blocked edges:
   spawn extra Treasure on target (if free and < 10-cap)
 if owning Exact Target (+4) and non-Wizard actor on target:
   kill actor on target
@@ -66,7 +66,7 @@ discard Haruspex and advance turn`,
         textPt: 'Com tres paredes, faz tesouro.',
         textEn: 'With three walls, makes treasure.',
         summary:
-          'Spawns one extra Treasure on the chosen tile if it is bordered on exactly three sides by Walls, Locks, or outer borders.',
+          'Spawns one extra Treasure on the chosen tile if it is bordered on at least three sides (3 or 4) by Walls, Locks, or outer borders.',
         note: 'Requires the chosen tile to have no existing floor Item and respects the Zone 10-extra-Treasure cap.',
       },
       {

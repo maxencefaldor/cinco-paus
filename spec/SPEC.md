@@ -219,19 +219,21 @@ function step_move(dir):
 
 ```text
 function beam_trace(origin, dir, mods, animal_mask):
-    // Visited state is tracked per `(tile, dir)` (with `origin` blocking all 4 dirs), so a
-    // reflected beam may cross an earlier beam tile perpendicularly (`[VERIFIED: live g004_202704_t011]`).
+    // Visited state is tracked per `(tile, axis)` (`Horizontal = 1`, `Vertical = 2`, with `origin`
+    // blocking both axes `0x03`), so a reflected or wrapped beam may cross an earlier beam tile
+    // perpendicularly (`[VERIFIED: live g004_202704_t011, pht_35]`), while stopping before
+    // re-entering any tile along the same OR opposite direction (`[VERIFIED: pht_17, pht_18, pht_36]`).
     // Priority at any blocked edge leaving `(cur, dir)`:
     //   1. Reflection (42): turn 90° iff exact L-corner (1 perpendicular open, 1 blocked) -> STEP_REFLECTION
     //   2. Penetration (40): pierce inner Wall or Lock -> STEP_PENETRATION
-    //   3. Wrap (41): wrap across outer border (stop without revealing Wrap if next `(tile, dir)` visited) -> STEP_WRAP
+    //   3. Wrap (41): wrap across outer border (stop without revealing Wrap if next `(tile, axis)` visited) -> STEP_WRAP
     //   4. Stop -> STEP_STOPPED
     // Outer-border contacts from Reflection bounces, Wrap crossings, and Stops all update:
     //   - `touched_outer` (for Effects 16..=19) and `north_hit_col` (for Energy 18)
     //   - `last_outer: Option<(Pos, Dir)>` (for TheExit 32, `[VERIFIED: live g001_202741_t000]`)
     // Trait 13 (StopBeams) terminates beam on that tile without triggering ShortBeam (43).
     // ShortBeam (43, v1.10): stops on first Animal iff beam would otherwise advance to an unvisited
-    //                        `(tile, dir)` state -> STEP_SHORT (reveals ONLY when it shortened the beam).
+    //                        `(tile, axis)` state -> STEP_SHORT (reveals ONLY when it shortened the beam).
 ```
 
 **Slot Execution (`step_cast`):**
@@ -261,7 +263,11 @@ function beam_trace(origin, dir, mods, animal_mask):
   - **`Thorns (33)`:** Places only on 0-wall tiles (outer borders always count as `Wall` for gameplay queries via `edge_wall`) that have no thorns AND are **unoccupied by any actor** (`Wizard` or `Animal`).
   - **`NewShrimp (15)` & `Teleport (20)` (`[VERIFIED: c9, live g001_202721_t005]`):** Both execute in Phase 2c BEFORE Phase 3 corpse removal, so an `hp == 0` corpse killed on `end` earlier in the same cast still blocks BOTH `Teleport` and `NewShrimp`. `Teleport` re-appends `Wizard` (`wizard_slot = actor_len - 1`).
   - **`Energy (18)`:** Recharges `wands[col]` (including the cast wand itself if it just dropped to `0` charges!).
-  - **`Demolition (31)` & `ThePillar (38)` (`[VERIFIED: c12a, c12c, live g003_t012, g003_202763_t032]`):** Act on EVERY struck wall edge — beam-end blocking walls, **all `Penetration`-pierced inner walls**, AND **all `Reflection`-bounced inner walls** (plus `ThePillar` on the beam-entry wall built by `Build (30)`).
+  - **`Demolition (31)`, `ThePillar (38)`, & `HiddenTreasure (37)` (`[VERIFIED: c12a, c12c, live g003_t012, g003_202763_t032, pht_01..pht_37]`):**
+    - `Build (30)` runs in Phase 2a before the beam walk regardless of slot order (`pht_02`, `rt_cast_15`), so its newly built beam-entry wall immediately triggers `ThePillar (38)` on the beam-entry edge (before `step 0`, so slot 0 `Collection (35)` immediately picks up a Treasure spawned there on an empty `tiles[0]`, `pht_05`, while an existing Item on `tiles[0]` blocks `ThePillar` before `Collection` clears it, `pht_10`) and adds to `tiles[0]`'s wall count for `HiddenTreasure (37)` (`adv_eff_terr_build_then_hidden`, `rt_cast_15`). `Demolition (31)` skips the beam-entry edge (`rt_cast_14`, `pht_15`), leaving `Build`'s wall intact.
+    - On each step-exit edge, `Demolition (31)` and `ThePillar (38)` act on EVERY struck inner wall edge — stopping walls, `Penetration`-pierced walls, and `Reflection`-bounced walls. `Demolition` defers removing the wall until right after that step's `0..5` edge-effect loop (so `ThePillar` still triggers even if `Demolition` sits above it, `pht_12`, `pht_31`, while subsequent beam steps see the wall removed — letting `Demolition` create an isolated wall mid-beam for `ThePillar` (`pht_13`, `pht_14`) or drop a downstream tile's wall count (`4 -> 3` or `3 -> 2`) for `HiddenTreasure` (`pht_24`, `pht_25`)).
+    - `HiddenTreasure (37)` (and `Haruspex` Upgrade `1`) checks **`walls >= 3`** (3 OR 4 blocked sides, counting Walls, Locks, and outer borders — `[VERIFIED: pht_23, pht_26, pht_37]`). On the same tile, `HiddenTreasure` runs in the on-tile pass BEFORE step-exit `Demolition`, so `[Demolition, HiddenTreasure]` still triggers on a 3-wall dead end (`pht_22`).
+    - Only collecting a **`Key`** unlocks `Lock`s immediately mid-beam (`pht_33`); neither `Demolition` breaking a vault wall (`pht_16`, `pht_27`) nor `Collection` picking up the locked `Chest` (`pht_32`) unlocks `Lock`s mid-beam — both wait until Phase 3 `auto_unlock_if_treasure_gone`.
   - **`TheExit (32)` (`[VERIFIED: live g001_202741_t000, g000_t08_suffix_t12]`):** Uses `beam.last_outer` — the last outer border touched anywhere along the beam (including `Reflection` bounces and `Wrap` crossings), not only terminal stops.
   - **`Additional (29)` (`[VERIFIED: live g002_202742_t057/t070, g003_202743_t022, g004_202744_t014, g003_202763_t032]`):** Excludes ONLY `exclude_tile` (`Some(pos)` in Phase 2b; off-beam `Fire`/`Debris` victims are NOT excluded!) and chains from triggered beam modifiers (`Penetration`, `Wrap`, `Reflection`, `ShortBeam`) on EVERY step where they fire (e.g. 6 `Reflection` bounces -> 6 `Additional` strikes!).
   - **`Duplicate (24)`:** Uses per-step **local post-`Reflection` beam direction** in perpendicular order `[+90° CW, -90° CCW]` (`0` draws if `1` open neighbor, else `next_index(2)`). Enforces the 10-`Treasure` cap on `Item` copies (each copy draws `1` shimmer float). Hard-banned with `Drain (25)`.

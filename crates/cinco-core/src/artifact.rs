@@ -74,7 +74,8 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
                     w.reveal(new_eff);
                 }
             }
-            // Upgrade `1` (*Tesouro Escondido*): 3 walls around `pos` -> spawn treasure.
+            // Upgrade `1` (*Tesouro Escondido*): at least 3 walls around `pos` -> spawn treasure
+            // (`[VERIFIED: pht_37_haruspex_upg1_hidden_4wall]`).
             if owned.has_upgrade(1) {
                 let walls = Direction::ALL
                     .iter()
@@ -82,7 +83,7 @@ pub fn use_artifact_tile<T: Trace>(state: &mut GameState, pos: Position, trace: 
                         edge_wall(&state.h_walls, &state.v_walls, pos, d) != WallKind::Open
                     })
                     .count();
-                if walls == 3 {
+                if walls >= 3 {
                     let _ = spawn_extra_treasure(state, pos);
                 }
             }

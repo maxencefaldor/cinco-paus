@@ -4722,3 +4722,104 @@ fn section_j_redteam_artifacts_and_modals_laws() {
     assert_eq!(s5.artifacts.modal[3], 0);
     assert_eq!(s5.artifacts.modal[2], -1);
 }
+
+#[test]
+fn pillar_hidden_treasure_build_demolition_live_verified_laws() {
+    // 1. `[Demolition, ThePillar]` on the same isolated wall: Demolition defers removing the wall
+    //    until after the step-exit `0..5` loop, so ThePillar still triggers (`pht_12`, `pht_31`).
+    let mut state_demolition_pillar = open_zone(Position::new(0, 2));
+    set_wall(&mut state_demolition_pillar, Position::new(1, 2), Direction::East, WallKind::Wall);
+    set_wand(&mut state_demolition_pillar, 0, 2, &[Effect::Demolition, Effect::ThePillar]);
+    cast(&mut state_demolition_pillar, 0, Direction::East);
+    assert!(state_demolition_pillar.wands[0].slots[0].revealed);
+    assert!(state_demolition_pillar.wands[0].slots[1].revealed);
+    assert_eq!(
+        edge_wall(
+            &state_demolition_pillar.h_walls,
+            &state_demolition_pillar.v_walls,
+            Position::new(1, 2),
+            Direction::East
+        ),
+        WallKind::Open
+    );
+    assert!(state_demolition_pillar.item_at(Position::new(2, 2)).is_some());
+
+    // 2. `HiddenTreasure` and `Haruspex +1` trigger on `>= 3` blocked sides (4-walled rooms qualify,
+    //    `pht_23`, `pht_37`).
+    let mut state_four_wall = open_zone(Position::new(0, 2));
+    for direction in Direction::ALL {
+        set_wall(&mut state_four_wall, Position::new(2, 2), direction, WallKind::Wall);
+    }
+    set_wand(&mut state_four_wall, 0, 2, &[Effect::Penetration, Effect::HiddenTreasure]);
+    cast(&mut state_four_wall, 0, Direction::East);
+    assert!(state_four_wall.wands[0].slots[1].revealed);
+    assert!(state_four_wall.item_at(Position::new(2, 2)).is_some());
+
+    let mut state_haruspex_four_wall = open_zone(Position::new(0, 2));
+    for direction in Direction::ALL {
+        set_wall(&mut state_haruspex_four_wall, Position::new(2, 2), direction, WallKind::Wall);
+    }
+    state_haruspex_four_wall.wands[2].slots[2].revealed = false;
+    equip_artifacts(&mut state_haruspex_four_wall, &[(Artifact::Haruspex, &[1])]);
+    assert!(step(
+        &mut state_haruspex_four_wall,
+        Action::UseArtifactTile(Position::new(2, 2)),
+        &mut DiscardTrace
+    ));
+    assert!(state_haruspex_four_wall.item_at(Position::new(2, 2)).is_some());
+
+    // 3. Mid-beam `Lock` unlocking: `Demolition` breaking a vault wall (`pht_16`, `pht_27`) and
+    //    `Collection` picking up the locked Chest (`pht_32`) keep Locks closed until Phase 3,
+    //    whereas `Collection` picking up a Key (`pht_33`) unlocks Locks immediately mid-beam.
+    let mut state_demolition_lock = open_zone(Position::new(0, 2));
+    set_wall(&mut state_demolition_lock, Position::new(2, 2), Direction::West, WallKind::Wall);
+    set_wall(&mut state_demolition_lock, Position::new(2, 2), Direction::East, WallKind::Wall);
+    set_wall(&mut state_demolition_lock, Position::new(2, 2), Direction::North, WallKind::Lock);
+    set_wall(&mut state_demolition_lock, Position::new(2, 2), Direction::South, WallKind::Lock);
+    state_demolition_lock.locked_treasure = Some(Position::new(2, 2));
+    state_demolition_lock.push_item(FloorItem { kind: Item::Chest, position: Position::new(2, 2) });
+    set_wand(
+        &mut state_demolition_lock,
+        0,
+        2,
+        &[Effect::Penetration, Effect::ThePillar, Effect::Demolition],
+    );
+    cast(&mut state_demolition_lock, 0, Direction::East);
+    assert!(!state_demolition_lock.wands[0].slots[1].revealed, "Locks stay closed mid-beam after Demolition");
+    assert_eq!(state_demolition_lock.locked_treasure, None, "Locks still unlock in Phase 3");
+
+    let mut state_key_lock = open_zone(Position::new(0, 2));
+    set_wall(&mut state_key_lock, Position::new(3, 1), Direction::North, WallKind::Lock);
+    set_wall(&mut state_key_lock, Position::new(3, 1), Direction::South, WallKind::Lock);
+    set_wall(&mut state_key_lock, Position::new(3, 1), Direction::West, WallKind::Lock);
+    set_wall(&mut state_key_lock, Position::new(3, 1), Direction::East, WallKind::Lock);
+    set_wall(&mut state_key_lock, Position::new(2, 2), Direction::East, WallKind::Wall);
+    state_key_lock.locked_treasure = Some(Position::new(3, 1));
+    state_key_lock.push_item(FloorItem { kind: Item::Key, position: Position::new(1, 2) });
+    state_key_lock.push_item(FloorItem { kind: Item::Chest, position: Position::new(3, 1) });
+    set_wand(&mut state_key_lock, 0, 2, &[Effect::Collection, Effect::ThePillar]);
+    cast(&mut state_key_lock, 0, Direction::East);
+    assert!(state_key_lock.wands[0].slots[1].revealed, "Key opens Locks mid-beam, isolating v(3,2)");
+    assert!(state_key_lock.item_at(Position::new(3, 2)).is_some());
+
+    // 4. Beam visited state tracks `(tile, axis)`: perpendicular Wrap crossing succeeds (`pht_35`),
+    //    anti-parallel Wrap crossing stops without revealing Wrap (`pht_36`).
+    let mut state_perpendicular = open_zone(Position::new(0, 4));
+    set_wall(&mut state_perpendicular, Position::new(4, 0), Direction::West, WallKind::Wall);
+    set_wand(&mut state_perpendicular, 0, 2, &[Effect::Reflection, Effect::Wrap]);
+    cast(&mut state_perpendicular, 0, Direction::East);
+    assert!(state_perpendicular.wands[0].slots[1].revealed, "perpendicular Wrap onto (4,4) succeeds");
+
+    let mut state_antiparallel = open_zone(Position::new(4, 2));
+    set_wall(&mut state_antiparallel, Position::new(3, 4), Direction::West, WallKind::Wall);
+    set_wall(&mut state_antiparallel, Position::new(3, 1), Direction::West, WallKind::Wall);
+    set_wall(&mut state_antiparallel, Position::new(3, 1), Direction::North, WallKind::Wall);
+    set_wall(&mut state_antiparallel, Position::new(4, 1), Direction::South, WallKind::Wall);
+    set_wall(&mut state_antiparallel, Position::new(4, 0), Direction::West, WallKind::Wall);
+    set_wand(&mut state_antiparallel, 0, 2, &[Effect::Reflection, Effect::Wrap]);
+    cast(&mut state_antiparallel, 0, Direction::South);
+    assert!(
+        !state_antiparallel.wands[0].slots[1].revealed,
+        "anti-parallel Wrap onto (4,4) stops before wrapping"
+    );
+}
